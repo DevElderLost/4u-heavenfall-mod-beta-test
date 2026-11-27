@@ -14,7 +14,7 @@ Heavenfall for Android sets the mod up, keeps it up to date and starts the game.
 ### What you need
 
 1. A 64-bit phone with Android 9 or later.
-2. Your own decrypted copy of the **American** Monster Hunter 4 Ultimate (a `.3ds`, `.cci` or `.cxi` file) and of its **1.3.0 update** (a `.cia` file), on the phone.
+2. Your own decrypted copy of the **American** Monster Hunter 4 Ultimate (a `.3ds`, `.cci` or `.cxi` file) and of its **1.1 update** (a `.cia` file), on the phone. It is the game's only update; some programs show it as version 1.3.0.
 3. Optionally, your own decrypted copy of Monster Hunter XX (Japanese): Layered Gear then has its looks too.
 
 ### Installing
