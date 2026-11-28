@@ -241,12 +241,15 @@ CARD_CALLS = {CARD_INFO: ("layered_card_info", 0x9B9F30)}
 # `bl FUN_00a55a20` (the box menu's commands, then the line's panes and help).
 BOX_CALLS = {0x9EC8B0: ("layered_box_opened", 0x589BF0), 0x9FD8C8: ("layered_box_menu", 0xA55A20)}
 # Instructions a stub runs in place of the game (a `bl` there): FUN_00a20634's count store (a menu with no line),
-# FUN_00a46694's test of the line before its A switch, FUN_009c9ee0's read of the line chosen.
+# FUN_00a46694's test of the line before its A switch, FUN_009c9ee0's read of the line chosen, FUN_00a46694's store
+# of the choices' count of lines 4 and 6 (Change Appearance's one more: Remove Layered Gear).
 BOX_WORDS = {0xA20690: ("layered_box_other", 0xE5C4000A), 0xA4672C: ("layered_box_key", 0xE3590007),
-             0x9CA0B0: ("layered_box_pick", 0xE1D400D6)}
+             0x9CA0B0: ("layered_box_pick", 0xE1D400D6), 0xA46764: ("layered_box_choices", 0xE5C4100B)}
 # Branches a stub takes over, going on to the same place: FUN_009c9ee0's choice default (the line opens the screens),
-# the default of its states (BOX_STATE runs them).
-BOX_JUMPS = {0x9CA0C0: ("layered_box_open", 0x9CA31C), 0x9C9F64: ("layered_box_state", 0x9CA580)}
+# the default of its states (BOX_STATE runs them), the default of Change Appearance's choices (the sixth, Remove
+# Layered Gear, opens its list).
+BOX_JUMPS = {0x9CA0C0: ("layered_box_open", 0x9CA31C), 0x9C9F64: ("layered_box_state", 0x9CA580),
+             0x9CA28C: ("layered_box_remove_pick", 0x9CA31C)}
 # FUN_00a9a38c's default `bx lr` (the box's way out of a state: back to its menu, or closed by force): a `b` to the
 # stub, which takes the screens down when the state is ours and returns as the game does.
 BOX_OUT = 0xA9A398

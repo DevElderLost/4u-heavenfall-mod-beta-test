@@ -418,8 +418,9 @@ def _camera_distances() -> list[str]:
 CameraDistance = Enum("CameraDistance", {f"P{distance}": distance for distance in _camera_distances()}, type=str)
 CAMERA_DISTANCE_GAME = next(iter(CameraDistance))
 
-PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "single_screen", "starting_kit",
-                   "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a", "camera_speed",
+PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autotarget_row", "single_screen",
+                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a", "trap_remove",
+                   "camera_speed",
                    "camera_distance", "box_equipment", "system_keyboard", "damage_numbers",
                    "layered_equipment", "layered_by_rank", "rare_exchange", "smithy_view", "quality_of_life",
                    "mhw_fatalis_music", "alatreon_music", "jukebox", "jukebox_xx", "radial_menu",
@@ -564,6 +565,10 @@ class Settings:
     # Lock on without the touch screen: L + D-pad up locks / switches the large-monster target (with a hint in the
     # item selector) and the target camera panel's monster face is also shown on the top screen
     touchless_target: bool = False
+    # The START menu's page has Autotarget's row (the camera follows the Target Cam's monster; interface/autotarget/).
+    # No widget: Heavenfall for Android's sets turn it off (curated android_settings.json, `fields`), where the app's
+    # own lock-on follows the monster and two followers would fight
+    autotarget_row: bool = True
     # The item wheel in a quest: hold L, push the C-stick, the item of that direction is used (needs a C-stick: a New
     # 3DS or the emulator; core/interface/radial_menu/radial_menu.py). Not emulator-only
     radial_menu: bool = False
@@ -582,6 +587,9 @@ class Settings:
     # quest rewards and the Wyporium's claim items panel, where A takes an item and the cursor goes on to the next
     # (core/gameplay/hold_a/hold_a.py)
     hold_a: bool = False
+    # A beside his own set trap, weapon sheathed, removes it, as in MH XX; the trap is lost (a row of the START menu's
+    # Mod Settings, Heavenfall's only; core/gameplay/trap_remove/trap_remove.py)
+    trap_remove: bool = False
     # The camera's top turning speed with the buttons: the cap of how long a turn has been held, 10 the game's own
     # (core/interface/mod_settings/mod_options.py CAMERA_CAP; its values in curated/mod_settings.json)
     camera_speed: int = 10

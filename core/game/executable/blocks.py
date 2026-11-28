@@ -236,6 +236,10 @@ MOD_SETTINGS = "mod_settings"
 MOD_SETTINGS_DATA_SIZE = 1028
 MOD_SETTINGS_PANE_HASHES = (900, 1016)   # where struct mod_settings_data holds ui020's pane name hashes (ten_rows.py)
 ASPECT_LIST_DATA_SIZE = 28
+# The page's rows for the touch screen's buttons (interface/mod_settings/touch_rows.py): touch_rows.c struct
+# touch_rows_data (the rows' texts, the wait, the switch's button) and struct touch_rows_state
+TOUCH_ROWS_DATA_SIZE = 24
+TOUCH_ROWS_STATE_SIZE = 62
 # mod_options.c: the header, 52 options, a pool of 256 values, the Cheats group's gate (struct cheats_gate)
 MOD_OPTIONS_DATA_SIZE = 16 + 52 * 4 + 256 * (2 + 8) + 12
 # HUD Layout (interface/hud_elements/): struct hud_data (the 32 wrappers' hashes, the
@@ -324,6 +328,17 @@ DAMAGE_MULTIPLIERS_DATA_SIZE = 4
 # product block, so that it moves none, and before a probe's diagnostics, which no product places
 GUARD_POINT = "cheat_guard_point"
 GUARD_POINT_DATA_SIZE = 4
+# Autotarget (interface/autotarget/autotarget.py): the camera follows the Target Cam's
+# monster and the shots turn to it. Its code and tuning (struct autotarget_data) packed after Guard Point's, before a
+# probe's diagnostics; its state (struct autotarget_state) in the extension's variables
+AUTOTARGET = "autotarget"
+AUTOTARGET_DATA_SIZE = 60
+AUTOTARGET_STATE_SIZE = 32
+# Remove Traps (gameplay/trap_remove/trap_remove.py): after the guard point, so that it
+# moves no other product block, and before a probe's diagnostics
+TRAP_REMOVE = "trap_remove"
+TRAP_REMOVE_DATA_SIZE = 8
+TRAP_REMOVE_STATE_SIZE = 8      # trap_remove.c struct trap_remove_state: the removal in flight (hunter, trap)
 # Heavenfall Beta's sidecars (save/beta_sidecar.py): the four sites' stubs and
 # the C with the extras core; its state (struct state in beta_sidecar.c: the slots, the request, the log) and its two
 # card images are in the extension's variables, after every variable of the full mod (a full mod's file stops before
@@ -485,7 +500,7 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                    GUI_FRAME_MARKS, INSTA_KILL, wyporium_trades.FEATURE, RARE_EXCHANGE, MEOWNSTER_SCRAP, MODERN_CAMERA,
                    MOD_SETTINGS, SPLIT_ROMFS, ASPECT_RATIO, WEAPON_TREE, NEW_MAP, BOLTREAVER_PULL, MISTY_FOG_DEBUG,
                    RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, BETA_SIDECAR,
-                   GUARD_POINT, TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
+                   GUARD_POINT, AUTOTARGET, TRAP_REMOVE, TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
     specs = (
     # Makes the extension executable at the game's entry; placed with the first block in "ext"
     # (code_space.Layout.extend).
@@ -579,14 +594,14 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # The Smithy's and the item box's Layered Gear screens, which only town runs (layered_menu.c: the entry, the menus,
     # the box's line; layered_forge.c: the forge-style screens; screen_kit.c). The one block that reads layered_rules
     # (tests/equipment/layered/test_layered_town.py). It calls the resident block by address (LAYERED_TOWN: long
-    # calls), and the resident stubs call its seven entries (layered_menu.c, head), each an ARM function that does
+    # calls), and the resident stubs call its eight entries (layered_menu.c, head), each an ARM function that does
     # nothing while the town's pack is out.
     # 8-aligned: its size depends on its address mod 8 (alignment padding inside the C block).
     BlockSpec("layered_town", "layered_equipment", "equipment/layered/layered_menu.c", thumb=True,
               align=8, defines=("LAYERED_TOWN=1",),
               units=("equipment/layered/layered_forge.c", "interface/screen_kit/screen_kit.c"), scene=TOWN,
               entries=("layered_menu_names", "layered_open", "layered_update", "layered_box_commands",
-                       "layered_box_entry", "layered_box_frame", "layered_box_down")),
+                       "layered_box_entry", "layered_box_remove", "layered_box_frame", "layered_box_down")),
     BlockSpec("layered_data", "layered_equipment", size=0x9000, region="ext",
               scene=RESIDENT, resident="looks applied in town, quest and online"),
     # The Wyporium's Rare Materials Exchange: its menu line and screens (gameplay/wyporium/rare_exchange.c), and its
@@ -1022,8 +1037,9 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("mod_settings_code", MOD_SETTINGS, "interface/mod_settings/mod_settings.c", region="ext",
               units=("interface/mod_settings/aspect_list.c", "interface/mod_settings/mod_options.c",
                      "interface/mod_settings/option_list.c", "interface/appearance_peek/appearance_peek.c",
-                     "interface/screen_kit/screen_kit.c", "interface/hud_elements/hud_elements.c",
-                     "interface/hud_elements/hud_editor.c", "interface/hud_elements/hud_elements_stub.s"),
+                     "interface/screen_kit/screen_kit.c", "interface/mod_settings/touch_rows.c",
+                     "interface/hud_elements/hud_elements.c", "interface/hud_elements/hud_editor.c",
+                     "interface/hud_elements/hud_elements_stub.s"),
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
     BlockSpec("mod_settings_data", MOD_SETTINGS, size=MOD_SETTINGS_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
@@ -1045,6 +1061,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("hud_elements_data", MOD_SETTINGS, size=HUD_ELEMENTS_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the card file's hooks at every save and load; the editor opened from a quest"),
     BlockSpec("aspect_list_data", MOD_SETTINGS, size=ASPECT_LIST_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
+    # The page's rows for the touch screen's buttons (interface/mod_settings/touch_rows.py): their texts, the wait, the
+    # switch's button
+    BlockSpec("touch_rows_data", MOD_SETTINGS, size=TOUCH_ROWS_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
     # The split title's RomFS (install/title/split_romfs.py): the mount, the game data's open and the lookup, and the
     # game's nn::fs::FileStream::TryInitialize with its first instruction (the lookup's hook takes it)
@@ -1133,6 +1153,21 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="the hunter's action start (town and quest)"),
     BlockSpec("guard_point_data", GUARD_POINT, size=GUARD_POINT_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the hunter's action start (town and quest)"),
+    # Autotarget: the entries for the quest camera's call of FUN_00bfd028 and the hunter loop's call of FUN_00b17260,
+    # and the curated tuning (autotarget.py data_block)
+    BlockSpec(AUTOTARGET, AUTOTARGET, "interface/autotarget/autotarget.c", region="ext",
+              defines=(f"DATA_SIZE={AUTOTARGET_DATA_SIZE}", f"STATE_SIZE={AUTOTARGET_STATE_SIZE}"),
+              scene=RESIDENT, resident="the quest camera and the hunter's input in both scenes"),
+    BlockSpec("autotarget_data", AUTOTARGET, size=AUTOTARGET_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the quest camera and the hunter's input in both scenes"),
+    # Remove Traps (gameplay/trap_remove/trap_remove.py): the hunter's update's call of
+    # the transition list's walk, the trap setting's frame 190, the balloon's choice and its request, and the curated
+    # reach (trap_remove.py trap_remove_data)
+    BlockSpec("trap_remove", TRAP_REMOVE, "gameplay/trap_remove/trap_remove.c", region="ext",
+              defines=(f"STATE_SIZE={TRAP_REMOVE_STATE_SIZE}",),
+              scene=RESIDENT, resident="the hunter's update and the HUD's balloon (town and quest)"),
+    BlockSpec("trap_remove_data", TRAP_REMOVE, size=TRAP_REMOVE_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the hunter's update and the HUD's balloon (town and quest)"),
     # The jukebox, two blocks: `jukebox_save`,
     # resident, holds the card's store and load hooks (jukebox_save_stub.s, jukebox_save.c: FUN_002adedc, the card
     # builder, runs in the title, the town and a quest) and what they reach (jukebox_core.c: the defaults, the owner,
@@ -1232,6 +1267,9 @@ VARIABLES = (
     VariableSpec("hud_elements_state", MOD_SETTINGS, HUD_ELEMENTS_STATE_SIZE, region="ext_vars"),
     VariableSpec("mod_options_state", MOD_SETTINGS, 104, region="ext_vars"),
     VariableSpec("appearance_peek_state", MOD_SETTINGS, 4, region="ext_vars"),   # appearance_peek.c struct peek_state
+    # touch_rows.c struct touch_rows_state: the page's line table, its touch rows, a panel's list, the pick waiting for
+    # the menu to close
+    VariableSpec("touch_rows_state", MOD_SETTINGS, TOUCH_ROWS_STATE_SIZE, region="ext_vars"),
     # appearance_peek.c took view 0 from the main GUI manager; the game GUI engine (single-screen mode) then does not
     # give it back
     VariableSpec("top_screen_hidden", MOD_SETTINGS, 4),
@@ -1389,6 +1427,9 @@ VARIABLES = (
     # Holding A in the Wyporium's Claim Items (hold_a.c hold_a_claim): the cell the last call's take emptied, which the
     # cursor leaves a call later; patch_hold_a reserves it
     VariableSpec("hold_a_claim_take", "hold_a", 4, region="ext_vars"),
+    # Autotarget's clock since a turn by hand and its shots' steps (autotarget.c struct autotarget_state);
+    # patch_autotarget reserves it
+    VariableSpec("autotarget_state", AUTOTARGET, AUTOTARGET_STATE_SIZE, region="ext_vars"),
     # gameplay/monster_phases/monster_phases.s: the phases of 77, 78 and 124 and the monster whose theme played last
     VariableSpec("monster_phase", "monster_phases", 4),
     # adapter, engine side: the effect player's own managers, which MH4U lacks (core/monsters/porting/sdk/proof_api.h):
@@ -1417,6 +1458,9 @@ VARIABLES = (
     VariableSpec("cheats_allowed", CHEATS_GATE, CHEATS_ALLOWED_SIZE, region="ext_vars"),
     # damage_multipliers.c: what the hunter's last losses left below one point (a float)
     VariableSpec("damage_taken_carry", DAMAGE_MULTIPLIERS, 4, region="ext_vars"),
+    # Remove Traps' removal in flight, from A to the trap setting's frame 190 (trap_remove.c struct trap_remove_state);
+    # patch_trap_remove reserves it
+    VariableSpec("trap_remove_state", TRAP_REMOVE, TRAP_REMOVE_STATE_SIZE, region="ext_vars"),
     # The debug fog control's steps and live text (a diagnostics file's only), after every other variable
     VariableSpec("misty_fog_debug_state", MISTY_FOG_DEBUG, FOG_DEBUG_STATE_SIZE, region="ext_vars"),
     # The diagnostics rings (diagnostics/trio_diag.c struct trio_log; a diagnostics file's only), after the others
@@ -1727,6 +1771,7 @@ GAME_SYMBOLS |= {
     "felyne_scene_effect": 0x6997C4,    # FUN_006997c4(manager, model, pair, record): the same in a cutscene
     "felyne_scene_joints": 0x69A484,    # FUN_0069a484(manager, actor, pair, record): a suit's joints in a cutscene
     "felyne_main_record": 0xC2065C,     # FUN_00c2065c(save): the main cat's record
+    "felyne_card_record": 0xC21EE0,     # FUN_00c21ee0(save, i): the board's cat i (below its room, hired), or 0
     "felyne_second_record": 0x697028,   # FUN_00697028(): the second cat's record, or 0
     "felyne_main_active": 0xA2D8D4,     # FUN_00a2d8d4(): the main cat may go on quests
     "felyne_actor_update": 0xA3725C,    # FUN_00a3725c(obj, actor, record): a live cat takes a record's gear
@@ -2300,6 +2345,30 @@ GAME_SYMBOLS |= {
     "lobby_click": 0x30013C,            # FUN_0030013c(sound control, sound): the touch buttons' click (0x8D)
 }
 
+# The START menu's rows for the touch screen's buttons (interface/mod_settings/touch_rows.c): the rows' conditions, the
+# panels' hit tests the hooks stand in for, and what the
+# touch menu's first button and the hired hunters' Move to Hall do
+GAME_SYMBOLS |= {
+    "hunter_search_allowed": 0x2B45A4,  # FUN_002b45a4(game): Hunter Search may run (Solo): its button's light in slot 1
+    "hunter_search_open": 0x296A28,     # FUN_00296a28(): Hunter Search's screen is up (touch bar + 0x54C not 0 or 7)
+    "touch_bar_ready": 0x2A2C54,        # FUN_002a2c54(): the touch bar's buttons are lit (no busy state, no menu)
+    "start_menu_busy": 0x5E716C,        # FUN_005e716c(): the START menu is open or closing
+    "hit_rows": 0xD90538,               # FUN_00d90538(touch, ids, count): a list of rows' hit test (0x200 | row: a tap)
+    "hit_cards": 0xD90B3C,              # FUN_00d90b3c(touch, ids, count): the same for cards
+    "hub_menu_setup": 0xA2E76C,         # FUN_00a2e76c(scene): the hub's state 1 and the first button's close call it
+    "hub_buttons_setup": 0xA4EF38,      # FUN_00a4ef38(scene): ... and then this one
+    "info_card_close": 0x26DA70,        # FUN_0026da70(): a member's Player Info goes (Players' close, view 1)
+    "info_equip_close": 0x5F6778,       # FUN_005f6778(): his equipment goes (view 2)
+    "touch_flags_clear": 0x2A03B4,      # FUN_002a03b4(bits): clears bits of the touch bar's flags (Players' close: 4)
+    "touch_flags_set": 0x29DF44,        # FUN_0029df44(bits): sets them (8: the hire panel touched; FUN_002c5470 wipes
+                                        # the hunter's pad copy)
+    "button_feedback": 0xBA1FE8,        # FUN_00ba1fe8(code, press, hold, group, 0): a touch button's feedback
+    "lobby_move": 0xA12F20,             # FUN_00a12f20(scene, place, 0): Move to Hall's move (place 1)
+    "lobby_sound": 0xAA6B3C,            # FUN_00aa6b3c(scene, cue): the hub's cue before it (1)
+    "hunter_in_action": 0x2C5654,       # FUN_002c5654(hunter): with his status 1 or 3, greys Move to Hall
+    "player_hunter": 0x109EB00,         # the variable holding the player's hunter (+0xE30 its status record)
+}
+
 # The players' box (interface/single_screen/executable/single_screen_players.c)
 GAME_SYMBOLS |= {
     "members_refresh": 0xA6EEA0,        # FUN_00a6eea0(scene): fills the member list's four cards (hub state 0x14)
@@ -2703,6 +2772,10 @@ GAME_SYMBOLS |= {
 
 # The C-stick turns the camera analogically (gameplay/modern_camera/modern_camera.c)
 GAME_SYMBOLS |= {
+    "target_monster": 0xBFEADC,         # FUN_00bfeadc(camera): the Target Cam's monster, the n-th large one of
+                                        # sMhCamera + 0xED5 (0 none)
+    "hunter_update": 0xB17260,          # FUN_00b17260(hunter): the hunter's update (sPlayer's loop FUN_00af9188 calls
+                                        # it, then FUN_00b1cdf0, the hunter's input step)
     "camera_turn_by_input": 0xBFD028,   # FUN_00bfd028(camera, input, flags): sMhCamera::turnByInput, the turn by
     #                                     the camera's buttons; 0xFF no button, 0 the pitch turned, 1 the yaw
     "is_gunner": 0xD04DD4,              # FUN_00d04dd4(hunter, kind): the weapon is a bowgun (kind 0), ranged (1), the
@@ -2914,6 +2987,18 @@ GAME_SYMBOLS |= {
     "hunter_update_check": 0xB18618,    # FUN_00b18618(hunter): the update's first check before the action's frame
                                         # (0xB14960); non-zero when it started an action
     "hunter_update_check_more": 0xB0D784,   # FUN_00b0d784(hunter): its second (0xB1496C), when the first started none
+}
+
+# Remove Traps (gameplay/trap_remove/trap_remove.c): the trap's own end, the call the
+# trap makes when its time is over (the walk of the transition list, the shell manager, the pad and the local hunter
+# are named above)
+GAME_SYMBOLS |= {
+    "shell_raise_state_4u": 0x6638D8,   # FUN_006638d8(manager, shell, state): raises a registered shell's state;
+    #                                     online it sends message 0x11 / 0xD to the quest's party instead
+    "balloon_decide": 0xB32F18,         # FUN_00b32f18(hunter): the balloon over the local hunter, pw + 0x981 offered,
+    #                                     pw + 0x980 shown (mPickDispType)
+    "balloon_fill": 0xB897F0,           # FUN_00b897f0(hunter, request): the HUD's balloon request from pw + 0x980
+    "item_color": 0x5E64B0,             # FUN_005e64b0(item_control, n): the item colour n, as the icons take it
 }
 
 # The cheat Charge Blade Guard Point (cheats/guard_point/guard_point_stub.s): the action's start its hook goes on to

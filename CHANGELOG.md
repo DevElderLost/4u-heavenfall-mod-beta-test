@@ -4,6 +4,20 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ## Unreleased
 
+### Layered Gear
+- A Layered Gear look shows on your hunter and Felynes the moment you put it on.
+- Change Appearance at an item box can take Layered Gear off all your Felynes, weapons or armor.
+
+### Interface
+- Mod Settings' Autotarget keeps the camera, and bow and bowgun shots, on the Target Cam's monster.
+- Mod Settings can hide the item bar until you hold L or draw your weapon.
+- The START menu's third page opens Hunters for Hire, Players and Hunter Search, when usable.
+- Hunters for Hire opens as a menu: the D-pad picks a hunter or Move to Hall, B closes it.
+- From Players you reach Player Info; X turns Hunter Search on or off.
+
+### QoL
+- The camp's Supply Box gives one item after another with no pause; Mod Settings can bring the pause back.
+
 ### Fixes
 - With a 3GX plugin on, the game no longer stops at start on a New 3DS or in Azahar.
 - Felynes keep their own fur pattern on the bare arms, legs and face of Monster Hunter XX's gear.

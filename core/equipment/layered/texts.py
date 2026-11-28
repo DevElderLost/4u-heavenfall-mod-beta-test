@@ -43,9 +43,14 @@ FORGE_KEYS = ("rank_low", "rank_high", "rank_g", "game_mh4u", "game_gen", "game_
 # code);
 # owned_only, zl_key: the word of the "owned only" plate and the ZL key's (menu_layout.py, struct fg_owned);
 # none_*: the help line once A was refused at the item box, nothing of that kind bought (layered_rules.py NONE_KEYS)
+# remove*: the item box's Change Appearance line Remove Layered Gear, its help, the help of its list's lines (Felynes,
+# Weapons, Armor), and the help once A took looks off or found none worn: consecutive, in this order (box_row.py
+# box_row_data gives the first; layered.h REMOVE_*)
+REMOVE_KEYS = ("remove", "remove_help", "remove_felynes", "remove_weapons", "remove_armor", "remove_done",
+               "remove_none")
 UI_KEYS = ("entry", "entry_help", "weapons", "blank", "felynes", "felyne_none", "felyne_choose", *FORGE_KEYS,
            "help_row_weapons", "counter", "dye_keys", "select_key", "relics", "help_relics",
-           "owned_only", "zl_key", "none_armor", "none_weapons", "none_felyne")
+           "owned_only", "zl_key", "none_armor", "none_weapons", "none_felyne", *REMOVE_KEYS)
 COUNTER = None  # the "counter" message: only the text renderer's string slot 0 (Lmd.add_number_message), no text
 SET_BASE = MESSAGE_BASE + len(UI_KEYS)  # the name of armor look i is message SET_BASE + i
 NAME_FILES = {"head": "HeadName", "body": "BodyName", "arms": "ArmName", "waist": "WaistName", "legs": "LegName"}
@@ -228,6 +233,7 @@ def layered_text_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     `felynes`', the Felynes' rows."""
     files = files or {}
     looks = looks or load_looks()
+    remove_room = max(len(text) for text in load_curated()["ui"]["remove"].values())
     for lang in LANGUAGES:
         common = files.get(f"{lang}/data/core_common.arc") or rom.read(f"{lang}/data/core_common.arc")
         title = files.get(f"{lang}/data/core_title.arc") or rom.read(f"{lang}/data/core_title.arc")
@@ -237,7 +243,7 @@ def layered_text_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
             path = f"{lang}/data/{arc_name}"
             raw = files.get(path) or rom.read(path)
             arc = add_forge_screen(add_messages(raw, lang, messages), lang, common, title)
-            yield path, add_box_row(arc, lang, MAX_LINE)
+            yield path, add_box_row(arc, lang, MAX_LINE, remove_room)
 
 
 def layered_text_paths(mod_dir: Path) -> list[Path]:

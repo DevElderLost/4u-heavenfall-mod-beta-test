@@ -17,7 +17,9 @@ The game's START menu has two pages of eight lines each. These functions change,
 - FUN_005f6ae4, the sub-screen's frame: its call of FUN_00607910 (at SUBSCREEN) goes through the stub, which runs
   mod_menu_frame for the menu's kind KIND and the game's function for any other;
 - FUN_0060d058, which every close of the menu runs: its call of FUN_005e86b0 (at CLOSE) goes through the stub, which
-  first ends the bind of the big list's pager if a screen of ours held it.
+  first ends the bind of the big list's pager if a screen of ours held it;
+- under Mod Settings, the rows of the touch screen's buttons (touch_rows.py: their actions follow ACTION, and their
+  hooks of the panels' hit tests and of the touch bar are among SITES).
 
 From there it is the game's own widgets, driven as its sub-screens drive them, with ui020's panes for every list size
 (ten_rows.py): the small list, up to ten rows a page, refilled for each list of the table and for each page of a list of
@@ -40,6 +42,8 @@ from core.game.executable.code_space import (
     BASE_ADDRESS, COND_HI, COND_NE, CodeSpaceError, Layout, encode_branch, load_layout,
 )
 from core.interface.mod_settings.mod_texts import message_index, message_indices
+from core.interface.mod_settings.touch_rows import SITES as TOUCH_SITES
+from core.interface.mod_settings.touch_rows import patch_touch_rows
 
 SETTINGS_FILE = CURATED_DIR / "mod_settings.json"
 STUB, CODE, DATA, LIST_DATA = "mod_settings_stub", "mod_settings_code", "mod_settings_data", "aspect_list_data"
@@ -83,6 +87,7 @@ SITES = {
     DESCRIPTION: 0xE52DE004,
     SUBSCREEN: 0xEB004386,
     CLOSE: 0xEBFF6D8F,
+    **TOUCH_SITES,
 }
 MOV_R2_3, CMP_R0_2, NOP = 0xE3A02003, 0xE3500002, 0xE320F000
 
@@ -304,6 +309,7 @@ def patch_mod_settings(code: bytes, layout: Layout | None = None, settings: dict
     layout.place(out, CODE)
     layout.place(out, DATA, settings_data(settings, single_screen))
     layout.place(out, LIST_DATA, aspect_list_data())
+    patch_touch_rows(out, layout)
     for at, word in ((PAGE_COUNT, MOV_R2_3), (PAGE_TEST, CMP_R0_2), (PAGE_TEST + 4, NOP)):
         struct.pack_into("<I", out, at - BASE_ADDRESS, word)
     at = PAGE_TEST + 8 - BASE_ADDRESS

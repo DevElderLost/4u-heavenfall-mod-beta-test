@@ -32,7 +32,7 @@ LAYOUT_SCREENS = {
     # the multiplayer menus: the lobby list's (0xEFDF44 /
     # 0xEFE000) index and the binder table (kind 1, the guild card's 2), or none (FUN_009E6910 keeps the loader's)
     "ui490": "bottom",      # Crear una sala de reunión: index 11, no table
-    "ui501": "bottom",      # Lista de amigos: index 40, table 0xE02134
+    "ui501": "bottom",      # Cazadores a sueldo (Hunters for Hire): index 40, table 0xE02134
     "ui502": "bottom",      # Tarjeta del gremio: index 18, table 0xE024DC (kind 2)
     "ui503": "bottom",      # its edit and title windows: index 26, table 0xE02B44
     "ui504": "bottom",      # Lista de tarjetas: index 28, table 0xE02CD8

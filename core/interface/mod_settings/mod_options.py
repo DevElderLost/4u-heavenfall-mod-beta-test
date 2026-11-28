@@ -26,11 +26,16 @@ These functions change, in the update's executable (canonical):
   loads the layout too (box_appearance.py);
 - FUN_00b0b0ac and FUN_00b0a658, which load a Honed weapon's glow and put it on the weapon's models: their reads of
   the weapon's honing (HONING_SITES) see none while the option is No;
+- FUN_00ba24f8, which says whether the quest HUD's item selector is hidden: its read of where the touch screen's panels
+  put the item bar (ITEM_BAR_MODE) takes "on the touch screen" while the option Hide Item Bar is on, so the selector is
+  hidden until L opens the bar;
 - FUN_002b58e8, the poll of the game's keyboard: through a gate to the system keyboard (system_keyboard);
 - the calls of hold A, fast text, fast gathering, the lock-on's D-pad filter, the death camera skip (FUN_00c006f4's
   call of a camera sequence's frame), the modern camera (FUN_00b3cc64's question "is the C-stick tilted", the
-  cameras' calls of FUN_00bfd028) and the intro skip (FUN_002951fc's call of a touch bar button's frame) go through
-  a gate (the modules' own patches, `gated`), which makes the game's call when the option is off.
+  cameras' calls of FUN_00bfd028), Autotarget (the quest camera's call of FUN_00bfd028 after the modern camera's
+  patch, the hunter loop's call of FUN_00b17260), the intro skip (FUN_002951fc's call of a touch bar button's
+  frame) and Remove Traps (FUN_00b1471c's call of FUN_00b0d784, the hunter's transition list) go through a gate
+  (the modules' own patches, `gated`), which makes the game's call when the option is off.
 
 The game's per-frame writes (3D, the frame rate, the camera) are mod_frame's. Update's executable only; the version maps
 carry it to the base games.
@@ -79,6 +84,14 @@ OPTION_IDS = {
     "cheat_aspect_18_9": 41, "cheat_damage_dealt": 42, "cheat_damage_taken": 43,
     # ... and the Charge Blade's guard point (cheats/guard_point/)
     "cheat_cb_guard_point": 44,
+    # Remove Traps (gameplay/trap_remove/; Heavenfall's only: Heavenfall Beta's presets leave it out)
+    "trap_remove": 45,
+    # Autotarget (interface/autotarget/): the camera follows the Target Cam's monster
+    "autotarget": 46,
+    # The camp's Supply Box without the wait after each take (gameplay/supply_box/)
+    "supply_no_delay": 47,
+    # The item selector hidden until L, as with the touch screen's item bar (interface/mod_settings/mod_options_stub.s)
+    "item_bar_hide": 48,
 }
 # The rows of a feature the installer chooses, which mean nothing without it: the row, the feature's Settings field
 # (or property)
@@ -86,7 +99,9 @@ FEATURE_ROWS = {"layered_looks": "layered_equipment",  # Layered Gear's switch (
                 # the town minimap's start (interface/single_screen/executable/single_screen_minimap_hall.c)
                 "town_map": "single_screen",
                 # the extra aspect ratio needs the aspect ratio's hooks (Settings.aspect_on: the installer's switch)
-                "cheat_aspect_18_9": "aspect_on"}
+                "cheat_aspect_18_9": "aspect_on",
+                # Autotarget, not where Heavenfall for Android's own lock-on follows (Settings.autotarget_row)
+                "autotarget": "autotarget_row"}
 CHEATS_ALLOWED = "cheats_allowed"   # the gate's variable (mod_options.c struct cheats_allowed)
 GATE_SIZE = 12                  # struct cheats_gate: two words of gated options, the retry's frames, a pad
 MAX_OPTIONS = 52                # the room (mod_options.c MOD_OPTIONS; mod_options_state.values): zone bytes 10-35
@@ -121,6 +136,9 @@ BOX_LINES = (0x9EC8A4, 0xE5C4100A)                      # FUN_009ec82c: strb r1,
 # by a call of mod_honing_glow
 HONING_SITES = ((0xB0B0E0, 0xE1A00720),     # FUN_00b0b0ac: lsr r0, r0, #14 (which glow to load)
                 (0xB0A680, 0xE1B00720))     # FUN_00b0a658: lsrs r0, r0, #14 (put it on the weapon's models)
+# FUN_00ba24f8 (is the item selector hidden?): `ldr r0, [sp]`, the item bar's place among the touch screen's panels
+# (FUN_00ba0ea0's answer: 0 none, 1 to 3 on it); it becomes `bl mod_item_bar_mode`
+ITEM_BAR_MODE = (0xBA251C, 0xE59D0000)
 CLASS_TABLE = 0xED24A0
 CLASS_WORDS = (480, 140, 520, 230, 150, 130, 130, 330, 540, 230, 120, 140, 520, 310, 360, 170)
 
@@ -319,6 +337,11 @@ def supports_option(code: bytes, key: str) -> bool:
         return _static_ok(code, (BOX_KIND, BOX_LINES))
     if key == "honing_glow":
         return _static_ok(code, HONING_SITES)
+    if key == "item_bar_hide":
+        return _static_ok(code, (ITEM_BAR_MODE,))
+    if key == "trap_remove":    # imported only here: Heavenfall Beta carries no trap_remove module
+        from core.gameplay.trap_remove.trap_remove import supports_trap_remove
+        return supports_trap_remove(code)
     from core.interface.system_keyboard.system_keyboard import supports_system_keyboard
     from core.gameplay.death_camera_skip.death_camera_skip import supports_death_camera_skip
     from core.gameplay.modern_camera.modern_camera import supports_modern_camera
@@ -344,6 +367,12 @@ def supports_option(code: bytes, key: str) -> bool:
     if key in ("upgrade_stars", "rare_rewards", "upgrade_stars_colour"):
         from core.interface.item_marks.item_marks import supports_item_marks
         return supports_item_marks(code)
+    if key == "autotarget":
+        from core.interface.autotarget.autotarget import supports_autotarget
+        return supports_autotarget(code)
+    if key == "supply_no_delay":
+        from core.gameplay.supply_box.supply_box import supports_supply_no_delay
+        return supports_supply_no_delay(code)
     checks = {"touchless_target": supports_target_switch, "hold_a": supports_hold_a, "fast_text": supports_fast_text,
               "fast_gathering": supports_fast_gathering, "system_keyboard": supports_system_keyboard,
               "skip_death_camera": supports_death_camera_skip, "modern_camera": supports_modern_camera,
@@ -447,6 +476,11 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if "honing_glow" in available:
         for site, original in HONING_SITES:
             layout.hook(out, site, at("mod_honing_glow"), original=word(original))
+    if "item_bar_hide" in available:
+        layout.hook(out, ITEM_BAR_MODE[0], at("mod_item_bar_mode"), original=word(ITEM_BAR_MODE[1]))
+    if "supply_no_delay" in available:
+        from core.gameplay.supply_box.supply_box import patch_supply_no_delay
+        out = bytearray(patch_supply_no_delay(bytes(out), layout))
     from core.gameplay.fast_gathering.fast_gathering import patch_fast_gathering
     from core.gameplay.hold_a.hold_a import patch_hold_a
     from core.interface.fast_text.fast_text import patch_fast_text
@@ -454,12 +488,17 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     from core.gameplay.death_camera_skip.death_camera_skip import patch_death_camera_skip
     from core.gameplay.modern_camera.modern_camera import patch_modern_camera
     from core.gameplay.intro_skip.intro_skip import patch_intro_skip
+    from core.interface.autotarget.autotarget import patch_autotarget
+    # (Autotarget after the modern camera: it makes the modern camera's call of the quest camera)
     for key, patch in (("hold_a", patch_hold_a), ("fast_text", patch_fast_text),
                        ("fast_gathering", patch_fast_gathering), ("system_keyboard", patch_system_keyboard),
                        ("skip_death_camera", patch_death_camera_skip), ("modern_camera", patch_modern_camera),
-                       ("skip_monster_intro", patch_intro_skip)):
+                       ("autotarget", patch_autotarget), ("skip_monster_intro", patch_intro_skip)):
         if key in available:
             out = bytearray(patch(bytes(out), layout, gated=True))
+    if "trap_remove" in available:  # imported only here: Heavenfall Beta carries no trap_remove module
+        from core.gameplay.trap_remove.trap_remove import patch_trap_remove
+        out = bytearray(patch_trap_remove(bytes(out), layout, gated=True))
     return patch_cheats_options(bytes(out), available, layout)
 
 

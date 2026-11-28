@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 from core.app.edition import Edition, load_edition
@@ -44,6 +45,15 @@ def android_settings() -> dict:
     values = json.loads((ROOT / CURATED / "android_settings.json").read_text(encoding="utf-8"))["settings"]
     if not isinstance(values, dict):
         raise ValueError("android_settings.json: `settings` is not an object")
+    return values
+
+
+def android_fields() -> dict:
+    """The Settings fields the edition's mod for Heavenfall for Android sets beyond the installer options, which no
+    installer option writes (`curated/android_settings.json`, `fields`)."""
+    values = json.loads((ROOT / CURATED / "android_settings.json").read_text(encoding="utf-8"))["fields"]
+    if not isinstance(values, dict):
+        raise ValueError("android_settings.json: `fields` is not an object")
     return values
 
 
@@ -97,6 +107,7 @@ def make_android_mod(rom: Path, mod: Path, name: str, update: Path, xx_rom: Path
     the mod with its Layered Gear (the run then writes the provenance file, `mhxx_sources.txt`). Returns the edition."""
     current = edition_for(name)
     run, settings, undo = _run_for(name, android_settings())
+    settings = replace(settings, **android_fields())
     try:
         run(Path(rom), Path(mod), settings, code_path=Path(update), xx_rom=xx_rom, port=True)
     finally:

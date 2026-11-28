@@ -14,7 +14,8 @@
 @    the hub machine is set up (+0x172D4 not 0) and idle (+0x172D5 is 2; or 0x12, the first button's panel; or 0x14, a
 @    multiplayer hall's idle state with the member list open: FUN_009BBA14 runs the tap handler FUN_009F5388 in these
 @    three and no other), no input lock (halfword +0x97D6 is 0), FUN_00A40520() (the touch menu
-@    is up) is not 0 and FUN_00A09ED4(scene) (the buttons other than the first are locked) is 0;
+@    is up) is not 0 and FUN_00A09ED4(scene) (the buttons other than the first are locked) is 0; and Hunter Search's
+@    screen is not up (FUN_00296A28 is 0), where X is its ON/OFF switch (interface/mod_settings/touch_rows.c; B196);
 @  * CLOSE: while the map is open (scene + 0x9788 is 0x17) a fresh press of the close button (X) is a press of B for
 @    that one frame (raw 0x4000 in the held and pressed words): the map's own B closes it, or backs out of a window;
 @  * ONLINE: a fresh press of the online button (Y) in the map's place choice (scene + 0x12034 is 2, +0x12035 is 1, no
@@ -177,6 +178,9 @@ not_map:
     cmp     r3, #0
     bne     done
     push    {r0, r1}                  @ the game's calls clobber r0-r3 and ip
+    bl      hunter_search_open        @ Hunter Search's screen is up: the button is its switch there (B196)
+    cmp     r0, #0
+    bne     refuse
     bl      lobby_town_active
     cmp     r0, #0
     beq     refuse

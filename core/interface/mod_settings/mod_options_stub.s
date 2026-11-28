@@ -51,6 +51,21 @@
 @   Z; FUN_00b0b0ac compares again). lr is free at both sites (the functions pushed it on entry); r12 is kept. The
 @   reference keeps its honing, and with it the weapon's bonus.
 @
+@ mod_supply_wait: the camp's Supply Box (gameplay/supply_box/supply_box.py). After a take
+@   the game holds the panel's input while the quest manager's float +0xE014 counts down (the taken icon's flight to
+@   the pouch). FUN_0069f2f8 (the panel's input: a take this console makes alone) and the quest manager's packet handler
+@   at 0x6AD47C (the host's answer granting this console's take) load that wait with `vldr s0, [pc, ...]` (30.0). Each
+@   becomes `bl mod_supply_wait`: 0.0 while the option is on (no wait), else the game's 30.0. lr is free at both sites
+@   (the functions pushed it on entry), no flag is live there, and every core register is kept.
+@
+@ mod_item_bar_mode: FUN_00ba24f8, which says whether the quest HUD's item selector (ui205) is hidden, starts with
+@   FUN_00ba0ea0(6, &mode, &flag), which gives in `mode` where the touch screen's panels put the item bar (0: not on the
+@   touch screen; 1 to 3: on it), and reads it with `ldr r0, [sp, #0]` (0xBA251C). With the touch screen's bar the
+@   function hides the selector while the weapon is sheathed and the bar closed (HUD + 0x1AB, 0 until L opens it), as the
+@   game's own touch bar is the one then used. The
+@   read becomes `bl mod_item_bar_mode`: the game's load, but 1 while the option is on, whatever the panels. lr is free
+@   (the function pushed it on entry), r12 is kept and only the flags change (the next instruction compares).
+@
 @ keyboard_poll_game: FUN_002b58e8, the poll of the game's keyboard, from its second instruction on: the game's poll
 @   for the gate and for the system keyboard's block, whose hook replaced the first (`push {r4, r5, r6, lr}`).
 @
@@ -58,9 +73,12 @@
 @   death camera skip's call of FUN_00c03d70 in the camera manager's frame, the modern camera's calls of FUN_00bfd028
 @   and its question in FUN_00b3cc64, its aim's two instructions and calls of FUN_00b1ea04 in FUN_00b2041c, the intro
 @   skip's call of FUN_00292ea4 in the touch bar's input, the Smithy's branch to the forge's entry once a weapon class
-@   is chosen: the tree's entry or the game's list, and Upgrade's call of FUN_00a02048 on a box weapon) goes here
+@   is chosen: the tree's entry or the game's list, Upgrade's call of FUN_00a02048 on a box weapon, and for Remove
+@   Traps the hunter's update's call of FUN_00b0d784, the transition list's walk, FUN_00b6c56c's call of FUN_00b32f18,
+@   the balloon's choice, and the HUD's call of FUN_00b897f0, the balloon's request) goes here
 @   first: with the option off it makes the game's own call, else it goes on to the block's entry. Only the flags
-@   change (r12 is kept), so the callee gets its registers and stack arguments as they came.
+@   change (r12 is kept), so the callee gets its registers and stack arguments as they came. Remove Traps' balloon
+@   choice, off, goes to its block's trap_remove_cue_off: the game's call, and a removal cut short forgotten.
 @
 @ modern_stick_game: FUN_00b3cc64's `blx r2` (the hunter's vtable + 0x98, r0 the hunter, r1 1: "is the C-stick
 @   tilted") for gate_modern_stick: the game's call, lr the hook's.
@@ -80,12 +98,15 @@
     .global _start
     .global mod_frame_stub, mod_bloom, mod_fov_reset, mod_fov_other, mod_net_waits, mod_net_polls_a, mod_net_polls_b
     .global mod_raw_a, mod_raw_b, mod_camera_cap, mod_box_kind, mod_box_lines
+    .global mod_supply_wait, mod_item_bar_mode
     .global mod_camera_rest, mod_camera_event, mod_camera_state, mod_honing_glow
     .global gate_hold_a_field, gate_hold_a_rewards, gate_hold_a_claim, gate_fast_text, gate_fast_motion
     .global gate_fast_timer, gate_lock, gate_system_keyboard, keyboard_poll_game, gate_death_camera, gate_intro_skip
     .global gate_intro_music, gate_intro_end, gate_smithy_view, gate_smithy_upgrade, smithy_upgrade_game
     .global gate_modern_turn, gate_modern_stick, modern_stick_game
     .global gate_aim_commands, gate_aim_scope, gate_aim_view, aim_commands_game, aim_scope_game
+    .global gate_autotarget_turn, gate_autotarget_hunter
+    .global gate_trap_remove, gate_trap_remove_cue, gate_trap_remove_fill
 
     @ struct mod_options_state (mod_options.c checks the offsets)
     @ NET_WAITS and NET_POLLS are halfwords
@@ -113,12 +134,17 @@
     .equ OPT_INTRO_SKIP, 21
     .equ OPT_SMITHY_VIEW, 26
     .equ OPT_HONING_GLOW, 39
+    .equ OPT_TRAP_REMOVE, 45
+    .equ OPT_AUTOTARGET, 46
+    .equ OPT_SUPPLY_NO_DELAY, 47
+    .equ OPT_ITEM_BAR_HIDE, 48
     .equ GAME_FOV_ONE, 0x42480000       @ 50.0, the game's literal of the reset case "not equal" and of FUN_00c06a14
     .equ GAME_FOV_OTHER, 0x42680000     @ 58.0, the reset case "equal"
     .equ GAME_CAMERA_CAP, 0x41200000    @ 10.0, FUN_00bfd028's cap
     .equ GAME_CAMERA_REST, 0x43F50000   @ 490.0, FUN_00bfff70's resting distance
     .equ GAME_CAMERA_EVENT, 0x441D8000  @ 630.0, FUN_00c056d4's zoom-out
     .equ GAME_CAMERA_STATE, 0x43960000  @ 300.0, FUN_00c009ac's distance in a state of the hunter
+    .equ GAME_SUPPLY_WAIT, 0x41F00000   @ 30.0, the Supply Box's wait after a take (FUN_0069f2f8, 0x6AD47C)
 
 _start:
 mod_frame_stub:
@@ -270,6 +296,27 @@ mod_honing_glow:
     lsrs    r0, r0, #14
     bx      lr
 
+mod_supply_wait:
+    push    {r12}
+    ldr     r12, =mod_options_state
+    ldrb    r12, [r12, #OPT_SUPPLY_NO_DELAY]
+    cmp     r12, #0
+    ldreq   r12, =GAME_SUPPLY_WAIT      @ No (or before mod_frame has run): the game's wait
+    movne   r12, #0                     @ Yes: 0.0, no wait
+    vmov    s0, r12
+    pop     {r12}
+    bx      lr
+
+mod_item_bar_mode:
+    push    {r12}
+    ldr     r12, =mod_options_state
+    ldrb    r12, [r12, #OPT_ITEM_BAR_HIDE]
+    cmp     r12, #0
+    pop     {r12}
+    ldr     r0, [sp]                @ the game's load: `mode`, the caller's local at its sp (unchanged by the push and pop)
+    movne   r0, #1                  @ Yes: the item bar is on the touch screen, as far as the selector's test goes
+    bx      lr
+
     .macro gate name, option, entry, original
 \name:
     push    {r12}
@@ -295,11 +342,16 @@ mod_honing_glow:
     gate    gate_aim_commands, OPT_MODERN_CAMERA, aim_commands_hook, aim_commands_game
     gate    gate_aim_scope, OPT_MODERN_CAMERA, aim_scope_hook, aim_scope_game
     gate    gate_aim_view, OPT_MODERN_CAMERA, modern_aim_view, aim_pitch_view
+    gate    gate_autotarget_turn, OPT_AUTOTARGET, autotarget_turn, autotarget_game_turn
+    gate    gate_autotarget_hunter, OPT_AUTOTARGET, autotarget_hunter, hunter_update
     gate    gate_smithy_view, OPT_SMITHY_VIEW, weapon_tree_entry, forge_join
     gate    gate_smithy_upgrade, OPT_SMITHY_VIEW, weapon_tree_upgrade, smithy_upgrade_game
     gate    gate_intro_skip, OPT_INTRO_SKIP, intro_skip_button, touch_bar_button
     gate    gate_intro_music, OPT_INTRO_SKIP, intro_skip_music, cutscene_sound_stop
     gate    gate_intro_end, OPT_INTRO_SKIP, intro_skip_end, event_sound_end
+    gate    gate_trap_remove, OPT_TRAP_REMOVE, trap_remove_update, hunter_update_check_more
+    gate    gate_trap_remove_cue, OPT_TRAP_REMOVE, trap_remove_cue, trap_remove_cue_off
+    gate    gate_trap_remove_fill, OPT_TRAP_REMOVE, trap_remove_fill, balloon_fill
 
     @ modern_stick_game is one word: it goes before keyboard_poll_game, never right before the literal pool, so that a
     @ two-word branch put over it (a debugger's, an emulator's) cannot overwrite the gates' literal

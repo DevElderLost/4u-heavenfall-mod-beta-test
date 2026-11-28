@@ -14,7 +14,7 @@
  *
  * When a change acts:
  *   town   at once. layered_town_frame (layered_online.c) calls layered_switch_frame each frame: the local hunter is
- *          dressed again (hunter_reload, as the screens do when they close; retried while it loads), the own cats too
+ *          dressed again (hunter_reload, as the screens do at each change: layered_dress_now; retried while it loads), the own cats too
  *          (felyne_redress) and the others are told (layered_net_state_left: the hash below changed). The other
  *          players' hunters and cats follow by themselves: their entries stop counting (layered_remote_by_slot,
  *          cat_word), and the hall's re-dressing sees that.
@@ -84,4 +84,19 @@ void layered_switch_frame(u32 town, u32 local)
     }
     if (s->pending && layered_redress_index(local))
         s->pending = 0;
+}
+
+/* The screens (and the item box's Remove Layered Gear) changed what is worn: dressed at that moment, not when they are
+   left (B190). A hunter still loading (a change a moment ago) is dressed by the frame above once it has loaded. */
+void layered_dress_now(u32 town, u32 hunter, u32 cats)
+{
+    if (hunter) {
+        if (layered_hunter_loading(hunter))
+            layered_switch.pending = 1;
+        else
+            hunter_reload(hunter, 0);
+    }
+    if (cats)
+        felyne_refresh(town);
+    layered_net_state_left();
 }

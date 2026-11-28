@@ -4,6 +4,11 @@ functions from the game's menu code.
  * The third page: mod_menu_page fills the page's record each frame, as FUN_005e8050 does for its own pages. Its first row
  * has our action (mod_line_action) and description (mod_menu_description); the rest of the rows stay grey.
  *
+ * Under it, the touch screen's buttons the page has a row for (touch_rows.c): only the ones usable now, packed, so its
+ * rows 1 on, their actions and descriptions, are touch_rows.c's; a pick that closes the menu is a sub-screen of one
+ * frame (LEVEL_CLOSE) whose return value closes it as the game's sub-screens do, and one that opens a panel's list is
+ * the small list of LEVEL_TOUCH, beside its row.
+ *
  * A on the row: mod_menu_pick makes the menu a sub-screen of our kind, so FUN_005f6ae4 calls mod_menu_frame each frame.
  * The sub-screen has two levels, in mod_settings_state:
  *   - a list: the game's small list (FUN_00611b10, FUN_005e87b4, FUN_0060fbc0, FUN_005e84f0, as its kind 0xE uses them)
@@ -36,6 +41,8 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 typedef short s16;
 
+#include "touch_rows.h"
+
 #define ACTION 0x14             /* mod_settings.py ACTION */
 #define KIND 0x2F               /* mod_settings.py KIND */
 #define MAX_LISTS 14            /* mod_settings.py MAX_LISTS */
@@ -64,6 +71,7 @@ typedef short s16;
 #define M_ROWS 0xC              /* s16: the page's rows */
 #define M_PAGE_ENABLED 0x5A     /* u8: the third page's record (0x2A + page * 0x18) can take A */
 #define M_ROW_ENABLED 0xA2      /* u8: its first row's record can take A */
+#define M_ROW_SIZE 0x18         /* a row's record */
 #define M_LINES 0x440           /* the page's line table: 8 of (u16 file, u16 message) */
 #define M_LINE_MARKS 0x444      /* a table of marks on the page's lines: none */
 #define M_SUB_BASE 0x338        /* float: the small list cursor's y at its first row (FUN_005e87b4; FUN_005e84f0 reads it) */
@@ -170,7 +178,8 @@ _Static_assert(sizeof(struct mod_settings_data) == 1028, "blocks.py MOD_SETTINGS
 _Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 900, "blocks.py MOD_SETTINGS_PANE_HASHES");
 _Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1016, "blocks.py MOD_SETTINGS_PANE_HASHES");
 
-enum { LEVEL_LIST, LEVEL_SCREEN };
+enum { LEVEL_LIST, LEVEL_SCREEN, LEVEL_TOUCH, LEVEL_CLOSE };
+#define CLOSE_MENU 3            /* a sub-screen frame's return value: FUN_005f6ae4 closes the menu (+0 = 3) */
 
 struct mod_settings_state {
     u8 level;
@@ -414,26 +423,35 @@ static void close_small(void)
     start_sublist_close();
 }
 
-/* FUN_005e8050 on the third page, each frame: the rows, the line table, and what can take A */
+/* FUN_005e8050 on the third page, each frame: the rows, the line table (Mod Settings' line and the touch rows usable
+ * now: touch_rows.c), and what can take A (FUN_005e8050 cleared every row's record before) */
 void mod_menu_page(char *menu)
 {
+    const struct mod_settings_data *data = &mod_settings_data;
+    int rows = touch_page(menu, data->lines[0], data->file, data->placeholder), row;
+
     *(s16 *)(menu + M_ROWS) = PAGE_ROWS;
-    *(const void **)(menu + M_LINES) = mod_settings_data.lines;
+    *(const void **)(menu + M_LINES) = touch_lines();
     *(u32 *)(menu + M_LINE_MARKS) = 0;
     menu[M_PAGE_ENABLED] = 1;
-    menu[M_ROW_ENABLED] = 1;
+    for (row = 0; row <= rows; row++)
+        menu[M_ROW_ENABLED + M_ROW_SIZE * row] = 1;
 }
 
 /* FUN_00600658, a line its tables do not hold */
 int mod_line_action(int page, int row)
 {
-    return page == PAGE && row == 0 ? ACTION : NO_ACTION;
+    if (page != PAGE)
+        return NO_ACTION;
+    return row == 0 ? ACTION : touch_line_action(row);
 }
 
 /* FUN_0060fc2c, an action past the game's table */
-void mod_menu_description(void)
+void mod_menu_description(int action)
 {
-    facility_help(KIND_TEXT, mod_settings_data.file, mod_settings_data.line_help);
+    int help = action == ACTION ? mod_settings_data.line_help : touch_help(action);
+
+    facility_help(KIND_TEXT, mod_settings_data.file, help);
 }
 
 static const struct mod_list *current_list(void)
@@ -534,10 +552,8 @@ static void small_cursor(void)
 /* Single-screen mode: the list goes up as far as its first page needs to stay clear of the description's place
  * (curated, by that page's rows), its frames' group, lines and cursor and the cursor's base together. Every page of a
  * list goes as far, so turning a page does not move it */
-static void small_raise(int rows)
+static void raise_rows(int rows, int tallest)
 {
-    int count = list_count(current_list());
-    int tallest = count < PAGE_LIST_ROWS ? count : PAGE_LIST_ROWS;
     float by = (float)mod_settings_data.raise[tallest - 1];
 
     if (by == 0.0f)
@@ -546,6 +562,13 @@ static void small_raise(int rows)
     raise_group(GROUP_SMALL_LINES, by);
     raise_group(GROUP_SMALL_CURSOR, by);
     *(float *)(start_menu + M_SUB_BASE) += by;
+}
+
+static void small_raise(int rows)
+{
+    int count = list_count(current_list());
+
+    raise_rows(rows, count < PAGE_LIST_ROWS ? count : PAGE_LIST_ROWS);
 }
 
 /* The small list of the current list, on the page of its cursor. Both this and FUN_005e86b0 set the whole widget, so a list
@@ -578,13 +601,49 @@ static void open_list(void)
     show_entry_help();
 }
 
-/* A on the page's row, in the list's frame (FUN_005f6c8c): its sound comes after this, in the game's code */
-void mod_menu_pick(char *menu)
+/* A touch row's list (touch_rows.c) beside its row of the page: up to five rows, the game's frame of 2 to 5 rows or ours
+ * of one; a name row shows the name through the string slot */
+static void open_touch(void)
+{
+    int rows = touch_list_count(), row;
+
+    start_sublist_open(touch_list_beside(), rows);
+    if (mod_settings_data.small_frames[rows - 1] != 0)
+        small_ours_up(rows);
+    raise_rows(rows, rows);
+    for (row = 0; row < rows; row++) {
+        const u16 *name;
+        int length, message = touch_list_row(row, &name, &length);
+
+        if (name != 0)
+            text_slot(TEXT_SLOT, name, length);
+        start_sublist_text(row, KIND_TEXT, mod_settings_data.file, message);
+    }
+    start_sublist_cursor(mod_settings_state.cursor);
+    start_help_show(HELP_ON, HELP_PRIORITY);
+    facility_help(KIND_TEXT, mod_settings_data.file, touch_list_help());
+}
+
+/* A on the page's row, in the list's frame (FUN_005f6c8c): its sound comes after this, in the game's code. A touch row
+ * either opens its panel's list (LEVEL_TOUCH) or closes the menu, its screen opening after it (LEVEL_CLOSE) */
+void mod_menu_pick(char *menu, int action)
 {
     mod_settings_state.open = 1;
     menu[M_STATE] = 1;
     menu[M_SUBSTATE] = 0;
     menu[M_KIND] = KIND;
+    mod_settings_state.cursor = 0;
+    if (action != ACTION) {
+        if (touch_pick(action) == 0) {
+            mod_settings_state.level = LEVEL_CLOSE;
+            return;
+        }
+        mod_settings_state.level = LEVEL_TOUCH;
+        start_sublist_begin();
+        start_top_cursor(0);
+        open_touch();
+        return;
+    }
     mod_settings_state.level = LEVEL_LIST;
     mod_settings_state.list = 0;
     mod_settings_state.cursor = 0;
@@ -944,11 +1003,41 @@ static int list_frame(char *menu, u32 pressed)
     return 0;
 }
 
-/* FUN_005f6ae4's call for our kind: 0 stays in the sub-screen, 2 goes back to the page */
+/* A touch row's list: Up and Down go round its rows, A chooses a row (touch_rows.c runs it once the menu is closed) and
+ * closes the menu, B goes back to the page */
+static int touch_frame(char *menu, u32 pressed)
+{
+    u32 keys = pressed | (word_at(menu, M_REPEAT) & KEYS_REPEAT);
+    int row = mod_settings_state.cursor;
+
+    if (pressed & KEY_B) {
+        play(SOUND_CANCEL);
+        mod_settings_state.open = 0;
+        close_small();
+        start_top_cursor(1);
+        start_sublist_end();
+        return 2;
+    }
+    if (pressed & KEY_A) {
+        play(SOUND_DECIDE);
+        touch_list_choose(row);
+        return CLOSE_MENU;
+    }
+    if (keys & (KEY_UP | KEY_DOWN))
+        mod_settings_state.cursor = (u8)start_step(row, touch_list_count(), keys, KEY_UP, KEY_DOWN);
+    start_sublist_cursor(mod_settings_state.cursor);
+    return 0;
+}
+
+/* FUN_005f6ae4's call for our kind: 0 stays in the sub-screen, 2 goes back to the page, CLOSE_MENU closes the menu */
 int mod_menu_frame(char *menu)
 {
     u32 pressed = word_at(menu, M_PRESSED);
 
+    if (mod_settings_state.level == LEVEL_CLOSE)
+        return CLOSE_MENU;
+    if (mod_settings_state.level == LEVEL_TOUCH)
+        return touch_frame(menu, pressed);
     if (mod_settings_state.level == LEVEL_SCREEN)
         return screen_frame(menu, pressed);
     return list_frame(menu, pressed);

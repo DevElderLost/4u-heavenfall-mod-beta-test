@@ -632,4 +632,4 @@ def forge_screen_data(curated: Mapping | None = None) -> bytes:
     from core.equipment.layered.texts import message_id   # texts.py imports this module
     hashes = pane_hashes()
     return (head + struct.pack(f"<{len(hashes)}I", *hashes) + dye_screen_data(screen) + box_screen_data(screen)
-            + box_row_data(message_id("entry")))
+            + box_row_data(message_id("entry"), message_id("remove")))

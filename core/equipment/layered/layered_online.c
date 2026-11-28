@@ -148,7 +148,8 @@ ARM void layered_net_answer(u32 session, u32 member, const u8 *buffer, u32 size)
         session_send_to(session, member, &m, LOOKS_SIZE);
 }
 
-/* The screens have been left: tell the others about a change of looks (the gear message carries them). */
+/* The looks worn changed (a look worn or taken off, a colour kept: layered_dress_now), or the screens were left: tell
+   the others about a change (the gear message carries them). */
 ARM void layered_net_state_left(void)
 {
     const u8 *game = game_control;
@@ -497,22 +498,40 @@ static int redress(u32 slot)
     return kind != 1 && kind != 3 ? 1 : layered_redress_index(index);
 }
 
+/* Is the hall loader's hunter of lobby index `index` loading (one of its load states 2 or more)? */
+static int index_loading(u32 index)
+{
+    const u8 *states = *(const u8 *const *)((u32)lobby_hunter_loader + HALL_STATES);
+    if (!states)
+        return 0;
+    states += index * STATE_SIZE + STATE_AT;
+    for (u32 i = 0; i < STATES; i++)
+        if (states[i] >= 2)
+            return 1;
+    return 0;
+}
+
 /* The hall loader's hunter of lobby index `index` (0-3; FUN_0065e31c makes them, the local one at game_control +
-   0x2F), dressed again unless one of its load states is 2 or more. */
+   0x2F), dressed again unless it is loading. */
 int layered_redress_index(u32 index)
 {
     if (index > 3)
         return 1;
     u32 hunter = *(const u32 *)((u32)lobby_hunter_loader + HALL_HUNTERS + index * 4);
-    const u8 *states = *(const u8 *const *)((u32)lobby_hunter_loader + HALL_STATES);
-    if (!hunter || !states)
+    if (!hunter)
         return 1;
-    states += index * STATE_SIZE + STATE_AT;
-    for (u32 i = 0; i < STATES; i++)
-        if (states[i] >= 2)
-            return 0;
+    if (index_loading(index))
+        return 0;
     hunter_reload(hunter, 0);
     return 1;
+}
+
+int layered_hunter_loading(u32 hunter)
+{
+    for (u32 index = 0; hunter && index <= 3; index++)
+        if (*(const u32 *)((u32)lobby_hunter_loader + HALL_HUNTERS + index * 4) == hunter)
+            return index_loading(index);
+    return 0;
 }
 
 /* The cat of `slot` (hall, networked): when its word appeared, changed or went, the cat in the hall is built again with

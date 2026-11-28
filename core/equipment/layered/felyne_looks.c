@@ -25,6 +25,7 @@ GAME u32 felyne_quest_effect(u32 manager, const u8 *actor, u32 model, const u8 *
 GAME void felyne_scene_effect(u32 manager, u32 model, const u8 *pair, const u8 *record);  /* FUN_006997c4 */
 GAME void felyne_scene_joints(u32 manager, u32 actor, const u8 *pair, const u8 *record);  /* FUN_0069a484 */
 GAME const u8 *felyne_main_record(u32 save);                               /* FUN_00c2065c */
+GAME u8 *felyne_card_record(u32 save, u32 index);                          /* FUN_00c21ee0: the board's cat, or 0 */
 GAME const u8 *felyne_second_record(void);                                 /* FUN_00697028: 0 without the main cat */
 GAME u32 felyne_main_active(void);                                         /* FUN_00a2d8d4 */
 GAME void felyne_actor_update(u32 obj, u32 actor, const u8 *record);       /* FUN_00a3725c */
@@ -42,6 +43,7 @@ struct select { u32 infos; const u8 *slots; };   /* layered_selector.c: the hunt
 extern struct select layered_select;
 
 #define LOOK_AT 0x74             /* the record's padding: the look word */
+#define BOARD_ROOM 50            /* FUN_00c1b1f8: the most cats the board holds (10 to 50 by the save's progress) */
 #define RECORD_SIZE 0xE8
 #define LOOK_MARK 1u             /* the word's top two bits */
 #define LOOK_NUMBERS 0x3FFFFFFFu
@@ -477,6 +479,24 @@ u32 felyne_active(const u8 **cats)
             cats[count++] = second;
     }
     return count;
+}
+
+/* Remove Layered Gear's Felynes (layered_menu.c): every own cat's look off, the main cat's, the second's and each cat's
+   of the board (FUN_00c21ee0 gives the cats hired, 0 past them); a word without the mark is not ours and stays. 1 if a
+   cat had a look. What is bought stays bought: the owned bits are not touched. */
+u32 felyne_take_off(void)
+{
+    u32 save = save_control, found = 0;
+    u8 *cat = (u8 *)felyne_main_record(save);
+    for (u32 index = 0;; index++) {
+        if (cat && numbers_of(cat)) {
+            set_word(cat, 0);
+            found = 1;
+        }
+        if (index == BOARD_ROOM + 1)
+            return found;
+        cat = index < BOARD_ROOM ? felyne_card_record(save, index) : (u8 *)felyne_second_record();
+    }
 }
 
 /* The chosen cat, read each time: 0 if there is no longer one. */

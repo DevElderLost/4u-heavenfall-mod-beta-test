@@ -127,7 +127,6 @@ enum { G_LEFT, G_RIGHT, G_ROWS, G_KEYS, G_CURSOR, G_CUE, GROUPS };
 #define TARGET_FOV 0x3C
 #define PREVIEW_ARMOR 1
 #define PREVIEW_WEAPON 2
-#define ARMOR_PARTS 5
 
 /* A button of an armor look -> its part in layered_state; 0 is the whole look. */
 static const u8 button_part[ROW_BUTTONS - 1] = {4, 0, 1, 2, 3};
@@ -467,7 +466,9 @@ static int armor_is(const struct layered_state *st, const struct look *l, u32 bu
     return 1;
 }
 
-/* A part that changes its look (or takes it off) goes back to the look's own colour; one that keeps it keeps its colour. */
+/* A part that changes from one look to another (or takes it off here) goes back to the look's own colour; one that keeps
+   it keeps its colour, and so does a bare part: the colour Remove Layered Gear left there (layered_menu.c, armor_off)
+   comes back with the look worn again. */
 static void armor_set(struct layered_state *st, const struct look *l, u32 button, int on)
 {
     u32 parts = parts_of(l, button);
@@ -475,7 +476,7 @@ static void armor_set(struct layered_state *st, const struct look *l, u32 button
         if (parts >> part & 1)
             for (u32 female = 0; female < 2; female++) {
                 u32 model = on ? armor_model_of(l, part, female) : 0;
-                if (st->armor[part][female] != model)
+                if (st->armor[part][female] && st->armor[part][female] != model)
                     st->dye[part] = DYE_OWN;
                 st->armor[part][female] = model;
             }
@@ -579,6 +580,16 @@ static void wear(const struct look *l, u32 button, int on)
     if (on)
         layered_state.enabled = 1;
     p->pushed = 1;
+}
+
+/* What is worn changed (wear): the real hunter wears it at that moment, a cat's look goes on the cats in the area, and
+   the other players are told, not only once the screens are left (B190). */
+static void dressed(u32 obj)
+{
+    u32 cats = U->mode == M_FELYNE && felyne_ui.dirty && felyne_looks_data.total;
+    if (cats)
+        felyne_ui.dirty = 0;
+    layered_dress_now(obj, U->mode == M_FELYNE ? 0 : *(u32 *)(obj + OBJ_HUNTER), cats);
 }
 
 /* ----- the panes ------------------------------------------------------------------------------------------- */
@@ -1709,6 +1720,7 @@ static void equip_prompt(u32 obj)
         struct look l;
         current(&l);
         wear(&l, U->button, 1);
+        dressed(obj);
     }
     play(SOUND_DECIDE);
     draw_rows();
@@ -1919,6 +1931,7 @@ static void dye_keep(void)
         if (!tried_on(part))
             layered_state.dye[part] = w->colour;
     }
+    layered_net_state_left();    /* the real hunter takes the colour each frame; the others are told now (B190) */
     play(SOUND_DECIDE);
     draw_dye();
 }
@@ -2155,6 +2168,7 @@ static void row_a(u32 obj)
             buy_ask(obj, &l);
         return;
     }
+    dressed(obj);
     play(SOUND_DECIDE);
     draw_rows();
 }

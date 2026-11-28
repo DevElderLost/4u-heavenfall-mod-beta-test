@@ -41,7 +41,7 @@ extern const struct felyne_data felyne_looks_data;
 struct felyne_ui {              /* the variable felyne_ui */
     u8 cat;                     /* the cat the screen is of: its place among felyne_active() */
     u8 pad;
-    u8 dirty;                   /* a look changed since the screens opened */
+    u8 dirty;                   /* a look changed, not yet on the cats in the area (layered_dress_now) */
     u8 preview;                 /* the screen's Felyne preview is on: its actor wears the numbers tried on */
     const u8 *select[3];        /* the hunter select screen's Felyne records, per slot (felyne_select_note) */
     const u8 *shown;            /* the actor FUN_00697348 is showing the parts of (felyne_show_note) */
@@ -56,6 +56,8 @@ RESIDENT u32 felyne_active(const u8 **cats);
    them; 0 and nothing when the cat is gone. */
 RESIDENT u32 felyne_numbers(void);
 RESIDENT void felyne_set_numbers(u32 numbers);
+/* Every own cat's look off (the main cat and the board's): 1 if one had a look (Remove Layered Gear). */
+RESIDENT u32 felyne_take_off(void);
 /* The online half (layered_online.c): the word the main cat sends (0 none), whether a received word is wholly known, and a
    remote cat's record taking its owner's word. */
 u32 felyne_online_word(void);
@@ -63,7 +65,7 @@ u32 felyne_online_word(void);
 void felyne_redress(u32 town);
 int felyne_word_known(u32 word);
 void felyne_give_word(u8 *record, u32 word);
-/* The cats in the town take their looks (leaving the screens, when felyne_ui.dirty). */
+/* The cats in the town take their looks (a cat's look worn or taken off: layered_dress_now). */
 RESIDENT void felyne_refresh(u32 obj);
 /* The screen's Felyne preview: the chosen cat wearing `numbers`. */
 RESIDENT void felyne_preview_open(u32 obj, u32 numbers);

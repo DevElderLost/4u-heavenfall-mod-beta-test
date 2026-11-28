@@ -92,10 +92,12 @@ struct layered_state {           /* the contract with the render hook */
     u16 weapon[CLASSES];         /* equipment type - 7 */
     u16 dye[5];                  /* the colour of each part's look: DYE_OWN, else RGB565 (an equipment reference's +4) */
 };
+#define ARMOR_PARTS 5            /* layered_state.armor's and dye's parts */
 #define DYE_OWN 0                /* a dye: the look's own colour */
 #define DYE_BLACK 1              /* pure black (RGB565 0) as a dye holds it: blue's lowest step */
 
-enum { ENTRY, CLASSES_MENU, CATS, FORGE, RELICS };   /* layered_ui.level */
+enum { ENTRY, CLASSES_MENU, CATS, FORGE, RELICS, REMOVE };   /* layered_ui.level (REMOVE: the item box's Remove
+                                                                Layered Gear list, layered_selector.c) */
 enum { M_ARMOR, M_WEAPON, M_FELYNE };         /* layered_ui.mode, on FORGE */
 enum { F_LIST, F_PROMPT, F_SCENE_START, F_SCENE, F_CAMERA, F_EQUIP, F_DYE };   /* layered_ui.sub, on FORGE */
 enum { FOCUS_ROW, FOCUS_GAME, FOCUS_RANK, FOCUS_OWNED };   /* layered_ui.focus: the list, a filter, or the owned plate */
@@ -226,11 +228,13 @@ u32 layered_remote_cat(u32 slot);
 u32 layered_cat_of_compact(const u8 *compact);
 /* The word of the other player's cat in the quest's snapshot, if `owner` (a player index) is that player; else 0. */
 u32 layered_quest_cat(u32 owner);
-/* The screens are left (layered_selector.c back()): tell the other players when the looks changed. */
+/* What is worn changed, or the screens are left (layered_dress_now): tell the other players when the looks changed. */
 RESIDENT void layered_net_state_left(void);
 /* The hall hunter of lobby index `index` dressed again with the looks of now (layered_online.c): 1 done, or nothing to
    do (no hunter); 0 it is loading, try again later. */
 int layered_redress_index(u32 index);
+/* Is `hunter` one of the hall loader's hunters, loading now? 0 also for a hunter the loader does not hold. */
+int layered_hunter_loading(u32 hunter);
 
 /* ----- the Guild Card (layered_card.c) ------------------------- */
 
@@ -257,6 +261,9 @@ void layered_switch_latch(void);
 /* Each town frame (layered_town_frame): back from a quest the row's value is live again, and a change dresses the local
    hunter (lobby index `local`) and the own cats of the town object `town` again and tells the other players. */
 void layered_switch_frame(u32 town, u32 local);
+/* What is worn changed (B190): the real hunter `hunter` wears it now (or once it has loaded: the switch's pending), the
+   own cats of the town object `town` theirs when `cats`, and the other players are told. 0 for no hunter. */
+RESIDENT void layered_dress_now(u32 town, u32 hunter, u32 cats);
 /* The preview hunter takes the colours of layered_preview.state again, at once (layered_selector.c; colours only, no
    model is loaded). The game puts every hunter's colours on again each frame anyway: this saves that frame. */
 RESIDENT void layered_dye_refresh(void);
@@ -369,9 +376,15 @@ struct fg_box_row {              /* the item box's Layered Gear line (box_row.py
     u32 frames[2][2][3];         /* [kind][the game's, ours]: the frame's two sides and middle */
     u32 rows[BOX_GAME_ROWS][3];  /* the game's rows: the plate pair, the text */
     struct fg_box_line lines[BOX_PLACES];
-    u16 msg_entry, pad;          /* E_makeshop: the line's word */
+    u16 msg_entry;               /* E_makeshop: the line's word */
+    u16 msg_remove;              /* E_makeshop: the first of Remove Layered Gear's messages (REMOVE_* below) */
+    u32 choices_group;           /* Change Appearance's list (ui406_subwaku03) and its Remove Layered Gear row's text */
+    u32 remove_text;
 };
-_Static_assert(sizeof(struct fg_box_row) == 196, "box_row.py BOX_ROW");
+_Static_assert(sizeof(struct fg_box_row) == 204, "box_row.py BOX_ROW");
+/* Remove Layered Gear's messages, from msg_remove (texts.py REMOVE_KEYS): the row, its help, the help of the list's
+   Felynes, Weapons and Armor, the help once A took looks off, and once it found none worn. */
+enum { REMOVE_ROW, REMOVE_HELP, REMOVE_HELP_FELYNES, REMOVE_HELP_WEAPONS, REMOVE_HELP_ARMOR, REMOVE_DONE, REMOVE_NONE };
 struct forge_screen {
     u32 groups[6];               /* left, right, rows, keys, cursor, START's cue: the names' hashes */
     u8 priority[6], pad0[2];
@@ -480,10 +493,15 @@ extern const u8 layered_rules[] __attribute__((aligned(4)));
 #define MENU_STATE 0             /* the box menu (scene + 0xE8B8): FUN_009c9ee0's state, */
 #define MENU_KIND 2              /* the box's kind (0 the 7-row frame, else the 4-row one), */
 #define MENU_LINE 6              /* the cursor's line, */
+#define MENU_CHOICE 7            /* the cursor's choice in a line's choices, */
 #define MENU_COLUMN 9            /* the column the cursor is in (0 the lines, 1 a line's choices), */
 #define MENU_COUNT 0xA           /* the lines, */
+#define MENU_CHOICES 0xB         /* the choices of the line opened, */
 #define MENU_FRAME 0x1D54        /* the frame object FUN_00589bf0 sets up (+0: bit HELP_SHOWN, the help line drawn), */
 #define NO_LINE 0xFF
+#define APPEARANCE_LINE 6        /* the game's Change Appearance line and its choices: */
+#define REMOVE_CHOICE 5          /* the game's five, then ours, Remove Layered Gear (layered_box.c), */
+#define APPEARANCE_CHOICES 6     /* six in all */
 #define BR (&D->screen.box_row)
 /* The line of this menu, or 0: set by its opener, and still the last of its lines. */
 RESIDENT const struct fg_box_line *box_line_of(const u8 *menu);

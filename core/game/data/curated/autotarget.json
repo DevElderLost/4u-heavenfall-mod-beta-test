@@ -1,0 +1,17 @@
+{
+  "description": "Autotarget (code: autotarget; core/interface/autotarget/autotarget.py): how the camera follows the monster the Target Cam has chosen while the START menu's Autotarget is Yes, and how long the shots of the bowguns and the Bow turn to it. The values are Heavenfall for Android's lock-on's (its port's hooks.cpp, LockOnStep, LockShotStep, BowAimStep). Times are seconds of game time (the game's frames, 60 a second), distances the game's units, angles degrees.",
+  "ease_seconds": {"value": 0.12, "description": "The camera's time constant toward the monster: each frame it turns 1 - e^(-frame / ease) of the way (about 13 % at 60 frames a second)."},
+  "longest_frame_seconds": {"value": 0.1, "description": "A frame's time counted at most (a long frame after a pause turns no further than this one)."},
+  "up_soft_degrees": {"value": 16.875, "description": "Looking up at a monster above the hunter, the camera's pitch reaches toward this angle and never past it (a tanh curve), so a flier keeps the hunter in view."},
+  "eye_height": {"value": 170.0, "description": "The pitch's line starts this high above the hunter's feet."},
+  "aim_height": {"value": 90.0, "description": "and ends this high above the monster's."},
+  "near_start": {"value": 120.0, "description": "Right under the monster (closer than this) the camera holds still, so it does not spin round its feet."},
+  "near_end": {"value": 380.0, "description": "From this distance on it turns its whole part; between the two, a share of it."},
+  "after_turn_seconds": {"value": 0.6, "description": "After the player turns the camera by hand (the C-stick, the D-pad), it stays where the player turned it this long, and a bowgun's shot does not turn the hunter."},
+  "range": {"value": 6000.0, "description": "The Bow's shot turns to the monster only while it is nearer than this."},
+  "shot_after_seconds": {"value": 0.4, "description": "A bowgun's shot: the hunter faces the monster until this long after the fire button is let go (the shell leaves a little later)."},
+  "shot_leave_seconds": {"value": 0.2, "description": "Of those, the time it faces it even with the circle pad pushed (the shot itself)."},
+  "bow_shot_seconds": {"value": 0.16, "description": "A Bow's shot: the hunter faces the monster through its first frames, this long (10 frames; the arrow leaves within them)."},
+  "hand_before_seconds": {"value": 0.3, "description": "A turn by hand up to this long before the Bow's draw counts as the player's own aim."},
+  "aim_cone_degrees": {"value": 22.5, "description": "With the player's own aim, the Bow turns to the monster only if it is within this angle of the camera's look; otherwise the arrow goes where the camera looks."}
+}

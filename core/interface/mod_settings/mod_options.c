@@ -46,7 +46,10 @@ enum {
     OPT_LAYERED_LOOKS,
     OPT_FAST_GATHERING = 28, OPT_FLEX, OPT_WHETSTONE, OPT_QUEST_END, OPT_REWARDS, OPT_CAPTURE_GURU, OPT_AUTOTRACKER,
     OPT_WORLD_SHARPNESS = 35, OPT_UPGRADE_STARS, OPT_RARE_REWARDS, OPT_STARS_COLOUR, OPT_HONING_GLOW,
-    OPT_TOWN_MAP, OPT_ASPECT_CHEAT, OPT_DAMAGE_DEALT, OPT_DAMAGE_TAKEN, OPT_CB_GUARD_POINT
+    OPT_TOWN_MAP, OPT_ASPECT_CHEAT, OPT_DAMAGE_DEALT, OPT_DAMAGE_TAKEN, OPT_CB_GUARD_POINT, OPT_TRAP_REMOVE,
+    OPT_AUTOTARGET = 46,
+    OPT_SUPPLY_NO_DELAY = 47,       /* read by mod_options_stub.s mod_supply_wait */
+    OPT_ITEM_BAR_HIDE = 48          /* read by mod_options_stub.s mod_item_bar_mode */
 };
 
 #define SLOT_3D 0               /* mod_options_state.saved: the game's word an option overwrites */
@@ -149,6 +152,7 @@ extern const u32 appearance_binds[];    /* FUN_005976a8's table of ui415's root 
 u32 group_find(u32 manager, const u32 *key);                /* FUN_00b045a8: a group's index by the name's hash */
 u32 group_at(u32 manager, u32 index);                       /* FUN_00b048f0: that group, 0 for none */
 void appearance_peek_frame(void);       /* interface/appearance_peek/appearance_peek.c: the cue's end */
+void touch_rows_frame(void);            /* touch_rows.c: a touch row's screen, once the START menu is closed */
 
 #define GUI_LAYOUTS 0x100
 
@@ -391,6 +395,7 @@ void mod_frame(void)
     state->camera_state = camera_distance(CAMERA_STATE, payload_of(OPT_DISTANCE)[0]);
     state->frame++;
     appearance_peek_frame();
+    touch_rows_frame();
 }
 
 /* The hunter's edit screen (Change Appearance) binds ui415's root groups, which only some areas load (the rooms', and

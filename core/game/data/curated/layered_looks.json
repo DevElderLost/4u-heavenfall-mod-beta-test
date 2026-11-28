@@ -105,6 +105,49 @@
    "ger": "Du hast kein Aussehen\nfür deine Felynes.",
    "ita": "Non hai nessun aspetto\nper i tuoi Felyne.",
    "spa": "No tienes ningún aspecto\npara tus Felynes."
+  },
+  "remove": {"eng": "Remove Layered Gear", "fre": "Retirer équip. spécial", "ger": "Dekorausr. ablegen", "ita": "Rimuovi stile equip.", "spa": "Quitar equipo superp."},
+  "remove_help": {
+   "eng": "Take off Layered Gear looks.\nThey stay yours to wear again.",
+   "fre": "Retirez l'équipement spécial.\nVous pourrez le remettre.",
+   "ger": "Lege Dekorausrüstung ab.\nDu kannst sie wieder tragen.",
+   "ita": "Togli lo stile equip.\nPotrai rimetterlo dopo.",
+   "spa": "Quítate el equipo\nsuperpuesto sin perderlo."
+  },
+  "remove_felynes": {
+   "eng": "Take off the looks of\nall your Felynes.",
+   "fre": "Retirez l'apparence de\ntous vos Felynes.",
+   "ger": "Lege das Aussehen all\ndeiner Felynes ab.",
+   "ita": "Togli l'aspetto di tutti\ni tuoi Felyne.",
+   "spa": "Quita el aspecto de\ntodos tus Felynes."
+  },
+  "remove_weapons": {
+   "eng": "Take off the looks of\nevery weapon class.",
+   "fre": "Retirez l'apparence de\ntous les types d'arme.",
+   "ger": "Lege das Aussehen aller\nWaffenarten ab.",
+   "ita": "Togli l'aspetto di tutti\ni tipi di arma.",
+   "spa": "Quita el aspecto de\ntodos los tipos de arma."
+  },
+  "remove_armor": {
+   "eng": "Take off the looks of\nevery armor piece.",
+   "fre": "Retirez l'apparence de\nchaque pièce d'armure.",
+   "ger": "Lege das Aussehen jedes\nRüstungsteils ab.",
+   "ita": "Togli l'aspetto di ogni\npezzo di armatura.",
+   "spa": "Quita el aspecto de\ncada pieza de armadura."
+  },
+  "remove_done": {
+   "eng": "Taken off. Wear it again\nfrom Layered Gear.",
+   "fre": "Retiré. Remettez-le avec\nl'équipement spécial.",
+   "ger": "Abgelegt. Wieder anlegen\nunter Dekorausrüstung.",
+   "ita": "Tolto. Rimettilo dallo\nstile equipaggiamento.",
+   "spa": "Quitado. Podrás volver\na ponértelo."
+  },
+  "remove_none": {
+   "eng": "You are wearing none of\nthose looks.",
+   "fre": "Vous ne portez aucune\nde ces apparences.",
+   "ger": "Du trägst keines\ndieser Aussehen.",
+   "ita": "Non indossi nessuno\ndi questi aspetti.",
+   "spa": "No llevas ninguno\nde esos aspectos."
   }
  },
  "ranks": {"eng": ["LR", "HR", "G"], "fre": ["RI", "RS", "G"], "ger": ["NR", "HR", "G"], "ita": ["GB", "GA", "G"], "spa": ["RB", "RA", "G"]},

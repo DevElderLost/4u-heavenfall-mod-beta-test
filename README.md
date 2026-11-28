@@ -31,6 +31,7 @@ On every platform you need **your own decrypted copy of Monster Hunter 4 Ultimat
 
 - **Single Screen Mode** (emulators): every menu of the bottom screen on the top screen.
 - **Lock-on with L**, **Kick on Select**, **holding A** to keep gathering, **faster text**, a **faster camera** and a **closer or farther camera**.
+- The START menu's third page opens **Hunters for Hire**, **Players** and **Hunter Search** without the touch screen; Hunters for Hire opens as a menu (the D-pad and A choose, B closes it), and in Hunter Search, X turns the search on or off.
 - **Damage numbers** over monsters, in three styles (off unless you switch them on).
 - **Better Camera** (a smooth C-Stick camera and aim, its speed and acceleration yours to set), **Start skips a monster's intro** when the game allows it, **new characters can skip the prologue** on the sand ship (off unless you switch it on), and a
   **Hunting Horn's songs** under the minimap.

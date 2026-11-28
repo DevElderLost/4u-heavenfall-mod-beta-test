@@ -31,7 +31,7 @@
       "ui060.search": {},
       "ui060.background": {}
     }},
-    {"id": "friends", "number": "82", "name": "Lista de amigos", "mode": "single_screen", "when": {"any": ["ui501_bg", "ui501_furatto_list", "ui501_furatto_irai_1", "ui501_furatto_irai_2"]}, "blocks": {
+    {"id": "friends", "number": "82", "name": "Cazadores a sueldo", "mode": "single_screen", "when": {"any": ["ui501_bg", "ui501_furatto_list", "ui501_furatto_irai_1", "ui501_furatto_irai_2"]}, "blocks": {
       "ui501.friends": {},
       "ui501.background": {}
     }},
