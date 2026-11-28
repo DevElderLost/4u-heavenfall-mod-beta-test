@@ -30,6 +30,8 @@
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM; horn_songs.ld).
  */
 
+#include "../hud_elements/hud_elements.h"
+
 typedef unsigned int u32;
 typedef signed char s8;
 typedef unsigned char u8;
@@ -107,12 +109,15 @@ struct horn_state {             /* the variable horn_songs_state */
     float boost_time;           /* its time left */
     float extend_time;          /* and EXTEND_SLOT's */
     u8 boost_encore;            /* 1: the health boost's time was refilled at the same health (its encore) */
-    u8 unused[3];
+    u8 preview;                 /* 1: the rows are HUD Layout's sample (its editor open, no horn held) */
+    u8 unused[2];
     struct horn_row row[ROWS];
+    float list_x, list_y;       /* the list null's place and scale as the file has them (read once per group): */
+    float list_scale;           /* the installed ones, which HUD Layout's choice replaces */
 };
 
 _Static_assert(sizeof(struct horn_data) == 312, "blocks.py HORN_SONGS_DATA_SIZE, horn_songs.py data_block");
-_Static_assert(sizeof(struct horn_state) == 60, "blocks.py HORN_SONGS_STATE_SIZE");
+_Static_assert(sizeof(struct horn_state) == 72, "blocks.py HORN_SONGS_STATE_SIZE");
 
 extern const struct horn_data horn_songs_data;
 extern struct horn_state horn_songs_state;
@@ -538,6 +543,75 @@ static void hide(struct horn_state *state)
     }
 }
 
+static void show(u32 group, struct horn_state *state)
+{
+    if (!state->shown) {
+        gui_group_show(group, 1);
+        gui_group_order(group, horn_songs_data.layer, horn_songs_data.priority);
+        state->shown = 1;
+    }
+}
+
+static int put(u32 at, float value)
+{
+    if (F(at, 0) == value)
+        return 0;
+    F(at, 0) = value;
+    return 1;
+}
+
+/* The list null (the group's first pane, at the list's top right corner) at HUD Layout's choice, else as the file has
+ * it: moved in top-screen pixels (a layout's x grows to the left and its y upwards) and scaled about that corner */
+static void place_list(u32 group, struct horn_state *state)
+{
+    u32 list = W(group, 8), data;
+    float scale = state->list_scale, x = state->list_x, y = state->list_y, ratio, dx, dy;
+    int moved;
+
+    if (list == 0 || (data = W(list, NODE_DATA)) == 0)
+        return;
+    if (hud_element_place(HUD_HORN, &ratio, &dx, &dy)) {      /* the file's rows are at the installed size */
+        scale *= ratio;
+        x -= dx;
+        y -= dy;
+    }
+    moved = put(data, x);
+    moved |= put(data + 4, y);
+    moved |= put(data + 0x10, scale);
+    moved |= put(data + 0x14, scale);
+    if (moved)
+        changed(group, list);
+}
+
+/* A new group's list null as the file has it: what place_list starts from */
+static void read_list(u32 group, struct horn_state *state)
+{
+    u32 list = W(group, 8), data = list ? W(list, NODE_DATA) : 0;
+
+    state->list_x = data ? F(data, 0) : 0.0f;
+    state->list_y = data ? F(data, 4) : 0.0f;
+    state->list_scale = data ? F(data, 0x10) : 1.0f;
+}
+
+/* HUD Layout's editor has the songs open in a quest while the hunter holds no horn (or the songs are off): the
+ * sample's rows, idle, so the list can be placed */
+static int preview(u32 group, struct horn_state *state)
+{
+    if (hud_editing() != HUD_HORN || !hud_in_quest()) {
+        if (state->preview) {           /* the editor closed: the rows are made again for a horn */
+            state->preview = 0;
+            state->note_set = NO_CLASS;
+        }
+        return 0;
+    }
+    if (!state->preview || state->note_set != hud_horn_sample()) {
+        build(group, hud_horn_sample(), 0);
+        state->preview = 1;
+    }
+    show(group, state);
+    return 1;
+}
+
 /* the quest's shared frame hook: sMhMain::frame, after every system's move and before the render */
 void horn_frame(void)
 {
@@ -551,16 +625,25 @@ void horn_frame(void)
         state->shown = 0;
         state->note_set = NO_CLASS;
         state->boost_level = NO_LEVEL;
-        if (group != 0)
+        state->preview = 0;
+        if (group != 0) {
             W(group, 0x44) &= ~CACHED;
+            read_list(group, state);
+        }
     }
     if (group == 0)
         return;
+    place_list(group, state);
     if (option(data->option_on) != 0 && in_quest())
         status = horn_status(&work);
     if (status == 0) {
-        hide(state);
+        if (!preview(group, state))
+            hide(state);
         return;
+    }
+    if (state->preview) {               /* a horn in hand while the editor is open: its own rows */
+        state->preview = 0;
+        state->note_set = NO_CLASS;
     }
     mode = option(data->option_mode) != 0 ? TEXT : BACKGROUND;
     if (mode != state->mode) {          /* Highlight changed: the rows are made again in the new colours */

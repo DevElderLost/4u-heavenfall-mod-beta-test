@@ -7,6 +7,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 ### Fixes
 - With a 3GX plugin on, the game no longer stops at start on a New 3DS or in Azahar.
 - Felynes keep their own fur pattern on the bare arms, legs and face of Monster Hunter XX's gear.
+- On a 3DS, the launcher no longer freezes at 99 % while installing the title, with B doing nothing.
 
 ## 0.3.0
 
@@ -112,6 +113,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - With a Hunting Horn, its songs show under the minimap and light up as you play them.
 - A horn song whose effect you have turns green, or purple after an encore, blinking at its end.
 - Mod Settings can colour an active horn song's name or its background.
+- During a quest, Mod Settings can move and resize the horn's song list, even without a horn.
 - Start can skip a monster's intro scene and its music when the game allows it, as the touch screen's Skip does.
 - Better Camera: the New 3DS C-Stick turns and stops the camera and aim smoothly, at your speed and acceleration.
 - The camera can sit from half to twice the game's distance from your hunter.
@@ -235,7 +237,8 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### Hunting
 - L plus D-pad up locks on to a large monster or switches targets, showing its face on top.
-- The top-screen HUD and the talk windows can shrink to 90, 80, 70 or 60 percent; it starts at 70.
+- The top-screen HUD and the talk windows can shrink to 90, 80, 70, 60 or 50 percent; it starts at 70.
+- During a quest, Mod Settings can move and resize the minimap, seeing it change as you go (emulator only).
 
 
 ### Cheats

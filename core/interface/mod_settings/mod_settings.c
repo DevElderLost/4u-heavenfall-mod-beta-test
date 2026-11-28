@@ -48,6 +48,9 @@ typedef short s16;
 #define SCREEN_ASPECT 0         /* mod_settings.py SCREENS */
 #define SCREEN_OPTION 1
 #define SCREEN_RADIAL 2         /* the item wheel's Radial Menu screen (radial_editor.c) */
+#define SCREEN_HUD 3            /* HUD Layout's editor of one element, the row's argument (hud_editor.c) */
+#define BACK_CANCEL 1           /* a screen's frame: back to the list with the cancel sound, */
+#define BACK_QUIET 2            /* or with none (the screen played its own) */
 #define NO_ACTION 0xFF          /* FUN_00600658: a line with no action, the error sound on A */
 #define PAGE 2                  /* the third page, +0x11 */
 
@@ -228,6 +231,9 @@ int mod_cheats_allowed(void);                                   /* mod_options.c
 int radial_editor_open(int title);                              /* radial_editor.c, the item wheel's block: only */
 int radial_editor_frame(char *menu, u32 pressed, u32 keys);     /* called from its row, which a mod has with it */
 void radial_editor_leave(void);                                 /* ... and from the close, only with its screen open */
+int hud_editor_open(int element, int title);                    /* hud_editor.c, a unit of this block */
+int hud_editor_frame(char *menu, u32 pressed, u32 keys);
+void hud_editor_leave(void);
 
 static u32 word_at(const char *object, int at)
 {
@@ -599,6 +605,10 @@ void mod_menu_closed(void)
         radial_editor_leave();          /* the item wheel's picture off the top screen */
         mod_settings_state.level = LEVEL_LIST;
     }
+    if (mod_settings_state.level == LEVEL_SCREEN && mod_settings_state.screen == SCREEN_HUD) {
+        hud_editor_leave();             /* the element as it was when its screen opened */
+        mod_settings_state.level = LEVEL_LIST;
+    }
     small_ours_down();
     big_ours_down();
     mod_settings_state.open = 0;
@@ -735,6 +745,13 @@ static void hide_icon(int row)
     }
 }
 
+/* A description holding `text` (UTF-16, `length` characters: a number written by the screen) in its slot */
+void mod_list_number_help(int message, const u16 *text, int length)
+{
+    text_slot(TEXT_SLOT, text, length);
+    facility_help(KIND_TEXT, mod_settings_data.file, message);
+}
+
 /* A description holding another message of the menu's file */
 void mod_list_slot_help(int message, int text)
 {
@@ -841,11 +858,13 @@ static int screen_frame(char *menu, u32 pressed)
     int screen = mod_settings_state.screen;
     int back = screen == SCREEN_OPTION ? option_screen_frame(pressed, keys)
              : screen == SCREEN_ASPECT ? aspect_screen_frame(pressed, keys)
+             : screen == SCREEN_HUD    ? hud_editor_frame(menu, pressed, keys)
                                        : radial_editor_frame(menu, pressed, keys);
 
     if (back) {
         mod_list_close();
-        play(SOUND_CANCEL);
+        if (back != BACK_QUIET)
+            play(SOUND_CANCEL);
         mod_settings_state.level = LEVEL_LIST;
         open_list();
     }
@@ -895,6 +914,8 @@ static int list_frame(char *menu, u32 pressed)
             opened = option_screen_open(entry->arg, entry->title);
         else if (entry->screen == SCREEN_RADIAL)
             opened = radial_editor_open(entry->title);
+        else if (entry->screen == SCREEN_HUD)
+            opened = hud_editor_open(entry->arg, entry->title);     /* only in a quest: else the error sound */
 
         if (opened) {
             play(SOUND_DECIDE);

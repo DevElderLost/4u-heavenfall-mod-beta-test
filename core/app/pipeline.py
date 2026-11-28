@@ -83,6 +83,9 @@ from core.interface.single_screen.layout.single_screen import remove_single_scre
 from core.interface.damage_numbers.damage_numbers import patch_damage_numbers
 from core.interface.damage_numbers.layout import damage_numbers_files, remove_damage_numbers_files
 from core.interface.horn_songs.horn_songs import patch_horn_songs
+from core.interface.hud_elements.hud_elements import (
+    available_elements, patch_hud_elements, supports_hud_elements, wrap_minimap_files,
+)
 from core.interface.horn_songs.layout import horn_songs_files, remove_horn_songs_files
 from core.interface.weapon_tree.tree_layout import weapon_tree_files
 from core.interface.weapon_tree.tree_texts import message_base as tree_message_base
@@ -171,14 +174,16 @@ def write_interface_files(result: RunResult, rom: RomFS | None, settings: Settin
                           radial_wheel: bool = False,
                           item_marks: bool = False,
                           box_appearance: bool = False,
-                          appearance_peek: bool = False) -> tuple[dict[int, int], bytes | None, bytes | None]:
+                          appearance_peek: bool = False,
+                          hud_minimap: bool = False) -> tuple[dict[int, int], bytes | None, bytes | None]:
     """The HUD size's, the START menu page's (`menu_texts`), the new items' names (`gear_texts`: the rare materials of
     MH XX's monsters), Layered Gear's (with MH XX's looks: `gen_looks`; the Felynes': `felynes`), the Rare Materials
     Exchange's, the Smithy's weapon tree's (`weapon_tree`: its messages and its panes in the facility menu's layout),
     Damage Numbers', the Hunting Horn's songs' and the item wheel's layouts (`damage_numbers`, `horn_songs`,
     `radial_wheel`: its picture in core_quest and, with `menu_texts`, Edit Slots' in core_common), the
     single-screen mode's RomFS files, the item marks' texture (`item_marks`), Change Appearance's
-    layout in the lobby's ARC (`box_appearance`), its L cue and word (`appearance_peek`), and with the game's
+    layout in the lobby's ARC (`box_appearance`), its L cue and word (`appearance_peek`), HUD Layout's wrappers of
+    the minimap's layouts (`hud_minimap`: every map ARC and the icons' ui250), and with the game's
     files always the font's (its blank characters, away from its glyphs). They may change the same ARCs, so each is
     made on the previous
     one's copies and everything is written once; files of an earlier run are removed first (they would still be
@@ -219,6 +224,8 @@ def write_interface_files(result: RunResult, rom: RomFS | None, settings: Settin
         own |= horn_songs_files(rom, {**hud, **names, **texts, **own}, settings.hud_scale.factor, edge)
     if radial_wheel and rom is not None:    # the item wheel's, one size whatever the HUD's
         own |= wheel_files(rom, {**hud, **names, **texts, **own})
+    if hud_minimap and rom is not None:     # HUD Layout's minimap: a null around its groups' children
+        own |= dict(wrap_minimap_files(rom, {**hud, **names, **texts, **own}))
     # Change Appearance at every item box: the room's ui415 in the lobby's ARC, which every town area's stage list
     # names (interface/mod_settings/box_appearance.py); before the single-screen mode, which places it as the room's
     if box_appearance and rom is not None:
@@ -321,6 +328,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     target_switch = "touchless_target" in menu_options
     damage = in_menu and "damage_numbers" in menu_options     # its layout and its page's option
     horn = in_menu and "horn_songs" in menu_options           # the Hunting Horn's songs: the same, on by default
+    # HUD Layout (interface/hud_elements/): the songs wherever they are, the minimap on an emulator only (every map
+    # layout goes in the mod), both with the card file's hooks
+    hud = available_elements(minimap=not title_build, horn=horn) if in_menu and supports_hud_elements(code) else ()
     world_sharpness = in_menu and "world_sharpness" in menu_options     # the World-style sharpness gauge: only code
     item_marks = in_menu and any(key in menu_options for key in ITEM_MARKS_OPTIONS)   # code and its texture
     # Change Appearance at every item box: its layout in the lobby's ARC and every town area's stage list, with the
@@ -418,7 +428,7 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     screen_offsets, engine_table, anchors = write_interface_files(
         result, RomFS(game), settings, patch_interface_code, single_screen, in_menu, target_switch, layered, exchange,
         gen_looks, added.texts if added else None, felynes, damage, horn, tree, wheel, item_marks, box_appearance,
-        appearance_peek)
+        appearance_peek, "minimap" in hud)
     jukebox_plan = None
     if with_jukebox:    # on what the interface left in the lobby's ARCs; the game's own songs and the shipped ones
         game_files = RomFS(game)
@@ -471,7 +481,7 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                 patched = patch_radial_menu(patched)
             if in_menu:
                 patched = patch_mod_options(patched, settings, menu_options, aspect=settings.aspect_on, wheel=wheel,
-                                            cheats_gate=cheats_gate)
+                                            cheats_gate=cheats_gate, hud=hud)
             if appearance_peek:     # the hunter edit's calls of its View Mode, to the block patch_mod_options placed
                 patched = patch_appearance_peek(patched, peek_word)
             if tree:        # the START menu's row chooses the view: its gates stand before the tree's entries
@@ -500,6 +510,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                 patched = patch_world_sharpness(patched)
             if item_marks:          # another one; no ported monsters' items in this edition
                 patched = patch_item_marks(patched, ported=False)
+            # HUD Layout: its data and the card file's hooks (its code is in patch_mod_options' block), the minimap's
+            # frame another entry of the same hooks
+            patched = patch_hud_elements(patched, hud, settings.hud_scale.factor, settings.hud_edge)
             if prepared:    # the executable's tables for the pack's models
                 patched = patch_executable(patched, prepared.needs)
             if title_build:     # the installed title's: the game data as `rom:`, its own RomFS first

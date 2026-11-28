@@ -39,8 +39,9 @@ int pieces_gen(PieceList *l, PieceGen gen, void *gen_ctx, void *handle, uint64_t
 void pieces_free(PieceList *l);
 
 /* The caller's lock and condition variable. `wait` is called with the lock held: it releases it, sleeps until a
- * `wake`, and takes it again (a spurious wake-up is fine). `wake` is called with the lock held and wakes every
- * waiter. */
+ * `wake`, and takes it again (a spurious wake-up is fine: the stream looks again). A condition variable that can sleep
+ * through a wake-up, as libctru's can, must bound the sleep (tools/build/installer_3ds/source/ctr_stream.c), or every
+ * stage may end up asleep. `wake` is called with the lock held and wakes every waiter. */
 typedef struct {
     void (*lock)(void *ctx);
     void (*unlock)(void *ctx);
@@ -79,6 +80,9 @@ int stream_open(Stream **out, const PieceList *pieces, TitleRead read, void *rea
 int stream_work(Stream *s, unsigned stages);
 int stream_result(const Stream *s);
 uint64_t stream_total(const Stream *s);
+/* Each stage's next buffer (at[0] reading, at[1] hashing, at[2] writing) and the buffers in the whole stream, taken
+ * under the stream's lock: what a watch on another thread logs. */
+uint64_t stream_positions(Stream *s, uint64_t at[3]);
 void stream_close(Stream *s);
 
 #endif

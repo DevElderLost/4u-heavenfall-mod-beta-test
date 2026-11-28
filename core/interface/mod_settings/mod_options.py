@@ -394,11 +394,14 @@ def available_options(code: bytes, settings: Any, console: bool = False, cheats_
 
 
 def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: Layout | None = None,
-                      aspect: bool = False, wheel: bool = False, cheats_gate: bool = False) -> bytes:
+                      aspect: bool = False, wheel: bool = False, cheats_gate: bool = False,
+                      hud: Collection[str] = ()) -> bytes:
     """`code` (the update's executable) with the START menu's page for `available` options, each frame's read of them,
     and the hooks of those that need one. The Settings field of an option is its installed default. `aspect`: the
     aspect ratio's switch is on, so its row is in the page; `wheel`: the mod has the item wheel, so its Radial Menu
-    row is (interface/radial_menu/radial_menu.py patches the wheel and its screens' data). With the box's option a
+    row is (interface/radial_menu/radial_menu.py patches the wheel and its screens' data); `hud`: the elements of
+    HUD Layout's list (interface/hud_elements/hud_elements.py patch_hud_elements, after this one, gives them their
+    data and hooks). With the box's option a
     run also gives every town area Change Appearance's layout (box_appearance.py: the lobby's ARC and, after the
     single-screen mode's patches, the stage lists).
     `cheats_gate` (a 3DS title): the Cheats group's rows of `available` and
@@ -411,7 +414,7 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
         raise CodeSpaceError("the options' sites are not the update's words: already patched or another game")
     layout = layout or load_layout()
     gated = [key for key in available if key in cheat_options()] if cheats_gate else []
-    table = load_settings(available=available, aspect=aspect, wheel=wheel, gated=gated)
+    table = load_settings(available=available, aspect=aspect, wheel=wheel, gated=gated, hud=hud)
     out = bytearray(patch_mod_settings(code, layout, table, bool(getattr(settings, "single_screen", False))))
     layout.place(out, STUB)
     layout.place(out, DATA, options_data(settings, available, gated=gated))

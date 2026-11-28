@@ -351,6 +351,7 @@ class HudScale(str, Enum):
     P80 = "80"
     P70 = "70"
     P60 = "60"
+    P50 = "50"
 
     @property
     def factor(self) -> float:

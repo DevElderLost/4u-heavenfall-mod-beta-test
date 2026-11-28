@@ -238,6 +238,11 @@ MOD_SETTINGS_PANE_HASHES = (900, 1016)   # where struct mod_settings_data holds 
 ASPECT_LIST_DATA_SIZE = 28
 # mod_options.c: the header, 52 options, a pool of 256 values, the Cheats group's gate (struct cheats_gate)
 MOD_OPTIONS_DATA_SIZE = 16 + 52 * 4 + 256 * (2 + 8) + 12
+# HUD Layout (interface/hud_elements/): struct hud_data (the 32 wrappers' hashes, the
+# visible pixels, the sizes and moves, eight elements of 32 bytes) and struct hud_state (the owner, the editor, the
+# choices)
+HUD_ELEMENTS_DATA_SIZE = 424
+HUD_ELEMENTS_STATE_SIZE = 84
 MOD_RAW_TABLE_SIZE = 64
 # The town's stage lists with ui415 (interface/mod_settings/box_appearance.py): six lists' paths and bytes
 BOX_APPEARANCE_LISTS_SIZE = 160
@@ -264,12 +269,12 @@ MODERN_CAMERA_STATE_SIZE = 72
 # Numbers and the horn's songs share, their code and their table
 # (struct quest_layouts).
 QUEST_LAYOUTS = "quest_layouts"
-QUEST_LAYOUTS_DATA_SIZE = 160
+QUEST_LAYOUTS_DATA_SIZE = 192
 # The Hunting Horn's songs (interface/horn_songs/horn_songs.py): the C and its data
 # (struct horn_data); its state is in the extension's variables.
 HORN_SONGS = "horn_songs"
 HORN_SONGS_DATA_SIZE = 312
-HORN_SONGS_STATE_SIZE = 60
+HORN_SONGS_STATE_SIZE = 72
 # The World-style sharpness gauge (interface/world_sharpness/world_sharpness.py),
 # Jamo's mod adapted: the C and its data (struct world_data).
 WORLD_SHARPNESS = "world_sharpness"
@@ -1017,7 +1022,8 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("mod_settings_code", MOD_SETTINGS, "interface/mod_settings/mod_settings.c", region="ext",
               units=("interface/mod_settings/aspect_list.c", "interface/mod_settings/mod_options.c",
                      "interface/mod_settings/option_list.c", "interface/appearance_peek/appearance_peek.c",
-                     "interface/screen_kit/screen_kit.c"),
+                     "interface/screen_kit/screen_kit.c", "interface/hud_elements/hud_elements.c",
+                     "interface/hud_elements/hud_editor.c", "interface/hud_elements/hud_elements_stub.s"),
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
     BlockSpec("mod_settings_data", MOD_SETTINGS, size=MOD_SETTINGS_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
@@ -1034,6 +1040,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # names, word and priority
     BlockSpec("appearance_peek_data", MOD_SETTINGS, size=APPEARANCE_PEEK_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
+    # HUD Layout's data (interface/hud_elements/hud_elements.py data_block): its code is units of mod_settings_code;
+    # the card file's hooks run at every save and load of a hunter
+    BlockSpec("hud_elements_data", MOD_SETTINGS, size=HUD_ELEMENTS_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the card file's hooks at every save and load; the editor opened from a quest"),
     BlockSpec("aspect_list_data", MOD_SETTINGS, size=ASPECT_LIST_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the options' gates of every scene; settings screen opened from town and quest"),
     # The split title's RomFS (install/title/split_romfs.py): the mount, the game data's open and the lookup, and the
@@ -1218,6 +1228,8 @@ VARIABLES = (
     VariableSpec("mod_settings_state", MOD_SETTINGS, 8),
     VariableSpec("aspect_list_state", MOD_SETTINGS, 4),
     VariableSpec("option_list_state", MOD_SETTINGS, 4),
+    # HUD Layout's choices, their owner and the editor (hud_elements.h struct hud_state); patch_hud_elements reserves it
+    VariableSpec("hud_elements_state", MOD_SETTINGS, HUD_ELEMENTS_STATE_SIZE, region="ext_vars"),
     VariableSpec("mod_options_state", MOD_SETTINGS, 104, region="ext_vars"),
     VariableSpec("appearance_peek_state", MOD_SETTINGS, 4, region="ext_vars"),   # appearance_peek.c struct peek_state
     # appearance_peek.c took view 0 from the main GUI manager; the game GUI engine (single-screen mode) then does not
@@ -2931,6 +2943,19 @@ GAME_SYMBOLS |= {
 # The jukebox's block in the card file (music/jukebox/jukebox_save_stub.s, save_patch.py)
 GAME_SYMBOLS |= {
     "card_read": 0x2ADC98,              # FUN_002adc98(file task): the card file read into the save (1), or refused (0)
+}
+
+# HUD Layout's block in the card file (interface/hud_elements/hud_elements_stub.s) and the quest minimap's functions
+# its editor runs while a menu is open (hud_elements.c hud_map_hide)
+GAME_SYMBOLS |= {
+    "card_sets_out": 0xC1AC78,          # FUN_00c1ac78(save, card + 0x75C78, 0x2C00): the save's sets -> the card
+    "minimap_update": 0xB866DC,         # FUN_00b866dc(): the minimap's frame: its layouts and icons shown and placed
+    "minimap_hide": 0xB98DDC,           # FUN_00b98ddc(): hides them (the quest HUD's hidden paths)
+    "minimap_variants": 0x5A7F90,       # FUN_005a7f90(map): hides the map's other layouts
+    # FUN_00b84170's other reasons to hide the minimap (besides an open menu, FUN_005e7108)
+    "hud_panel_screen": 0xB84F38,       # FUN_00b84f38(panel): the panel layout's place of a panel; the map (6): 1 hides
+    "minimap_camera_gate": 0xBFD744,    # FUN_00bfd744(*camera_control): 0 hides the HUD
+    "minimap_quest_gate": 0x6B3CB8,     # FUN_006b3cb8(*quest_manager_4u): not 0 hides the HUD
 }
 
 # The jukebox's menu (music/jukebox/jukebox_menu.c): the house Felyne's lines, the list

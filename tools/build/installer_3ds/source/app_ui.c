@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "ctr_stream.h"
 #include "hf_tuning.h"
 #include "uitext.h"
 
@@ -446,11 +447,10 @@ static void bar_update(uint64_t done, uint64_t total, u64 now) {
     }
 }
 
-int ui_progress(void *ctx, uint64_t done, uint64_t total) {
+static int progress_step(uint64_t done, uint64_t total) {
     u64 now = osGetTime();
     UiEvent ev;
     int cancel = 0, changed = 0;
-    (void)ctx;
     ui_work();
     if (!ui_apt()) return 1;
     if (aptCheckHomePressRejected()) {   /* refused while it works: the footer says until when */
@@ -490,6 +490,16 @@ int ui_progress(void *ctx, uint64_t done, uint64_t total) {
     dim_check(now);
     if (changed || now - task.last_draw >= REDRAW_MS || (total && done >= total)) task_draw(now);
     return 0;
+}
+
+/* Marked for the install's watch (ctr_stream.h): a writer kept in here (HOME, sleep, the screen) shows in its lines. */
+int ui_progress(void *ctx, uint64_t done, uint64_t total) {
+    int rc;
+    (void)ctx;
+    ctr_doing(CTR_DOING_PROGRESS, NULL, 0);
+    rc = progress_step(done, total);
+    ctr_doing(CTR_DOING_WORK, NULL, 0);
+    return rc;
 }
 
 /* The phases that call no progress while they run: B cannot stop them. */

@@ -53,9 +53,9 @@ MAX_ROWS = 2 * LIST_PAGE_ROWS   # a list's rows: two pages, with the page number
 MAX_LISTS = 14                  # the small lists the data block has room for (mod_settings.c)
 MAX_TABLE = 80                  # their rows, together: the top list and three full lists below it
 NO_LIST = 0xFF                  # in a list: it has no parent; in an entry: it opens a screen
-# The screens an entry can open, by their number in mod_settings.c: the aspect ratios (aspect_list.c) and an
-# option's values (option_list.c)
-SCREENS = ("aspect_list", "option_list", "radial_menu")   # the last: radial_editor.c
+# The screens an entry can open, by their number in mod_settings.c: the aspect ratios (aspect_list.c), an option's
+# values (option_list.c), the item wheel's (radial_editor.c) and HUD Layout's editor of one element (hud_editor.c)
+SCREENS = ("aspect_list", "option_list", "radial_menu", "hud_element")
 LIST_TEXTS = ("aspect_help", "aspect_row", "aspect_marked")      # struct aspect_list_data's, before the ratios' names
 LIST_ROWS = 10                  # a page of the big list: the game's 8 rows and ui020's two more (ten_rows.py)
 LINES_PER_PAGE = 8              # the lines of a page's table (FUN_005e8050)
@@ -108,19 +108,21 @@ def load_zone(path: Path = SETTINGS_FILE) -> dict:
 
 
 def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None = None, aspect: bool = True,
-                  wheel: bool = False, gated: Collection[str] = ()) -> dict:
+                  wheel: bool = False, gated: Collection[str] = (), hud: Collection[str] = ()) -> dict:
     """The curated table with each text as its message index: {"line": {"name", "help"}, "pager": (x, y) (the big
     list's), "entries": [row], "cheats_rows"}, where a row is {"name", "help", "title", "screen"} (and "option", the
     option's number, on the screen of its values) when it opens a screen and {"name", "help", "entries": [row]} when it
     opens another small list. `available`: the options the player's game can have (none: all); `aspect`: the aspect
-    ratio's switch is on; `wheel`: the mod has the item wheel (interface/radial_menu). A row of an option that is not
-    available, the aspect ratio's row without its switch, the wheel's row without the wheel, and a list left with no
-    row, are left out. `gated`: the options a 3DS title shows only once the launcher's flag allows the cheats
-    (mod_options.py patch_mod_options); "cheats_rows" is the number of the top list's last rows that hold nothing else
-    (the Cheats group), which the page leaves out until then (0 without `gated`). Refuses a list with more rows than
-    two pages of the small list, a screen the code does not have, a place that is not two whole numbers, a text that
-    is not one of its menu_texts, more lists or rows than the data block holds, and a gated option whose top row holds
-    other options or comes before one that does."""
+    ratio's switch is on; `wheel`: the mod has the item wheel (interface/radial_menu); `hud`: the elements HUD Layout
+    has (interface/hud_elements: a row {"element": key} opens its editor, the element's number as its "option"). A
+    row of an option that is not available, the aspect ratio's row without its switch, the wheel's row without the
+    wheel, an element's row without it, and a list left with no row, are left out. `gated`: the options a 3DS title
+    shows only once the launcher's flag allows the cheats (mod_options.py patch_mod_options); "cheats_rows" is the
+    number of the top list's last rows that hold nothing else (the Cheats group), which the page leaves out until then
+    (0 without `gated`). Refuses a list with more rows than two pages of the small list, a screen the code does not
+    have, a place that is not two whole numbers, a text that is not one of its menu_texts, more lists or rows than the
+    data block holds, and a gated option whose top row holds other options or comes before one that does."""
+    from core.interface.hud_elements.hud_elements import ELEMENT_IDS
     from core.interface.mod_settings.mod_options import OPTION_IDS, load_options
 
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -148,6 +150,11 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
                     "screen": SCREENS.index("option_list"), "option": OPTION_IDS[option["key"]]}
         if (entry.get("aspect") and not aspect) or (entry.get("wheel") and not wheel):
             return None
+        if "element" in entry:
+            if entry["element"] not in ELEMENT_IDS:
+                raise ModSettingsError(f"mod_settings.json: no HUD element {entry['element']!r}")
+            if entry["element"] not in hud:
+                return None
         opens = entry["opens"]
         help_key = entry["wheel_help"] if wheel and "wheel_help" in entry else entry["help"]
         texts = {"name": message(entry["name"]), "help": message(help_key)}
@@ -157,7 +164,11 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
         if opens.get("screen") not in SCREENS:
             raise ModSettingsError(f"mod_settings.json: {entry['name']} opens the screen {opens.get('screen')!r}, "
                                    f"one of {SCREENS} is needed")
-        return {**texts, "title": message(opens["title"]), "screen": SCREENS.index(opens["screen"])}
+        made = {**texts, "title": message(opens["title"]), "screen": SCREENS.index(opens["screen"])}
+        if (opens["screen"] == "hud_element") != ("element" in entry):
+            raise ModSettingsError(f"mod_settings.json: {entry['name']}: an element's row, and only one, opens "
+                                   "hud_element")
+        return {**made, "option": ELEMENT_IDS[entry["element"]]} if "element" in entry else made
 
     def place(key: str) -> tuple[int, int]:
         at = _value(raw, key)

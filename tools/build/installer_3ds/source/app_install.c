@@ -152,7 +152,13 @@ static int am_write(void *ctx, const void *buf, size_t n) {
 
 /* ---- the builder's passes on the console's threads, the screen ---- */
 
+static void watch_log(void *ctx, const char *line) {
+    (void)ctx;
+    LOG("%s", line);
+}
+
 static int run_pass(void *ctx, TitleBuild *tb, TitlePass pass, const TitleOut *out) {
+    static const CtrWatch watch = {watch_log, NULL, HF_TUNE_INSTALL_LOG_MS, HF_TUNE_INSTALL_STALL_MS};
     CtrSync cs;
     StreamSync ss;
     StreamSetup setup;
@@ -164,7 +170,7 @@ static int run_pass(void *ctx, TitleBuild *tb, TitlePass pass, const TitleOut *o
     setup.buffer_size = BUFFER_SIZE;
     setup.sync = &ss;
     if ((rc = title_build_begin(tb, pass, out, &setup, ui_progress, NULL, &s))) return rc;
-    ctr_stream_run(s);
+    ctr_stream_run(s, &watch);
     return title_build_end(tb, s);
 }
 
