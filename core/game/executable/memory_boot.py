@@ -9,7 +9,9 @@ literal exactly), those of flags 8 from the root heap; 0x500000 more for Resourc
 The blocks `memory_boot_hook`, `memory_boot` and `memory_boot_rows` (memory_boot.c) take the split's numbers from a row
 per memory size: the heap sizes of the row (Global, Resource, CommandCache, Unit/Area and Develop; the New 3DS's adders
 inside them), the device memory as the device heaps' exact sum, and a packs' budget kept out of the root heap,
-uncommitted. A memory size without a row keeps every number of the game.
+uncommitted. A console holding back part of its memory (a 3GX plugin's block B175) gets its cap's row
+with what it holds back out of Resource, down to the row's curated minimum; any other memory size keeps every number
+of the game.
 
 The build fills the rows from the executable's real end (`process_end`, the extension's variables included), the
 curated floors (tuning.json, memory.boot_heaps: the small heaps' sizes, the root heap's margin above what the game
@@ -64,7 +66,7 @@ MAIN_STACK = 0x40000        # the main thread's stack (every version's exheader)
 # What the game takes from the root heap at boot with its own sizes (ten save states: its one free block started at
 # 0x8E68C28): the flags 8 heaps (13.44 MB with Physical's 0.63, which no row changes) and the objects made at boot
 GAME_ROOT_BOOT_DEMAND = 15_109_160
-ROW_FORMAT = f"<2I{MEMORY_BOOT_HEAPS}I"     # memory_boot.c struct memory_row: app, packs, the sizes (0: the game's)
+ROW_FORMAT = f"<3I{MEMORY_BOOT_HEAPS}I"     # memory_boot.c struct memory_row: app, packs, Resource's minimum, the sizes
 ROW_SIZE = struct.calcsize(ROW_FORMAT)
 assert len(NAMES) == MEMORY_BOOT_HEAPS and ROW_SIZE * MEMORY_BOOT_ROWS == MEMORY_BOOT_ROWS_SIZE
 
@@ -84,11 +86,14 @@ class BootConfig:
 
 @dataclass(frozen=True)
 class Row:
-    """The heap sizes of memory size `app` (every heap of NAMES, as it is made) and the packs' budget kept out of the
-    root heap, uncommitted (the run's packs' window on an Old 3DS, every pack on a New 3DS)."""
+    """The heap sizes of memory size `app` (every heap of NAMES, as it is made), the packs' budget kept out of the
+    root heap, uncommitted (the run's packs' window on an Old 3DS, every pack on a New 3DS), and Resource's curated
+    minimum: a console that holds back part of `app` (a 3GX plugin's block) takes it out of Resource down to that
+    (memory_boot.c)."""
     app: int
     packs: int
     sizes: dict[str, int]
+    resource_min: int = 0
 
     @property
     def device(self) -> int:
@@ -177,7 +182,7 @@ def plan_row(app: int, code_end: int, config: BootConfig, need: PacksNeed | int 
             f"{config.resource_min - room} bytes under the curated {config.resource_min} (tuning.json "
             "memory.boot_heaps)")
     sizes[RESOURCE] = min(room, config.resource_max)
-    return Row(app, packs, sizes)
+    return Row(app, packs, sizes, config.resource_min)
 
 
 def plan(code_end: int, path: Path = TUNING_PATH, need: PacksNeed | int = 0,
@@ -203,7 +208,8 @@ def rows_data(rows: tuple[Row, ...]) -> bytes:
     """memory_boot_rows' bytes: each row, then empty ones (memory size 0, which no console has)."""
     if len(rows) > MEMORY_BOOT_ROWS:
         raise ValueError(f"heap sizes at boot: {len(rows)} rows, room for {MEMORY_BOOT_ROWS}")
-    out = b"".join(struct.pack(ROW_FORMAT, row.app, row.packs, *(row.sizes[name] for name in NAMES)) for row in rows)
+    out = b"".join(struct.pack(ROW_FORMAT, row.app, row.packs, row.resource_min, *(row.sizes[name] for name in NAMES))
+                    for row in rows)
     return out + bytes(MEMORY_BOOT_ROWS_SIZE - len(out))
 
 
@@ -215,9 +221,10 @@ def written_rows(code: bytes, layout: Layout | None = None) -> tuple[Row, ...]:
         return ()
     rows = []
     for k in range(MEMORY_BOOT_ROWS):
-        app, packs, *sizes = struct.unpack_from(ROW_FORMAT, code, at + k * ROW_SIZE)
+        app, packs, resource_min, *sizes = struct.unpack_from(ROW_FORMAT, code, at + k * ROW_SIZE)
         if app:
-            rows.append(Row(app, packs, {name: size or GAME_SIZES[name] for name, size in zip(NAMES, sizes)}))
+            rows.append(Row(app, packs, {name: size or GAME_SIZES[name] for name, size in zip(NAMES, sizes)},
+                            resource_min))
     return tuple(rows)
 
 

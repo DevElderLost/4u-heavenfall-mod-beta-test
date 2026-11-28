@@ -21,7 +21,7 @@ from pathlib import Path
 
 from core.game.files.arc import Arc, ArcEntry, parse_arc, write_arc
 from core.game.executable.code_space import CodeSpaceError, Layout, branch_word, load_layout
-from core.equipment.mhgen import convert, equipment_pack as pack, sound
+from core.equipment.mhgen import convert, equipment_pack as pack, felyne_body, sound
 from core.equipment.mhgen.felyne_face import (base_face_samples, draw_in_group_zero, dress_bare_skin, fit_head,
                                                hide_additive, hide_second_form, hide_sheathed_form)
 from core.equipment.mhgen.gear_data import FELYNE_WEAPON_SIZE, XX_FORMAT, GenGame
@@ -101,7 +101,7 @@ class FelyneModel:
 class FelyneNeeds:
     """What patch_executable writes, per MH4U model number."""
     head_masks: dict[int, int]       # model -> mask (HEAD_EARS | HEAD_EYES, or 0)
-    body_masks: dict[int, int]       # model -> mask (BODY_TAIL, or 0)
+    body_masks: dict[int, int]       # model -> mask (BODY_TAIL or 0, and the base body groups it shows)
     head_cloth: frozenset[int]       # helm models whose archive has cloth (bit 0 of HEAD_CLOTH)
     weapons: frozenset[int]          # weapon models whose archive has sounds (their path slot)
 
@@ -162,13 +162,15 @@ def game_head_mask(arc: Arc) -> int:
     return mask | HEAD_FACE if mask & HEAD_EYES else mask
 
 
-def body_mask(arc: Arc) -> int:
-    """The body mask of MHGen body archive `arc`: BODY_TAIL when no tail object is hidden, none of the base's
-    other body parts."""
+def body_mask(arc: Arc, groups: Collection[int] = ()) -> int:
+    """The body mask of MHGen body archive `arc`: BODY_TAIL when no tail object is hidden, and the base's body
+    `groups` that show under it in place of its skin patch (felyne_body.fit_body), none of its other body parts."""
     flags = hair_flags(arc)
+    shown = sum(1 << group for group in set(groups))
     if not flags:
-        return BODY_TAIL
-    return BODY_TAIL if all(flags.get(obj, (0xFFFF, 0xFFFF))[0] & TAIL_FLAG for obj in TAIL_OBJECTS) else 0
+        return BODY_TAIL | shown
+    tail = all(flags.get(obj, (0xFFFF, 0xFFFF))[0] & TAIL_FLAG for obj in TAIL_OBJECTS)
+    return (BODY_TAIL if tail else 0) | shown
 
 
 # ----- archives ----------------------------------------------------------------------------------------------
@@ -417,6 +419,17 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
 
     donor = parse_arc(m4.read(DONOR_WEAPON)) if m4.exists(DONOR_WEAPON) else None
     faces = None   # the base Felyne's eyes and ears, read when the first helm needs them
+    # model folder -> the base groups its body, or its helm that hides the eyes, shows (felyne_body)
+    under = {part: felyne_body.load_groups(kind) for part, kind in (("body", "bodies"), ("helm", "helms"))}
+    bases = None   # the base Felyne's model of each coat, read when the first piece shows some
+
+    def shown(arc: Arc, part: str, keep=()) -> tuple[int, ...]:
+        """The base groups the `part` of this model shows, its patch hidden (felyne_body.show_base)."""
+        nonlocal bases
+        groups = under[part].get(model.source, ())
+        if groups and bases is None:
+            bases = felyne_body.base_models(m4)
+        return felyne_body.show_base(arc, m4_shaders[1], bases or (), groups, keep)
     files: dict[str, bytes] = {}
     xx_read: dict[str, tuple[str, ...]] = {}   # the archives made from `xx` -> the files read
     head_masks, body_masks, cloth, weapons = {}, {}, set(), set()
@@ -434,12 +447,15 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
             if part == "helm":
                 faces = faces or base_face_samples(m4)
                 arc = head_arc(source, *shaders, model, faces, skin, forms)
-                head_masks[model.model] = game_head_mask(parse_arc(source))
+                mask = game_head_mask(parse_arc(source))
+                if not mask & HEAD_EYES:
+                    mask |= sum(1 << g for g in shown(arc, part, faces["ears"] if mask & HEAD_EARS else ()))
+                head_masks[model.model] = mask
                 if convert.CTC in {e.type_hash for e in arc.entries}:
                     cloth.add(model.model)
             elif part == "body":
                 arc = body_arc(source, *shaders, model, skin, forms)
-                body_masks[model.model] = body_mask(parse_arc(source))
+                body_masks[model.model] = body_mask(parse_arc(source), shown(arc, part))
             else:
                 own = MHGEN_SOUNDS.format(model.source)
                 if rom.exists(own):

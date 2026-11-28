@@ -57,8 +57,10 @@ SHADOW_KIND = 0xE6C8        # a mesh of this kind (its first u16) is the shadow'
 FORM_GROUPS = (1, 2)        # the groups the game turns on and off to change a set's form (FUN_0069998c)
 # The vertex formats whose position is three floats at the start of the vertex (stride at mesh +0x0A): the helm
 # shells, their skin patches and the base Felyne's own, and (0x82917009, stride 24) four Felyne weapons of MH XX
-# (127, 167, 193, 196; tests/equipment/mhgen/test_xx_felyne_glow.py proves their first twelve bytes are positions).
-FLOAT_POSITIONS = frozenset({0x43FB3015, 0xD6784014, 0x01B36016, 0xF606F017, 0x82917009})
+# (127, 167, 193, 196; tests/equipment/mhgen/test_xx_felyne_glow.py proves their first twelve bytes are positions),
+# and (0xAE252019, stride 44) the coat of F Tigrex Mail, MH XX's body 17, the only piece in it
+# (tests/equipment/mhgen/test_felyne_body.py proves its positions lie where its other mesh's do).
+FLOAT_POSITIONS = frozenset({0x43FB3015, 0xD6784014, 0x01B36016, 0xF606F017, 0x82917009, 0xAE252019})
 
 Vec = tuple[float, float, float]
 Sample = tuple[float, float, float, float, float, float]     # a point and the unit normal of its surface
@@ -535,18 +537,26 @@ def face_samples(coats: Sequence[bytes]) -> dict[str, list[Sample]]:
         for group, points, triangles in world_meshes(mod):
             kind = ("eyes" if group in EYE_GROUPS else "ears" if group in EAR_GROUPS
                     else "head" if group in HEAD_GROUPS else None)
-            for a, b, c in triangles if kind else ():
-                a, b, c = points[a], points[b], points[c]
-                normal = _unit_normal(a, b, c)
-                if normal is None:
-                    continue
-                for p in (a, b, c, *(tuple((x[k] + y[k]) / 2 for k in range(3)) for x, y in ((a, b), (b, c), (c, a))),
-                          tuple((a[k] + b[k] + c[k]) / 3 for k in range(3))):
-                    key = tuple(round(x, 3) for x in p)
-                    if key not in seen[kind]:
-                        seen[kind].add(key)
-                        out[kind].append((*p, *normal))
+            if kind:
+                triangle_samples(points, triangles, seen[kind], out[kind])
     return out
+
+
+def triangle_samples(points: Sequence[Vec], triangles: Sequence[tuple[int, int, int]], seen: set,
+                     out: list[Sample]) -> None:
+    """Add to `out` the points on each triangle (its corners, edge midpoints and centre), each with the triangle's unit
+    normal, but those `seen` already holds (rounded to 0.001), which it then holds."""
+    for a, b, c in triangles:
+        a, b, c = points[a], points[b], points[c]
+        normal = _unit_normal(a, b, c)
+        if normal is None:
+            continue
+        for p in (a, b, c, *(tuple((x[k] + y[k]) / 2 for k in range(3)) for x, y in ((a, b), (b, c), (c, a))),
+                  tuple((a[k] + b[k] + c[k]) / 3 for k in range(3))):
+            key = tuple(round(x, 3) for x in p)
+            if key not in seen:
+                seen.add(key)
+                out.append((*p, *normal))
 
 
 def base_face_samples(m4) -> dict[str, list[Sample]]:
@@ -678,17 +688,18 @@ def clear_of(mod: bytes, samples: Collection[Sample]) -> bytes:
     return out
 
 
-def lift_off(mod: bytes, samples: Collection[Sample], skip: Collection[int] = ()) -> bytes:
+def lift_off(mod: bytes, samples: Collection[Sample], skip: Collection[int] = (),
+             lifts: Sequence[float] = HEAD_LIFTS) -> bytes:
     """MOD `mod` with each mesh (but `skip`) that lies within COPLANAR of `samples` (the base head's skin, drawn
-    under the helm) moved in front of its own surface, more each time (HEAD_LIFTS) until it clears them all: a
-    surface that hugs the head would share its depth with it and win pixels frame by frame. `samples` also holds the
-    eyes and ears, so that a lift never lands on them. A mesh no depth clears keeps the one that left it the fewest
-    samples."""
+    under the helm; or the base body under a body, felyne_body) moved in front of its own surface, more each time
+    (`lifts`) until it clears them all: a surface that hugs the base would share its depth with it and win pixels
+    frame by frame. `samples` also holds the eyes and ears, so that a lift never lands on them. A mesh no depth clears
+    keeps the one that left it the fewest samples."""
     out = mod
     wanted = [i for i in range(struct.unpack_from("<H", mod, 8)[0]) if i not in skip]
     for mesh in coplanar_counts(mod, samples, only=wanted):
         best, fewest = out, coplanar_counts(out, samples, only=[mesh]).get(mesh, 0)
-        for depth in HEAD_LIFTS:
+        for depth in lifts:
             trial = sink_meshes(out, [mesh], -depth)
             left = coplanar_counts(trial, samples, only=[mesh]).get(mesh, 0)
             if left < fewest:

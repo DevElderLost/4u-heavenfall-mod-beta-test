@@ -97,7 +97,9 @@ our code). New code needs room in the executable:
 * `game/executable/memory_boot.py` sets the game's heap sizes at boot (`memory_boot.c`, hooked where the game splits
   its memory). The game's resource heap gets all the memory the larger program leaves free, up to its own size, once the
   small heaps (`memory.boot_heaps` in `tuning.json`) and a margin are kept. The build stops if that would leave the
-  resource heap under its minimum. A console memory size without its own sizes keeps the game's.
+  resource heap under its minimum. A console that keeps part of its memory back (a 3GX plugin's block) gets its
+  console's sizes with that part taken from the resource heap, down to its minimum; any other memory size keeps the
+  game's.
 
 ## Single-screen mode
 

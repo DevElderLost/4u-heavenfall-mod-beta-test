@@ -371,12 +371,12 @@ MEMORY_DIAG_STUBS = 32
 MEMORY_DIAG_STUBS_SIZE = MEMORY_DIAG_THUNK_SIZE + MEMORY_DIAG_STUBS * MEMORY_DIAG_STUB_SIZE
 # The heap sizes at boot (game/executable/memory_boot.py):
 # FUN_001047c0's hook stub, the C and its rows (memory_boot.c struct memory_row: the memory size, the packs' budget,
-# the nine heaps' sizes). Every build made from the executable places it, so its feature is packed before every other
-# block (PACKED_FIRST, tools/build/build_code_space.py): on the extension's first page, a build with nothing else in
-# the extension takes that one page.
+# Resource's minimum, the nine heaps' sizes). Every build made from the executable places it, so its feature is packed
+# before every other block (PACKED_FIRST, tools/build/build_code_space.py): on the extension's first page, a build with
+# nothing else in the extension takes that one page.
 MEMORY_BOOT = "memory_boot"
 MEMORY_BOOT_ROWS, MEMORY_BOOT_HEAPS = 2, 9
-MEMORY_BOOT_ROWS_SIZE = MEMORY_BOOT_ROWS * 4 * (2 + MEMORY_BOOT_HEAPS)
+MEMORY_BOOT_ROWS_SIZE = MEMORY_BOOT_ROWS * 4 * (3 + MEMORY_BOOT_HEAPS)
 PACKED_FIRST = (MEMORY_BOOT,)
 # The packs (code_space.PACKS_START): each pack's slot, which
 # gives its fixed range (code_space.PACK_ROOM bytes a slot). A slot is never given to another pack and never

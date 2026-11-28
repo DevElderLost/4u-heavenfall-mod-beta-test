@@ -2,6 +2,12 @@
 
 What Heavenfall Beta gives you. The program's own changes are under "The program".
 
+## Unreleased
+
+### Fixes
+- With a 3GX plugin on, the game no longer stops at start on a New 3DS or in Azahar.
+- Felynes keep their own fur pattern on the bare arms, legs and face of Monster Hunter XX's gear.
+
 ## 0.3.0
 
 ### Android
