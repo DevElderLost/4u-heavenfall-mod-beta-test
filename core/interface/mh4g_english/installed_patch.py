@@ -5,7 +5,6 @@ folder, where it is kept to be put back, and says so. Capcom's own update, in th
 it installed. The patch is told apart by its texts, English where the game's (and Capcom's update's) are Japanese; an
 update whose texts cannot be read stays."""
 
-import shutil
 import time
 from pathlib import Path
 
@@ -79,7 +78,8 @@ def move_english_patch(mod_folder: Path, kept: Path | None = None, stamp: str | 
     """Move the English Patch out of the emulator whose MH4G mod folder is `mod_folder`
     (`<user folder>/load/mods/000400000011D700`) into `kept`/`stamp` (default: the program's KEPT folder, the time),
     under its path in the emulator's folder; [(where it was, its copy)]. Nothing for another game's or a plain folder.
-    Raises OSError when a move fails (the game running with it, a read-only folder)."""
+    The folder is only renamed, never copied then deleted (with the game running, a delete could leave half of it).
+    Raises OSError when a move fails (the game running with it, a read-only folder, another drive)."""
     user = _user_folder(mod_folder)
     if user is None:
         return []
@@ -91,7 +91,7 @@ def move_english_patch(mod_folder: Path, kept: Path | None = None, stamp: str | 
             continue
         copy = kept / stamp / update.relative_to(user)
         copy.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(update), str(copy))
+        update.rename(copy)
         moved.append((update, copy))
     return moved
 

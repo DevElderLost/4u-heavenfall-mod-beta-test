@@ -52,7 +52,7 @@ ICON_ENV = "HEAVENFALL_ICON"       # the .ico `main` makes for the spec
 # The folders of data files the program reads, bundled whole (relative to core/).
 ASSET_FOLDERS = (
     "game/data",                    # the knowledge base: curated rules, generated data
-    "interface/monster_icons/icons",
+    "interface/monster_icons/icons", "interface/monster_icons/art",     # + Gogmazios' HD icon (hd_textures.json)
     "interface/monster_icons/mhw",  # MH World's icons
     "music/mhw/music",              # MH World's music
     "music/jukebox/extra",          # the Jukebox's extra songs (music/jukebox/catalogue.py shipped_bytes)

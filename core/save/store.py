@@ -216,8 +216,9 @@ class SaveStore:
                 record = json.loads((found.path / JOURNAL).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            # the same console folder holds every region's save: a journal says its region (one without is older)
-            if record.get("root") == str(self.console) and record.get("region", self.region) == self.region:
+            # the same console folder holds every region's save: a journal says its region (one without is older:
+            # MH4U's, files.same_game)
+            if record.get("root") == str(self.console) and files.same_game(record.get("region", ""), self.region):
                 pending.append((found, record))
         if not pending or self._running():
             return 0

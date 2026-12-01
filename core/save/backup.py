@@ -205,8 +205,9 @@ class BackupStore:
         set; None when nothing was replaced). A file whose bytes no longer match the manifest stops the restore.
         `containers` limits what goes back; by default the main edition (its own save) restores Heavenfall's extdata
         only, never MH4U's own files, and Heavenfall Beta (which plays on them) restores every container of the set.
-        A set of another region's save (MH4U's and MH4G's share an emulator's console folder) is refused."""
-        if backup.region and backup.region != store.region:
+        A set of another region's save (MH4U's and MH4G's share an emulator's console folder; files.same_game) is
+        refused."""
+        if not files.same_game(backup.region, store.region):
             raise ValueError(f"backup {backup.id} holds the save of region {backup.region}, not {store.region}")
         if containers is None:
             from core.app.edition import edition

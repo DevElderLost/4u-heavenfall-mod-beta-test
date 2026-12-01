@@ -7,7 +7,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 ### Monster Hunter 4G
 - Heavenfall Beta also works with your own Japanese Monster Hunter 4G 1.2 (Rev 1) (emulator only).
 - Monster Hunter 4G plays in English with Klark231's translation, or in Japanese; the installer asks which (emulator only).
-- Installing on Monster Hunter 4G takes Klark231's English Patch out of the emulator, keeping a copy (emulator only).
+- The program's install on Monster Hunter 4G takes Klark231's English Patch out of the emulator, keeping a copy (emulator only).
 - The mod's own menus and texts are in Japanese when Monster Hunter 4G is played in Japanese (emulator only).
 - The web installer takes Monster Hunter 4G too, and asks its language (emulator only).
 - On Monster Hunter 4G, Layered Gear also offers the looks of the gear only that game has (emulator only).

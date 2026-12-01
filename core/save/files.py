@@ -21,6 +21,13 @@ REGIONS = (EUR, USA)                # MH4U's: the console titles (the 3DS launch
 SAVE_REGIONS = (EUR, USA, JPN)
 SLOTS = (1, 2, 3)
 
+
+def same_game(recorded: str, region: str) -> bool:
+    """Whether a backup set or a write journal that records `recorded` (its store's region) belongs to the store of
+    `region`, in the same console folder: the same region, or none recorded (made before they were, B279: MH4U's, as
+    no earlier program backed up MH4G's save, B277) for MH4U's regions."""
+    return recorded == region or (not recorded and region in REGIONS)
+
 # The titles: MH4U's and MH4G's (core/game/executable/titles.py spells the same ids) and Heavenfall's own
 # application, whose unique id (bits 8-27) names its extdata.
 MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300", JPN: "000400000011d700"}

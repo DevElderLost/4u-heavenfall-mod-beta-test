@@ -8,7 +8,8 @@
 * Hair under helms: a u32 per helm model and gender (HAIR_TABLES), moved to the extension. A pack helm shows the
   hair MHGen shows under it per hairstyle (`rPlayerPartsDisp`; both games have the same hair models), with the
   other groups of the MH4U helm whose flags are nearest; when that differs by hairstyle, the value indexes a row
-  of hair_rows, placed in the extension on the grid of the game's rows (HAIR_ROWS).
+  of hair_rows, placed in the extension on the grid of the game's rows (HAIR_ROWS; a version whose code finds them
+  elsewhere gets its own rows and indices, noted for the rebase: VERSION_HAIR_ROWS).
 * Sounds: a weapon plays the sounds of a number its class's table gives its model; a pack weapon gets its own id
   (own_sound_numbers inside the tables, the sound_number hooks past them: asm/sound_number.s), the number its
   sounds are named with (equipment_pack.weapon_arc).
@@ -112,13 +113,17 @@ HAIR_LITERALS = {"m": 0xB0B5D8, "f": 0xB0B5DC}  # FUN_00b0b448, the only reader
 HAIR_TABLE_SIZE = 583  # helms 0-582
 HAIR_IDS = CLOTH_IDS    # entries of the moved tables, as the moved cloth tables
 # A value with PER_HAIRSTYLE set is an index i into rows of HAIRSTYLES u32 at HAIR_ROWS + (i - 1) * HAIR_ROW
-# (literal 0xB0B5E0, left in place: an index up to 0x7FFF reaches the extension).
+# (HAIR_ROWS_LITERAL, left in place: an index up to 0x7FFF reaches the extension).
 PER_HAIRSTYLE = 0x8000
 HAIR_ROWS = 0x100DC58
+HAIR_ROWS_LITERAL = 0xB0B5E0
+# The versions whose code finds the rows elsewhere (the literal's word there; MH4G's sit 0x2E5F0 before the update's,
+# off its grid of HAIR_ROW bytes): their pack rows and indices are their own, noted for the rebase (B280).
+VERSION_HAIR_ROWS = {"jpn_base": 0xFDF668}
 HAIR_ROW = 0x70
 HAIRSTYLES = 28
 HAIR_GROUPS = 0x3FF      # bits 0-9: the hair model's mesh groups shown
-OTHER_GROUPS = 0x7F0000  # bits 16-22: the other groups (kept from the donor helm)
+OTHER_GROUPS = 0x7F0000  # bits 16-22: the face model's groups 0-6 shown (21 also its chosen feature), the donor's
 HAIR_ROW_ROOM = 224      # rows of the hair_rows block (game/executable/blocks.py): 214 used by XX's whole pack
 MESH_GROUP = 4           # a MOD mesh's group, a byte
 MH4U_HAIR = re.compile(r"data/pl_([mf])_hair(\d{3})\.arc")
@@ -493,12 +498,14 @@ def _game_hair_row(code: bytes, gender: str, helm: int) -> list[int]:
 
 
 def hair_entries(code: bytes, donors: dict[tuple[str, int], int], shown: dict[tuple[str, int], tuple[int, ...]],
-                 rows_at: int, room: int = HAIR_ROW_ROOM) -> tuple[dict[tuple[str, int], int], bytes]:
+                 rows_at: int, room: int = HAIR_ROW_ROOM,
+                 rows_base: int = HAIR_ROWS) -> tuple[dict[tuple[str, int], int], bytes]:
     """The hair value of each pack helm (`donors`: (gender, model) -> donor helm) and the hair_rows block placed at
     `rows_at`, with room for `room` rows. A helm shows the hair of `shown` with its donor's other groups: one value
-    when that is the same in every hairstyle, else the index of a row on the game's grid (shared by helms alike).
-    Without `shown`, or once the rows are full, a helm takes its donor's value."""
-    first = rows_at + (HAIR_ROWS - rows_at) % HAIR_ROW
+    when that is the same in every hairstyle, else the index of a row on the grid of the game's rows, which its code
+    finds at `rows_base` (a version's own: VERSION_HAIR_ROWS), shared by helms alike. Without `shown`, or once the
+    rows are full, a helm takes its donor's value."""
+    first = rows_at + (rows_base - rows_at) % HAIR_ROW
     rows: dict[tuple[int, ...], int] = {}
     values = {}
     for key in sorted(donors):
@@ -508,15 +515,26 @@ def hair_entries(code: bytes, donors: dict[tuple[str, int], int], shown: dict[tu
         if len(set(row)) == 1:
             values[key] = row[0]
         elif row and (row in rows or len(rows) < room):
-            values[key] = PER_HAIRSTYLE | rows.setdefault(row, (first - HAIR_ROWS) // HAIR_ROW + 1 + len(rows))
+            values[key] = PER_HAIRSTYLE | rows.setdefault(row, (first - rows_base) // HAIR_ROW + 1 + len(rows))
         else:
             values[key] = _game_hair_value(code, gender, donor)
-    if (first - HAIR_ROWS) // HAIR_ROW + room >= PER_HAIRSTYLE:
+    if (first - rows_base) // HAIR_ROW + room >= PER_HAIRSTYLE:
         raise ValueError("the hair rows are past the index the game can hold")
     block = bytearray(room * HAIR_ROW + HAIR_ROW - 4)
     for row, index in rows.items():
-        struct.pack_into(f"<{HAIRSTYLES}I", block, HAIR_ROWS + (index - 1) * HAIR_ROW - rows_at, *row)
+        struct.pack_into(f"<{HAIRSTYLES}I", block, rows_base + (index - 1) * HAIR_ROW - rows_at, *row)
     return values, bytes(block)
+
+
+def _note_version_words(at: int, ours: bytes, theirs: dict[str, bytes]) -> None:
+    """Inside a recording: the words of our block `ours` at `at` that versions hold otherwise (`theirs`: version key
+    -> its block), over those noted before (the block placed again)."""
+    noted = session.current().version_data
+    for k in range(0, len(ours), 4):
+        words = {key: struct.unpack_from("<I", block, k)[0] for key, block in theirs.items()
+                 if block[k:k + 4] != ours[k:k + 4] or key in noted.get(at + k, {})}
+        if words:
+            session.note_version_data(at + k, words)
 
 
 def moved_hair_tables(code: bytes, values: dict[tuple[str, int], int]) -> bytes:
@@ -593,10 +611,20 @@ def patch_executable(code: bytes, needs: ExecutableNeeds, layout: Layout | None 
         layout.place(out, block, moved_effect_table(game_effect_table(code, cls), cls, needs.effects, needs.donors))
         out = bytearray(repoint(bytes(out), table.literals, table.address, layout.address(block)))
     if needs.hair or not scaled:
-        values, rows = hair_entries(code, needs.hair, needs.hair_shown, layout.address("hair_rows"))
-        if not scaled or any(value & PER_HAIRSTYLE for value in values.values()):
+        rows_at = layout.address("hair_rows")
+        values, rows = hair_entries(code, needs.hair, needs.hair_shown, rows_at)
+        hair_rows = not scaled or any(value & PER_HAIRSTYLE for value in values.values())
+        if hair_rows:
             layout.place(out, "hair_rows", rows)
-        layout.place(out, "hair_tables", moved_hair_tables(code, values))
+        moved = moved_hair_tables(code, values)
+        layout.place(out, "hair_tables", moved)
+        if session.current() is not None:  # the versions whose code finds the rows elsewhere (B280)
+            theirs = {key: hair_entries(code, needs.hair, needs.hair_shown, rows_at, rows_base=base)
+                      for key, base in VERSION_HAIR_ROWS.items()}
+            _note_version_words(layout.address("hair_tables"), moved,
+                                {key: moved_hair_tables(code, v) for key, (v, _) in theirs.items()})
+            if hair_rows:
+                _note_version_words(rows_at, rows, {key: r for key, (_, r) in theirs.items()})
         for i, gender in enumerate(pack.GENDERS):
             out = bytearray(repoint(bytes(out), (HAIR_LITERALS[gender],), HAIR_TABLES[gender],
                                     layout.address("hair_tables") + 4 * HAIR_IDS * i))
