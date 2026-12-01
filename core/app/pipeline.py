@@ -133,6 +133,9 @@ class RunResult:
     single_screen_paths: list[Path] = field(default_factory=list)  # single-screen layouts
     interface_patched: bool = False  # the executable carries the interface patches
     notices: list[str] = field(default_factory=list)  # features left out (no ROM, or not on this game version)
+    # the version map's patch sites the player's version lacks (version_notices): the code's own list, never the
+    # player's (a feature they would miss says so itself in `notices`, B272)
+    version_gaps: list[str] = field(default_factory=list)
     game_version: str | None = None  # the version the executable was built from (game/executable/versions.py key)
     packs: dict[str, bytes] = field(default_factory=dict)  # the code packs of the player's version (pack -> image)
     pack_paths: list[Path] = field(default_factory=list)  # their files in the mod's RomFS (packs.write_files)
@@ -323,7 +326,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     # the installed title reads the game from the game data title: its build refuses an executable that cannot
     if title_build and not (player.exheader is not None and supports_split_romfs(code)):
         raise ValueError("the installed title's build needs the game ROM and its executable's RomFS mount")
-    notices = version_notices(player.version)
+    # a feature left out says so itself below (left_out); the map's unpaired sites are the code's list (B272)
+    notices: list[str] = []
+    version_gaps = version_notices(player.version)
     # The options a player changes in the game (the START menu's Mod Settings, interface/mod_settings/mod_options.py):
     # every mod carries them, with the Settings values as the defaults of a character with no choice. The page needs the
     # executable's extension (the exheader)
@@ -433,7 +438,8 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     announce("write")
     output_dir = mod_folder(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    result = RunResult(output_dir=output_dir, seed=settings.seed, notices=notices, mod_title=game_mod_title(game))
+    result = RunResult(output_dir=output_dir, seed=settings.seed, notices=notices, version_gaps=version_gaps,
+                       mod_title=game_mod_title(game))
     # the models of MH XX's looks (a pack of archives), and the Felynes' looks: the game's own, and MH XX's
     made_from_xx: dict[str, tuple[str, ...]] = {}    # the MH XX files each archive was made from (xx_sources)
     if prepared:

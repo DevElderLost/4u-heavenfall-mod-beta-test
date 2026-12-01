@@ -76,9 +76,10 @@ class Report:
 def settings_from_marker(saved: object):
     """The options this program offers, as the marker saved them, over today's defaults. A saved key the program does
     not offer (a marker holds the whole Settings), a value it no longer accepts and a number out of its range are left
-    out, so an old marker always gives a valid install."""
+    out, so an old marker always gives a valid install. MH4G's language, chosen beside the game file on the Install
+    page (not an offered option), is kept too when it is one the program knows (B270)."""
     from core.app import presets
-    from core.app.settings import Settings
+    from core.app.settings import MH4G_LANGUAGES, Settings
     offered = presets.personal_defaults()
     ranges = presets.load_presets()["ranges"]
     chosen: dict = {}
@@ -92,7 +93,11 @@ def settings_from_marker(saved: object):
         except (ValueError, TypeError, KeyError, AttributeError):
             continue
         chosen[key] = value
-    return presets.install_settings({**offered, **chosen})
+    settings = presets.install_settings({**offered, **chosen})
+    language = saved.get("mh4g_language") if isinstance(saved, dict) else None
+    if language in MH4G_LANGUAGES:
+        settings.mh4g_language = language
+    return settings
 
 
 def mod_folders(targets: Iterable | None = None, chosen: str = "auto") -> list[Path]:
