@@ -6,33 +6,30 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### Monster Hunter 4G
 - Heavenfall Beta also works with your own Japanese Monster Hunter 4G 1.2 (Rev 1) (emulator only).
-- Monster Hunter 4G plays in English with Klark231's translation, or in Japanese; the installer asks which.
-- The mod's own menus and texts are in Japanese when Monster Hunter 4G is played in Japanese.
-- The web installer takes Monster Hunter 4G too, and asks its language.
-- On Monster Hunter 4G, Layered Gear also offers the looks of the gear only that game has.
+- Monster Hunter 4G plays in English with Klark231's translation, or in Japanese; the installer asks which (emulator only).
+- Installing on Monster Hunter 4G takes Klark231's English Patch out of the emulator, keeping a copy (emulator only).
+- The mod's own menus and texts are in Japanese when Monster Hunter 4G is played in Japanese (emulator only).
+- The web installer takes Monster Hunter 4G too, and asks its language (emulator only).
+- On Monster Hunter 4G, Layered Gear also offers the looks of the gear only that game has (emulator only).
 - Given a copy of Monster Hunter 4G, the 3DS launcher says it works on an emulator only.
 
 ### Android
-- The app's options open from its home, with a Heavenfall page for the mod's own choices.
-- The app's options have the game's Mod Settings, and a change there reaches every character.
+- The app's options open from its home; their Heavenfall page has Mod Settings, for every character.
 - The app turns Layered Gear, its unlocking by rank, the Rare Materials Exchange and the Cheats off and on.
 - It also turns the quality-of-life options, the Jukebox, MH XX's songs and the prologue's skip off and on.
-- The HUD can be made smaller (100 to 60 %), or Single Screen Mode turned off.
-- Lock-On with L + Up also works with Single Screen Mode off.
+- The HUD can be shrunk to 60 % or Single Screen Mode turned off; Lock-On with L + Up still works.
 - With Heavenfall, the right stick is the game's C-stick, so the item wheel and Better Camera work.
-- The app's settings that Heavenfall also has are greyed and say where Heavenfall sets them.
-- The frame rate, bloom and 3D are left to the app's own settings.
+- App settings Heavenfall also has are greyed, saying where Heavenfall sets them; frame rate, bloom and 3D stay the app's.
 - An update can be skipped, and the app says first what it costs.
 - The game builds faster on the phone, and a build the phone stops goes on by itself.
 - Controllers can be paired and mapped from the options; the touch controls hide while one is connected.
 - The game's options can go back to the app's home, and Play works again after Exit game.
 
 ### Layered Gear
-- Layered Gear has every Monster Hunter XX look, female-only sets and Felyne collaboration gear included.
+- Layered Gear has every Monster Hunter XX look, female-only sets and Felyne collaboration gear included, repeats left out.
 - Monster Hunter XX weapons with moving parts this game lacks move and change form as in Monster Hunter XX.
 - A Layered Gear look shows on your hunter and Felynes the moment you put it on.
 - Change Appearance at an item box can take Layered Gear off all your Felynes, weapons or armor.
-- Layered Gear also leaves out repeated Felyne gear looks.
 - A relic costs exactly the look of its same model, whatever its colors, from that look's rank.
 - Relic weapons are numbered from 1; the weapon they copy keeps its plain name.
 - Looks of no monster ask materials that fit them, ores for metal and bones for bone.
@@ -40,17 +37,17 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### Interface
 - During a quest, Mod Settings can move and resize the minimap (emulator only) and the horn's song list.
-- The top-screen HUD and the talk windows can also shrink to 50 percent.
+- The top-screen HUD and the talk windows can also shrink to 50 percent (emulator only).
 - Mod Settings' Autotarget keeps the camera, and bow and bowgun shots, on the Target Cam's monster.
 - Mod Settings can hide the item bar until you hold L or draw your weapon.
 - The START menu's third page opens Hunters for Hire, Players and Hunter Search, when usable.
 - Hunters for Hire opens as a menu: the D-pad picks a hunter or Move to Hall, B closes it.
 - From Players you reach Player Info; X turns Hunter Search on or off.
-- The Item Box, the talisman list and Skill Details show their key hints at the top of the screen.
+- The Item Box, talisman list and Skill Details show their key hints at the top (emulator only).
 - Interface splits into HUD, Targeting and Menus, and Cheats into Damage, Actions and Quest.
 - An option's list of values keeps showing what that setting does.
 - The weapon tree and the Rare Materials Exchange load with the town, so their menus open smoothly.
-- At 60 FPS, the forge list, weapon tree, item wheel, HUD Layout and Layered Gear keep their usual pace.
+- At 60 FPS the forge list, weapon tree, item wheel, HUD Layout and Layered Gear keep their pace (emulator only).
 
 ### QoL
 - The camp's Supply Box gives one item after another with no pause; Mod Settings can bring the pause back.
@@ -63,16 +60,15 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Jamo's cheat can keep every Advanced Quest listed at the counters instead of rotating them.
 
 ### Fixes
-- Damage numbers show only your hits, bombs and siege weapons unless Show All Damage is on.
-- Poison, blast and mount finish numbers show only with Show All Damage.
+- Without Show All Damage, damage numbers show only your hits, bombs and siege weapons, not poison, blast or mount finishes.
 - With a 3GX plugin on, the game no longer stops at start on a New 3DS or in Azahar.
 - Felynes keep their own fur pattern on the bare arms, legs and face of Monster Hunter XX's gear.
 - On a 3DS, the launcher no longer freezes at 99 % while installing the title, with B doing nothing.
 - Holding A now moves to the next item in the Felyne Palicoes' and Field-Pouch Items' rewards too.
-- Sort questions no longer show the key hints, whose START Camera does nothing there.
-- In the boxes' View Mode (START), the menus no longer cover your hunter; only the key hints stay.
+- Sort questions no longer show the key hints, whose START Camera does nothing there (emulator only).
+- In the boxes' View Mode (START), the menus no longer cover your hunter; only the key hints stay (emulator only).
 - Turning the lock-on off in Mod Settings now also hides the D-pad up icon that L shows.
-- In a quest, the chat panel opens in the middle, above the chat log instead of over it.
+- In a quest, the chat panel opens in the middle, above the chat log instead of over it (emulator only).
 - At wider aspect ratios the chat panel stays in the middle too (emulator only).
 - With Other / QoL off, Mod Settings no longer shows the Hunting Horn's and item marks' colours.
 

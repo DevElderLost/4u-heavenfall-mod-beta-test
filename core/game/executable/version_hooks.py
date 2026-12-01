@@ -1,5 +1,4 @@
-"""Hooks in a hole of a version's map (docs/plans/
-mh4g_support.md, "The executable").
+"""Hooks in a hole of a version's map.
 
 A function that the version has, changed, is a hole of its map: the canonical image holds the trap word there, no byte
 match pairs it, and a patcher's `Layout.hook` refuses the site. Where a feature can do its work from the version's own

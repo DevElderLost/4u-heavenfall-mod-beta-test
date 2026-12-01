@@ -1,5 +1,5 @@
-"""An emulator's save files: the three containers of one region
-under an emulator's user folder, read and written through one object.
+"""An emulator's save files: the containers of one region (MH4U's
+three, MH4G's two: `files.containers_of`) under an emulator's user folder, read and written through one object.
 
     <user folder>/sdmc/Nintendo 3DS/<id0>/<id1>/                        the console folder
         title/00040000/<title low>/data/00000001                        MH4U's save archive
@@ -78,7 +78,8 @@ class SaveStore:
             return None, f"{root} has no console folder yet: start the game once"
         best, best_score = None, 0
         for folder in candidates:
-            score = sum((folder / files.container_path(c, self.region)).is_dir() for c in files.CONTAINERS)
+            score = sum((folder / files.container_path(c, self.region)).is_dir()
+                        for c in files.containers_of(self.region))
             if score > best_score:
                 best, best_score = folder, score
         if best is None:
@@ -96,8 +97,9 @@ class SaveStore:
         return self.console
 
     def folder(self, container: str) -> Path | None:
-        """Where `container` is (or would be) — None when the store has no console folder."""
-        if self.console is None:
+        """Where `container` is (or would be) — None when the store has no console folder or its region's save has no
+        such container (MH4G has no Heavenfall extdata)."""
+        if self.console is None or container not in files.containers_of(self.region):
             return None
         return self.console / files.container_path(container, self.region)
 
@@ -106,18 +108,20 @@ class SaveStore:
         return folder is not None and folder.is_dir()
 
     def containers(self) -> list[str]:
-        return [c for c in files.CONTAINERS if self.has_container(c)]
+        return [c for c in files.containers_of(self.region) if self.has_container(c)]
 
     def path(self, container: str, name: str) -> Path:
         folder = self.folder(container)
         if folder is None:
+            if self.console is not None:
+                raise ContainerMissing(f"the save of region {self.region} has no {container}")
             raise NoSaveFolder(self.problem)
         return folder / _safe_name(name)
 
     # ---- reading -------------------------------------------------------------------------------------------------
 
     def exists(self, container: str, name: str) -> bool:
-        return self.found and self.path(container, name).is_file()
+        return self.folder(container) is not None and self.path(container, name).is_file()
 
     def read(self, container: str, name: str) -> bytes | None:
         return self.path(container, name).read_bytes() if self.exists(container, name) else None
@@ -154,9 +158,9 @@ class SaveStore:
         if not plan:
             return None
         saved = backups.snapshot([(c, n, t) for c, n, t, _, existed in plan if existed], reason, automatic=True,
-                                 source=str(self.console))
+                                 source=str(self.console), region=self.region)
         journal = saved.path / JOURNAL
-        record = {"root": str(self.console),
+        record = {"root": str(self.console), "region": self.region,
                   "writes": [{"container": c, "name": n, "existed": e, "new": _digest(d)} for c, n, _, d, e in plan]}
         journal.write_text(json.dumps(record), encoding="utf-8")
         try:
@@ -212,7 +216,8 @@ class SaveStore:
                 record = json.loads((found.path / JOURNAL).read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if record.get("root") == str(self.console):
+            # the same console folder holds every region's save: a journal says its region (one without is older)
+            if record.get("root") == str(self.console) and record.get("region", self.region) == self.region:
                 pending.append((found, record))
         if not pending or self._running():
             return 0
@@ -249,9 +254,9 @@ def _write_atomically(target: Path, data: bytes) -> None:
 # ---- the emulators on this PC -------------------------------------------------------------------------------------
 
 def emulator_places(targets: Iterable | None = None, backups: BackupStore | None = None,
-                    regions: Iterable[str] = files.REGIONS) -> list[SaveStore]:
-    """The stores of every emulator found (`targets`: install/targets.py's Target list, default those found), both
-    regions, newest emulator first: only those where the game has a save folder or an extdata."""
+                    regions: Iterable[str] = files.SAVE_REGIONS) -> list[SaveStore]:
+    """The stores of every emulator found (`targets`: install/targets.py's Target list, default those found), every
+    region (MH4U's two, MH4G), newest emulator first: only those where the game has a save folder or an extdata."""
     if targets is None:
         from core.install.targets import emulator_targets
         targets = emulator_targets()
@@ -265,8 +270,8 @@ def emulator_places(targets: Iterable | None = None, backups: BackupStore | None
 
 
 def installed_store(mod_folder: str | Path, backups: BackupStore | None = None) -> SaveStore | None:
-    """The store of the emulator whose mod folder of MH4U is `mod_folder` (`<emulator user folder>/load/mods/<title>`),
-    in the region of its title; None when the folder is not one (a plain folder, a mod of another game)."""
+    """The store of the emulator whose mod folder of MH4U or MH4G is `mod_folder` (`<emulator user folder>/load/mods/
+    <title>`), in the region of its title; None when the folder is not one (a plain folder, a mod of another game)."""
     folder = Path(mod_folder)
     region = next((r for r, title in files.MH4U_TITLES.items() if title.lower() == folder.name.lower()), None)
     if region is None or folder.parent.name.lower() != "mods" or folder.parent.parent.name.lower() != "load":

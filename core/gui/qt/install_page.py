@@ -1052,6 +1052,7 @@ class InstallPage(Page):
             done = T_DONE_SD if self._request.console else T_DONE_EMU
             notices = getattr(payload, "notices", ())      # what the install itself has to tell (the saves' backup...)
             if notices:
-                self.progress.show_message(lambda lang: "\n".join([done(lang), *notices]))
+                self.progress.show_message(lambda lang: "\n".join(
+                    [done(lang), *(notice(lang) if callable(notice) else notice for notice in notices)]))
             else:
                 self.progress.show_message(done)

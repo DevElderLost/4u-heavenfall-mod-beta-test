@@ -14,13 +14,16 @@ import struct
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-EUR, USA = "eur", "usa"
-REGIONS = (EUR, USA)
+EUR, USA, JPN = "eur", "usa", "jpn"
+REGIONS = (EUR, USA)                # MH4U's: the console titles (the 3DS launcher, Heavenfall's own application)
+# Every game whose save the program finds in an emulator: MH4G counts as MH4U's Japanese region (core/game/executable/
+# titles.py), emulator only, with its game's two containers (`containers_of`)
+SAVE_REGIONS = (EUR, USA, JPN)
 SLOTS = (1, 2, 3)
 
-# The titles: MH4U's (core/game/executable/titles.py spells the same ids) and Heavenfall's own application, whose
-# unique id (bits 8-27) names its extdata.
-MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300"}
+# The titles: MH4U's and MH4G's (core/game/executable/titles.py spells the same ids) and Heavenfall's own
+# application, whose unique id (bits 8-27) names its extdata.
+MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300", JPN: "000400000011d700"}
 HEAVENFALL_TITLES = {EUR: "0004000006969100", USA: "0004000006969200"}
 
 # The containers, by key.
@@ -243,15 +246,23 @@ def hunter_names(container: str) -> tuple[str, ...]:
 # ---- ids and paths per region ----------------------------------------------------------------------------------------
 
 def _region(region: str) -> str:
-    if region not in REGIONS:
+    if region not in SAVE_REGIONS:
         raise ValueError(f"unknown region {region!r}")
     return region
 
 
+def containers_of(region: str) -> tuple[str, ...]:
+    """The containers a region's save has: all three for MH4U's; MH4G (JPN) only its game's two, since Heavenfall's own
+    extdata exists for MH4U's titles only (the main edition's own save)."""
+    return CONTAINERS if _region(region) in HEAVENFALL_TITLES else (MH4U_SAVE, MH4U_EXTDATA)
+
+
 def title_id(container: str, region: str) -> str:
-    """The title the container belongs to: MH4U's for its two, Heavenfall's own application for its extdata."""
+    """The title the container belongs to: MH4U's (MH4G's) for its two, Heavenfall's own application for its extdata."""
+    if container not in containers_of(region):
+        raise ValueError(f"the save of region {region!r} has no {container}")
     table = HEAVENFALL_TITLES if container == HEAVENFALL_EXTDATA else MH4U_TITLES
-    return table[_region(region)]
+    return table[region]
 
 
 def extdata_id(container: str, region: str) -> int:
@@ -262,11 +273,13 @@ def extdata_id(container: str, region: str) -> int:
 
 
 def container_path(container: str, region: str) -> PurePosixPath:
-    """The container's folder under the console's `<id0>/<id1>` folder of an emulator's SD card."""
-    title = title_id(container, region)
+    """The container's folder under the console's `<id0>/<id1>` folder of an emulator's SD card, spelt as Azahar and
+    Citra write it: the title's folders in lower case, the extdata's id in upper case (MH4G's `000011D7`; MH4U's and
+    Heavenfall's ids are digits only)."""
+    title = title_id(container, region).lower()
     if container == MH4U_SAVE:
         return PurePosixPath("title") / title[:8] / title[8:] / "data" / "00000001"
-    return PurePosixPath("extdata") / "00000000" / f"{extdata_id(container, region):08x}" / "user"
+    return PurePosixPath("extdata") / "00000000" / f"{extdata_id(container, region):08X}" / "user"
 
 
 # ---- the 3DS launcher's C -----------------------------------------------------------------------------------------

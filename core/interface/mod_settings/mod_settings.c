@@ -100,13 +100,16 @@ typedef short s16;
 #define HELP_ON 1               /* FUN_002a4260(1, 0xB), as every sub-screen shows its description */
 #define HELP_PRIORITY 0xB
 
-/* The list widgets' binder (start_list_ui) */
+/* The list widgets' binder (start_list_ui): its groups (+4 k) are the same in every version; past them, the update's
+ * offsets plus the version's shift (list_ui_shift) */
 #define UI_BIG_CURSOR 0x44      /* the big list's cursor pane: its y at +0x2C */
-#define UI_TITLE 0x94           /* the big list's title, a pane ref */
-#define UI_ROWS 0x9C            /* the big list's first row, a pane ref */
-#define UI_CURSOR_PANE 0xEC     /* the big list's cursor, a pane ref */
-#define UI_ICONS 0xF4           /* the big list's icons: (group, null pane) */
-#define UI_CURSOR_ANIM 0x14C    /* the cursor's animation */
+#define UI_TITLE (0x94 + REFS_SHIFT)            /* the big list's title, a pane ref */
+#define UI_ROWS (0x9C + REFS_SHIFT)             /* the big list's first row, a pane ref */
+#define UI_CURSOR_PANE (0xEC + REFS_SHIFT)      /* the big list's cursor, a pane ref */
+#define UI_ICONS (0xF4 + REFS_SHIFT)            /* the big list's icons: (group, null pane) */
+#define UI_CURSOR_ANIM (0x14C + ANIMS_SHIFT)    /* the cursor's animation */
+#define REFS_SHIFT list_ui_shift[0]
+#define ANIMS_SHIFT list_ui_shift[1]
 #define GROUP_FRAME 0xD         /* the big list's groups, in the order FUN_0060bf60 shows them */
 #define GROUP_ICON_BACK 0x10
 #define GROUP_ROWS 0x12
@@ -117,7 +120,8 @@ typedef short s16;
 #define GROUP_SMALL_LINES 0xB
 #define GROUP_SMALL_CURSOR 10
 #define GROUP_Y 0x2C            /* a group's y (the binder holds a group's pointer at +4 k) */
-#define UI_LAST_LINE 0x8C       /* the small list's fifth line's pane ref, m_14 (+0x54 + 8 k, k = 7: table 0xF20320) */
+#define UI_LAST_LINE (0x8C + REFS_SHIFT)        /* the small list's fifth line's pane ref, m_14 (+0x54 + 8 k, k = 7:
+                                                 * table 0xF20320) */
 #define ROW_HEIGHT (-18)        /* the cursor's y per row (FUN_0060bf60) */
 #define NULL_SHOWN 0x24         /* a null's data: bit 0 shows it */
 #define LINE_COLOUR 0x38        /* a text pane's data: its colour; the null after it has it at +0x18 (FUN_005e84f0) */
@@ -203,6 +207,13 @@ extern struct mod_settings_state mod_settings_state;
 
 extern char start_list_ui[];
 extern char start_menu[];               /* the menu's object, the one the stubs pass as `menu` */
+
+/* How much later start_list_ui's fields sit in this version than in the update's: its pane refs from the texts' on
+ * (UI_TITLE, UI_ROWS, UI_CURSOR_PANE, UI_ICONS, UI_LAST_LINE), and its sprites' and animations' (UI_CURSOR_ANIM). 0 and
+ * 0, and 4 and 0xC in MH4G, whose binder (FUN_0056e0e4) binds one more group and one more null than the update's
+ * (FUN_0058e3ac); the patch notes them for that version (mod_settings.py LIST_UI_SHIFT). volatile: kept as words to
+ * patch. */
+const volatile u32 list_ui_shift[2] = {0, 0};
 extern void *common_files[];
 extern char *gui_control, *game_main;
 extern void *sound_control;
@@ -827,7 +838,8 @@ static void fill_slot(int file, int message)
         text_slot(TEXT_SLOT, 0, 0);
 }
 
-static void row_ref(int row, u32 *ref)
+/* The pane ref of the big list's row `row` (also for a screen that writes a row's text itself) */
+void mod_list_row_ref(int row, u32 *ref)
 {
     u32 next[2];
 
@@ -879,7 +891,7 @@ void mod_list_text(int row, int message)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     text_common(ref, mod_settings_data.file, message);
     hide_icon(row);
 }
@@ -902,7 +914,7 @@ void mod_list_item(int row, int item)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     item_name(ref, item);
     show_icon(row, item);
 }
@@ -927,7 +939,7 @@ void mod_list_slot_text(int row, int message, int text)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     fill_slot(mod_settings_data.file, text);
     text_common(ref, mod_settings_data.file, message);
     hide_icon(row);
@@ -938,7 +950,7 @@ void mod_list_blank(int row)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     if (ref[1] == 0)
         return;
     text_set((void *)ref[1], (void *)ref[0], 0, 0, 0);

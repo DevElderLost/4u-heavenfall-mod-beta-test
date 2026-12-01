@@ -39,7 +39,7 @@ from pathlib import Path
 
 from core.cheats.aspect_table import menu_ratios, ratio_text
 from core.game.data.paths import CURATED_DIR
-from core.game.executable import save_base
+from core.game.executable import save_base, session
 from core.game.executable.blocks import ASPECT_LIST_DATA_SIZE, MOD_SETTINGS_DATA_SIZE, MOD_SETTINGS_PANE_HASHES
 from core.game.executable.code_space import (
     BASE_ADDRESS, COND_HI, COND_NE, CodeSpaceError, Layout, encode_branch, load_layout,
@@ -69,6 +69,11 @@ LIST_ROWS = 10                  # a page of the big list: the game's 8 rows and 
 LINES_PER_PAGE = 8              # the lines of a page's table (FUN_005e8050)
 MENU_FILE = 3                   # core_common's file 3, Menu_<lang> (the game's own lines are there)
 PLACEHOLDER_MESSAGE = 0x199     # Menu's "- - - - -", the empty lines of the game's second page in a quest
+# How much later the START menu's list binder (start_list_ui) holds its fields in the versions whose binder differs
+# (mod_settings.c list_ui_shift, zero in the update and MH4U's base games): its pane refs from the texts' on, and its
+# sprites' and animations'. MH4G's (FUN_0056e0e4) binds 21 groups and 12 nulls where the update's (FUN_0058e3ac)
+# binds 20 and 11
+LIST_UI_SHIFT = ({"jpn_base": 4}, {"jpn_base": 0xC})
 
 # Where each patch goes, with the word the update's executable has there
 PAGE_COUNT = 0x60CD64           # FUN_0060cd50: mov r2,#2
@@ -365,6 +370,9 @@ def patch_mod_settings(code: bytes, layout: Layout | None = None, settings: dict
     save_base.place(out, layout)
     layout.place(out, STUB)
     layout.place(out, CODE)
+    shift = layout.symbol(CODE, "list_ui_shift")
+    for index, words in enumerate(LIST_UI_SHIFT):
+        session.note_version_data(shift + 4 * index, words)
     layout.place(out, DATA, settings_data(settings, single_screen))
     layout.place(out, LIST_DATA, aspect_list_data())
     patch_touch_rows(out, layout)

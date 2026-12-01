@@ -53,7 +53,7 @@ When a new version is out, the button says **Update to** it. One press updates t
 
 1. Open the page and choose your game file. With Monster Hunter 4G, pick its language in the row that appears. Optionally, also choose your copy of Monster Hunter XX: Layered Gear then has its looks too, and the mod takes longer to make.
 2. Change the options if you want, press **Make the mod** and keep the page open until it finishes.
-3. Download the zip and extract it. Inside is a folder named `0004000000126100` (European game) or `0004000000126300` (American game).
+3. Download the zip and extract it. Inside is a folder named `0004000000126100` (European game), `0004000000126300` (American game) or `000400000011D700` (Monster Hunter 4G).
 4. Move that folder into `load/mods/` inside Azahar's user folder. It must end up as `load/mods/0004000000126100/romfs`. The page shows the steps for your device.
 5. Choose the **Single Screen** layout in Azahar and open the game.
 

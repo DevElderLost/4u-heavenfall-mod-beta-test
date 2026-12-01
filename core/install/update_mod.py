@@ -52,6 +52,14 @@ MESSAGES: dict[str, tuple[str, str]] = {
                         "Partidas."),
     "progress": ("  {percent} %", "  {percent} %"),
     "rebuilt": ("{folder}: updated.", "{folder}: actualizado."),
+    "patch_moved": ("{folder}: Klark231's English Patch was taken out of the emulator: the mod brings his translation "
+                    "by itself. A copy is in {copies}.",
+                    "{folder}: se ha quitado del emulador el parche en inglés de Klark231: el mod ya trae su "
+                    "traducción. Hay una copia en {copies}."),
+    "patch_not_moved": ("{folder}: Klark231's English Patch could not be taken out of the emulator ({reason}); "
+                        "uninstall it yourself: the mod brings his translation by itself.",
+                        "{folder}: no se pudo quitar del emulador el parche en inglés de Klark231 ({reason}); "
+                        "desinstálalo tú: el mod ya trae su traducción."),
     "failed": ("{folder}: the mod could not be updated ({reason}); it was left as it is.",
                "{folder}: no se pudo actualizar el mod ({reason}); se ha dejado como estaba."),
 }
@@ -175,11 +183,16 @@ def _move_earlier_hunters(mod_folder: Path, backups=None) -> list[str]:
 
 def update_installed(targets: Iterable | None = None, preferences=None, search: Callable | None = None,
                      build_dir: Path | None = None, lang: str | None = None, say: Callable[[str], None] = print,
-                     version: str = __version__, snapshot: Callable[[Path], object] | None = None) -> Report:
+                     version: str = __version__, snapshot: Callable[[Path], object] | None = None,
+                     move_patch: Callable[[Path], list] | None = None) -> Report:
     """Rebuild every emulator mod folder that holds our marker with a version other than `version`; see the module.
     The arguments are the tests': `targets` (default the emulators found), `preferences` (default the program's saved
     ones), `search` (default install/find_games.find), `build_dir` (default the program's build folder), `snapshot`
-    (default: a backup of the emulator's saves, taken before each rebuild; a failure of it is only told)."""
+    (default: a backup of the emulator's saves, taken before each rebuild; a failure of it is only told),
+    `move_patch` (default: Klark231's English Patch moved out of the emulator after an MH4G rebuild; a failure of it
+    is only told)."""
+    if move_patch is None:
+        from core.interface.mh4g_english.installed_patch import move_english_patch as move_patch
     from core.install.build import InputsError, build, discard_mod_files
     from core.game.executable.romfs import RomFS
     from core.install.deploy import ForeignContent, State, UnsafeTarget, inspect_target, install, read_marker
@@ -256,6 +269,12 @@ def update_installed(targets: Iterable | None = None, preferences=None, search: 
                 continue
             tell("rebuilt", folder=folder)
             report.rebuilt.append(folder)
+            try:        # on MH4G, Klark231's English Patch out of the emulator, as Install does (installed_patch.py)
+                moved = move_patch(folder)
+                if moved:
+                    tell("patch_moved", folder=folder, copies=", ".join(str(copy) for _, copy in moved))
+            except OSError as error:
+                tell("patch_not_moved", folder=folder, reason=error)
     return report
 
 

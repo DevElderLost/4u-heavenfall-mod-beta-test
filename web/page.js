@@ -13,6 +13,7 @@ const TEXTS = {
     gameLanguage: "Idioma del juego",
     gameLanguageEng: "Inglés (traducción de Klark231)",
     gameLanguageJpn: "Japonés (日本語)",
+    klarkPatch: "Si tienes instalado en el emulador el parche en inglés de Klark231, desinstálalo: el mod ya trae su traducción.",
     choose: "Elegir archivo",
     gameMissing: "¿No ves tu juego?",
     androidMissing: "Abre el menú lateral del selector y entra en el almacenamiento del móvil o en la tarjeta SD.",
@@ -114,6 +115,7 @@ const TEXTS = {
     gameLanguage: "Game language",
     gameLanguageEng: "English (Klark231's translation)",
     gameLanguageJpn: "Japanese (日本語)",
+    klarkPatch: "If Klark231's English Patch is installed in your emulator, uninstall it: the mod brings his translation by itself.",
     choose: "Choose file",
     gameMissing: "Can't see your game?",
     androidMissing: "Open the picker's side menu and go to your phone's storage or SD card.",
@@ -524,6 +526,7 @@ const HANDLERS = {
   checked({ result }) {
     page.game = result;
     $("#game-language-row").hidden = !(result.ok && result.mh4g);
+    $("#klark-patch").hidden = !(result.ok && result.mh4g);    // the page cannot take it out itself
     if (result.ok) {
       setStatus("#game-status", text(result.mh4g ? "gameGoodG" : "gameGood", { region: result.region,
                                                                              name: page.file.name }), "good");

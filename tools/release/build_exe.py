@@ -101,6 +101,7 @@ RESOURCES = ASSET_FOLDERS + (
     "monsters/nargacuga/em037/static.c",
     "monsters/lagiacrus/em046/static.c",
     "native/lib",                   # the native kernels' library
+    "interface/mh4g_english",       # MH4G's English translation: its index and data (interface/mh4g_english/)
 )
 # Files outside the package, to the bundle's top (where the modules that use them look: the checkout's top).
 ROOT_RESOURCES = ("extra_ost_volumes.json",)
@@ -115,8 +116,10 @@ EXCLUDES = ("numpy", "pytest", "_pytest", "xdist", "execnet", "unicorn", "capsto
 TOOLS_ONLY = ("core.interface.game_gui.check", "core.interface.game_gui.edit", "core.interface.game_gui.fidelity",
               "core.interface.game_gui.gallery", "core.interface.game_gui.render",
               "core.install.title.patchset",           # the release patch sets' writer (numpy): tools/release only
-              "core.equipment.layered.alike")          # the Layered Gear looks' comparer (numpy, B115): its
+              "core.equipment.layered.alike",          # the Layered Gear looks' comparer (numpy, B115): its
 #                                                        generated file is tools/build/build_layered_alike.py's
+              "core.equipment.mhgen.felyne_body_measure")   # the Felyne body's measures (numpy): its generated
+#                                                        file is tools/build/build_felyne_body_skin.py's
 # The command line has no Qt.
 CLI_EXCLUDES = ("PySide6", "shiboken6")
 # The updater (tools/release/exe/heavenfall_update.py) is one file with the standard library and these modules of the
