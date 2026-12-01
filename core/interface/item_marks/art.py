@@ -18,6 +18,7 @@ import math
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.tex import LA4, TEX_TYPE_HASH, new_tex
 
@@ -26,7 +27,8 @@ SHEET_ARC = "core_common.arc"
 TEXTURE = "lyt\\common\\texture\\hf_marks_GSM_NOMIP"
 TEXTURE_SIZE = (64, 32)
 ART_SIZE = (64, 20)                 # the part the art takes, from the top-left corner
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
+MARKER_LANGUAGES = (*LANGUAGES, game_layout.JPN)     # each one's marker; MH4G's file is jpn's
 MARKER = (63, 31)                   # transparent, its grey the language's number: no cell's filter reaches it
 STAR_SIZES = (5, 7, 9, 11)
 HALO_SIDE = 18
@@ -122,12 +124,12 @@ def cell_uv(key) -> tuple[float, float, float, float]:
 
 
 def texture(lang: str) -> bytes:
-    """TEXTURE for `lang` (LANGUAGES): the art at the top, the language's marker, the rest transparent."""
-    if lang not in LANGUAGES:
+    """TEXTURE for `lang` (MARKER_LANGUAGES): the art at the top, the language's marker, the rest transparent."""
+    if lang not in MARKER_LANGUAGES:
         raise ItemMarksArtError(f"no language {lang!r}")
     tex = new_tex(*TEXTURE_SIZE, fmt=LA4)
     tex.set_region(0, 0, *ART_SIZE, art_picture())
-    grey = (LANGUAGES.index(lang) + 1) * 17
+    grey = (MARKER_LANGUAGES.index(lang) + 1) * 17
     tex.set_region(*MARKER, 1, 1, bytes((grey, grey, grey, 0)))
     return tex.to_bytes()
 
@@ -152,12 +154,13 @@ def texture_files(read, files: Mapping[str, bytes] | None = None) -> Iterator[tu
     """(RomFS path, new archive) of each language's core_common.arc with TEXTURE. An archive already in `files` (an
     earlier step's) gets it on top of that version; the others are read with `read(path)`."""
     files = files or {}
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{SHEET_ARC}"
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, SHEET_ARC)
         yield path, add_texture(files.get(path) or read(path), lang)
 
 
 __all__ = ["ART_SIZE", "CELLS", "CORNER_ALPHA", "HALO_FALLOFF", "HALO_SIDE", "HD_PICTURE", "HD_SCALE",
-           "ItemMarksArtError", "LANGUAGES", "MARKER", "SHADES", "SHEET", "SHEET_ARC", "STAR_SIZES", "STAR_ROWS",
+           "ItemMarksArtError", "LANGUAGES", "MARKER", "MARKER_LANGUAGES", "SHADES", "SHEET", "SHEET_ARC",
+           "STAR_SIZES", "STAR_ROWS",
            "TEXTURE", "TEXTURE_SIZE", "add_texture", "art_picture", "cell_uv", "halo_pixels", "star_pixels",
            "texture", "texture_files"]

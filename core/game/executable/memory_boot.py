@@ -21,6 +21,10 @@ packs' manager there, every pack read at boot and kept). Resource gets everythin
 to the curated maximum, and the build stops
 (MemoryPlanError, naming what sets the packs and the bytes missing) when that falls under the curated minimum. Every
 MH4U version has the hook's instruction, the literal and the table at the same addresses (the version maps carry them).
+Monster Hunter 4G 1.2 (Rev 1) has the same function, literal and cutting function, and a table of the same flags but a
+System heap of 0x39D000 instead of 0x33F000 (`VERSION_TABLES`): its table lies in a hole of the map where the names
+and that size differ, so the build checks the rest of the table and notes the size for the rebase to check against the
+player's file (`session.note_version_word`), and its rows start from its own System heap.
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from core.game.data.tuning import TUNING_PATH, load_tuning
+from core.game.executable import session
 from core.game.executable.blocks import MEMORY_BOOT_HEAPS, MEMORY_BOOT_ROWS, MEMORY_BOOT_ROWS_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, EXT_START, PAGE, CodeSpaceError, Layout, load_layout
 
@@ -53,6 +58,10 @@ GAME_HEAPS = (("Global", ROOT_FLAGS, 0xC0000), ("Temp", DEVICE_FLAGS, 0x8A000), 
               ("Collision", ROOT_FLAGS, 0x1C0000), ("Develop", DEVICE_FLAGS, 0x19000))
 NAMES = tuple(name for name, _, _ in GAME_HEAPS)
 GAME_SIZES = {name: size for name, _, size in GAME_HEAPS}
+# A version whose heap table is not the update's, by map key: where its table lies (its own address: the table is in a
+# hole of the map, its first word the only one the map pairs) and the sizes that differ (MH4G's System heap is bigger)
+VERSION_TABLES = {"jpn_base": (0xEFCD3C, {"System": 0x39D000})}
+TRAP = 0xE7F000F0       # the word a hole of the map holds in the canonical image (canonical.TRAP)
 DEVICE_HEAPS = tuple(name for name, flags, _ in GAME_HEAPS if flags == DEVICE_FLAGS)
 ROOT_HEAPS = tuple(name for name, flags, _ in GAME_HEAPS if flags == ROOT_FLAGS)
 # The heaps a row sizes, with their tuning keys (memory.boot_heaps); Resource is what is left
@@ -158,23 +167,32 @@ def root_free(row: Row, code_end: int) -> int:
     return boot_room(row.app, code_end) - row.device - row.packs - root_boot_demand(row.sizes)
 
 
-def _resource_room(app: int, code_end: int, config: BootConfig, packs: int) -> tuple[dict[str, int], int]:
+def game_sizes(version: str | None = None) -> dict[str, int]:
+    """The heap sizes of the game's own table: the update's (every MH4U version's), or the map `version`'s where it
+    differs (`VERSION_TABLES`)."""
+    return GAME_SIZES | (VERSION_TABLES[version][1] if version in VERSION_TABLES else {})
+
+
+def _resource_room(app: int, code_end: int, config: BootConfig, packs: int,
+                   version: str | None = None) -> tuple[dict[str, int], int]:
     """The heap sizes of `config` and the room left for Resource (whole pages, maybe under the minimum) with `packs`
-    bytes of packs' window."""
-    sizes = dict(GAME_SIZES) | config.sizes
+    bytes of packs' window, on the game of map `version` (None: the update's table)."""
+    sizes = game_sizes(version) | config.sizes
     others = sum(sizes[name] for name in DEVICE_HEAPS if name != RESOURCE)
     room = boot_room(app, code_end) - packs - root_boot_demand(sizes) - config.root_margin - others
     return sizes, room // PAGE * PAGE
 
 
-def plan_row(app: int, code_end: int, config: BootConfig, need: PacksNeed | int = 0) -> Row:
+def plan_row(app: int, code_end: int, config: BootConfig, need: PacksNeed | int = 0,
+             version: str | None = None) -> Row:
     """The row of memory size `app` for an executable ending at `code_end` whose run's packs are `need` (bytes, rounded
     up to pages: on an Old 3DS the packs' window, pack_loader.run_need; on a New 3DS every pack, resident_need): the
     curated heaps, the packs, the root heap's curated margin, and Resource whatever is left, up to the curated maximum.
     MemoryPlanError when that is under the curated minimum (the root heap would keep less than its margin otherwise),
-    naming what sets the packs and how many bytes are missing."""
+    naming what sets the packs and how many bytes are missing. `version`: the map key of the player's game, whose
+    table's own sizes the row starts from (`game_sizes`)."""
     packs, what = _packs(need)
-    sizes, room = _resource_room(app, code_end, config, packs)
+    sizes, room = _resource_room(app, code_end, config, packs, version)
     if room < config.resource_min:
         raise MemoryPlanError(
             f"heap sizes at boot: with the executable ending at {code_end:#x} and {packs} bytes of packs kept out of "
@@ -186,20 +204,21 @@ def plan_row(app: int, code_end: int, config: BootConfig, need: PacksNeed | int 
 
 
 def plan(code_end: int, path: Path = TUNING_PATH, need: PacksNeed | int = 0,
-         resident: PacksNeed | int = 0) -> tuple[Row, ...]:
+         resident: PacksNeed | int = 0, version: str | None = None) -> tuple[Row, ...]:
     """Every memory size's row for an executable ending at `code_end` with a packs' window of `need` on an Old 3DS and
-    `resident` bytes of packs on a New 3DS (every pack), smallest memory first."""
-    return tuple(plan_row(app, code_end, config, resident if app == NEW3DS else need)
+    `resident` bytes of packs on a New 3DS (every pack), smallest memory first, for the game of map `version`."""
+    return tuple(plan_row(app, code_end, config, resident if app == NEW3DS else need, version)
                  for app, config in sorted(boot_config(path).items()))
 
 
-def spare_room(code_end: int, app: int = OLD3DS, path: Path = TUNING_PATH, need: PacksNeed | int = 0) -> int:
+def spare_room(code_end: int, app: int = OLD3DS, path: Path = TUNING_PATH, need: PacksNeed | int = 0,
+               version: str | None = None) -> int:
     """What Resource has over its curated minimum plus what the root heap has over its curated margin, for an executable
     ending at `code_end` on memory size `app` with packs of `need` (the window on an Old 3DS, every pack on a New 3DS;
     the room later code may take; negative: it does not fit)."""
     config = boot_config(path)[app]
     packs, _ = _packs(need)
-    sizes, room = _resource_room(app, code_end, config, packs)
+    sizes, room = _resource_room(app, code_end, config, packs, version)
     row = Row(app, packs, sizes | {RESOURCE: min(room, config.resource_max)})
     return min(room, config.resource_max) - config.resource_min + root_free(row, code_end) - config.root_margin
 
@@ -214,7 +233,8 @@ def rows_data(rows: tuple[Row, ...]) -> bytes:
 
 
 def written_rows(code: bytes, layout: Layout | None = None) -> tuple[Row, ...]:
-    """The rows an executable patched by patch_memory_boot holds (none when it has no block)."""
+    """The rows an executable patched by patch_memory_boot holds (none when it has no block; a size left 0 is the
+    update's)."""
     layout = layout or load_layout()
     at = layout.address(ROWS_BLOCK) - BASE_ADDRESS
     if len(code) < at + MEMORY_BOOT_ROWS_SIZE:
@@ -243,14 +263,44 @@ def heap_table(code: bytes) -> tuple[tuple[str, int, int], ...]:
     return tuple(out)
 
 
-def supports_memory_boot(code: bytes) -> bool:
+def _table_is_game(code: bytes, version: str | None) -> bool:
+    """The heap table is the game's: every name, flags and size those of `game_sizes(version)`, except the words the
+    version's map has in a hole (the trap word in the canonical image: the names' pointers of MH4G, its System size),
+    which the rebase checks against the player's file (`note_version_table`)."""
+    sizes = game_sizes(version)
+    table = heap_table(code)
+    for k, ((name, flags, size), (game_name, game_flags, _)) in enumerate(zip(table, GAME_HEAPS)):
+        name_word, size_word = (_word(code, HEAP_TABLE + k * HEAP_ENTRY + at) for at in (0, 0xC))
+        if flags != game_flags or (name != game_name and name_word != TRAP):
+            return False
+        differs = game_name in VERSION_TABLES.get(version, (0, {}))[1]
+        if size != sizes[game_name] and not (size_word == TRAP and differs):
+            return False
+    return len(table) == len(GAME_HEAPS)
+
+
+def supports_memory_boot(code: bytes, version: str | None = None) -> bool:
     """True if FUN_001047c0's instruction, the device memory's literal and the heap table are the game's own (the
-    canonical executable, not yet patched)."""
+    canonical executable, not yet patched; `version`: the map key of the player's game, whose table may lie in a
+    hole)."""
     try:
         return (code[HOOK - BASE_ADDRESS:HOOK - BASE_ADDRESS + 4] == HOOK_ORIGINAL
-                and _word(code, DEVICE_LITERAL) == DEVICE_ORIGINAL and heap_table(code) == GAME_HEAPS)
+                and _word(code, DEVICE_LITERAL) == DEVICE_ORIGINAL and _table_is_game(code, version))
     except (struct.error, ValueError):
         return False
+
+
+def note_version_table(code: bytes, version: str | None) -> None:
+    """The heap sizes of a version's table that lie in a hole of its map (the canonical image holds the trap word):
+    noted for the rebase, which checks the player's word against the size the build planned from and writes it back
+    (`session.note_version_word`)."""
+    if version not in VERSION_TABLES:
+        return
+    table, sizes = VERSION_TABLES[version]
+    for k, (name, _, _) in enumerate(GAME_HEAPS):
+        at = HEAP_TABLE + k * HEAP_ENTRY + 0xC
+        if name in sizes and _word(code, at) == TRAP:
+            session.note_version_word(at, {version: (table + k * HEAP_ENTRY + 0xC, sizes[name], sizes[name])})
 
 
 def run_needs(code: bytes, quests: Iterable[Quest] = (), layout: Layout | None = None) -> tuple[PacksNeed, PacksNeed]:
@@ -260,14 +310,15 @@ def run_needs(code: bytes, quests: Iterable[Quest] = (), layout: Layout | None =
 
 
 def check_rows_current(code: bytes, layout: Layout | None = None, path: Path = TUNING_PATH, *,
-                       extensible: bool = True, quests: Iterable[Quest] = ()) -> None:
+                       extensible: bool = True, quests: Iterable[Quest] = (), version: str | None = None) -> None:
     """Raises MemoryPlanError unless the rows `code` holds are the ones `plan` gives for its end, its run's packs'
     window (`quests`: the run's) and its packs now (a patch placed after patch_memory_boot that grew the file or changed
     the packs' table would otherwise take the root heap's margin with no error). Nothing to check in a loose code.bin
     (`extensible` False: no rows were made)."""
     if not extensible:
         return
-    if written_rows(code, layout) != plan(process_end(code), path, *run_needs(code, quests, layout)):
+    if written_rows(code, layout) != plan(process_end(code), path, *run_needs(code, quests, layout),
+                                          version=version):
         raise MemoryPlanError(
             f"heap sizes at boot: the executable ends at {process_end(code):#x} but its rows were made for another "
             "end or packs' window (a patch grew the file or the packs' table after patch_memory_boot; it must be the "
@@ -275,19 +326,21 @@ def check_rows_current(code: bytes, layout: Layout | None = None, path: Path = T
 
 
 def patch_memory_boot(code: bytes, layout: Layout | None = None, path: Path = TUNING_PATH, *,
-                      extensible: bool = True, quests: Iterable[Quest] = ()) -> bytes:
+                      extensible: bool = True, quests: Iterable[Quest] = (), version: str | None = None) -> bytes:
     """`code` (the canonical executable, after every other patch of the product, the packs' loader and its table
     included: its end and its packs set the rows) with the heap sizes at boot: the blocks placed, FUN_001047c0's
     hook, the rows made for the file's end and the run's packs (`run_needs` over `quests`, the run's).
     MemoryPlanError when the executable and the packs leave Resource or a New 3DS's root heap under a curated minimum.
-    Not `extensible` (a loose code.bin, with no exheader to load an extension): `code` as it is, with the game's
-    numbers, since nothing of such a build reaches the extension."""
+    `version`: the map key of the player's game (None: the update's table; `VERSION_TABLES` names the versions whose
+    table differs). Not `extensible` (a loose code.bin, with no exheader to load an extension): `code` as it is, with
+    the game's numbers, since nothing of such a build reaches the extension."""
     if not extensible:
         return code
-    if not supports_memory_boot(code):
+    if not supports_memory_boot(code, version):
         raise CodeSpaceError(f"heap sizes at boot: FUN_001047c0 at {HOOK:#x}, the device memory literal at "
                              f"{DEVICE_LITERAL:#x} or the heap table at {HEAP_TABLE:#x} is not the update's (another "
                              "executable, or already patched)")
+    note_version_table(code, version)
     layout = layout or load_layout()
     needs = run_needs(code, quests, layout)
     out = bytearray(code)
@@ -295,5 +348,5 @@ def patch_memory_boot(code: bytes, layout: Layout | None = None, path: Path = TU
     layout.place(out, HOOK_BLOCK)
     layout.hook(out, HOOK, HOOK_BLOCK, original=HOOK_ORIGINAL)
     layout.extend(out, layout.block(ROWS_BLOCK).end)    # the file as it boots, the rows' page included
-    layout.place(out, ROWS_BLOCK, rows_data(plan(process_end(out), path, *needs)))
+    layout.place(out, ROWS_BLOCK, rows_data(plan(process_end(out), path, *needs, version=version)))
     return bytes(out)

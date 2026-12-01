@@ -20,13 +20,16 @@ class Session:
     patcher wrote that hold a canonical address of the game's code or data; `placed` are the blocks written, by name
     and address (their own relocations are in the layout); `version_words` are words in a hole of the player's
     version that the patcher knows the version's own place of: canonical address -> {version key: (the version's
-    address, its original word there, the word written)}; `packs` are the run's pack images, by pack name: the blocks
-    of a pack go there, not into the executable (code_space.Layout.place), and the rebase carries them as it carries the
-    executable."""
+    address, its original word there, the word written)}; `version_data` are words of our own data blocks that
+    some versions hold otherwise: canonical address -> {version key: the word}; `packs` are the run's pack images, by
+    pack name: the blocks of a pack go there, not into the executable (code_space.Layout.place), and the rebase carries
+    them as it carries the executable."""
     branches: dict[int, int] = field(default_factory=dict)
     pointers: set[int] = field(default_factory=set)
     placed: dict[str, int] = field(default_factory=dict)
     version_words: dict[int, dict[str, tuple[int, int, int]]] = field(default_factory=dict)
+    version_data: dict[int, dict[str, int]] = field(default_factory=dict)
+    version_copies: dict[int, int] = field(default_factory=dict)
     packs: dict[str, bytearray] = field(default_factory=dict)
 
 
@@ -67,6 +70,25 @@ def note_version_word(at: int, words: dict[str, tuple[int, int, int]]) -> None:
     session = _current.get()
     if session is not None:
         session.version_words[at] = dict(words)
+
+
+def note_version_data(at: int, words: dict[str, int]) -> None:
+    """The word at canonical `at`, in one of our own data blocks, holds `words[version key]` in those versions instead
+    of the word the patcher wrote (a layout of the game's data that another version has otherwise, e.g. where the
+    save object's data starts: 0x5C in MH4U, 0x58 in MH4G); the rebase writes it at the version's place of `at`."""
+    session = _current.get()
+    if session is not None:
+        session.version_data.setdefault(at, {}).update(words)
+
+
+def note_version_copy(at: int, source: int) -> None:
+    """The word at canonical `at`, in one of our own data blocks, is a copy of the game's word at canonical `source`
+    (a table of the game moved into a block, e.g. the Felynes' sound paths: pointers into a version's `.rodata` that
+    no map pairs, MH4G's strings sitting at another alignment); the rebase writes the version's own word, as its
+    executable holds it at its place of `source`."""
+    session = _current.get()
+    if session is not None:
+        session.version_copies[at] = source
 
 
 def note_place(name: str, at: int) -> None:

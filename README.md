@@ -23,7 +23,7 @@ Heavenfall Beta moves the menus of the bottom screen to the top screen, locks on
 | **Steam Deck** (Azahar) | [The web installer or the Linux script](docs/install/steam_deck.md) |
 | **A real 3DS or New 3DS** (custom firmware) | [The Heavenfall Launcher app](docs/install/3ds.md) |
 
-On every platform you need **your own decrypted copy of Monster Hunter 4 Ultimate** (European or American; the update is optional, except for the Android app, which needs the American game and its 1.1 update: the game's only update, which some programs show as version 1.3.0). **Your own decrypted copy of Monster Hunter XX** (Japanese) is optional: with it, Layered Gear also has XX's looks and the Jukebox XX's songs. You can dump your games from a cartridge or a 3DS with custom firmware ([how to dump your games](https://3ds.hacks.guide/dumping-titles-and-game-cartridges.html)).
+On every platform you need **your own decrypted copy of Monster Hunter 4 Ultimate** (European or American; the update is optional, except for the Android app, which needs the American game and its 1.1 update: the game's only update, which some programs show as version 1.3.0). With an emulator (Azahar or Citra, through the program or the web installer), **your own decrypted Monster Hunter 4G 1.2 (Rev 1)** (the Japanese game) works too: the installer asks its language, English with Klark231's translation, which the mod brings by itself (you do not install his patch), or Japanese. The Heavenfall app and the 3DS launcher take only Monster Hunter 4 Ultimate. **Your own decrypted copy of Monster Hunter XX** (Japanese) is optional: with it, Layered Gear also has XX's looks and the Jukebox XX's songs. You can dump your games from a cartridge or a 3DS with custom firmware ([how to dump your games](https://3ds.hacks.guide/dumping-titles-and-game-cartridges.html)).
 
 > **Status:** Beta. It works with **Azahar** and **Citra** on PC, with **Azahar** or the Heavenfall app on Android, and on a real 3DS through the launcher (without Single Screen Mode, which is for emulators only). It has not been tried on a real Steam Deck yet.
 
@@ -35,7 +35,7 @@ On every platform you need **your own decrypted copy of Monster Hunter 4 Ultimat
 - **Damage numbers** over monsters, in three styles (off unless you switch them on).
 - **Better Camera** (a smooth C-Stick camera and aim, its speed and acceleration yours to set), **Start skips a monster's intro** when the game allows it, **new characters can skip the prologue** on the sand ship (off unless you switch it on), and a
   **Hunting Horn's songs** under the minimap.
-- **HUD Layout** (Mod Settings, Interface, during a quest): move and resize the horn's song list and, on an emulator, the minimap, watching them change.
+- **HUD Layout** (Mod Settings, Interface, HUD, during a quest): move and resize the horn's song list and, on an emulator, the minimap, watching them change.
 - An **item wheel**: hold L and push the C-Stick to use one of eight items (needs a C-Stick). It starts off: turn it on in Mod Settings, **Radial Menu**.
 - A **weapon tree** at the Smithy: Forge Weapons shows each weapon class as a tree to forge and upgrade from.
 - A **World-style sharpness gauge** that shrinks as each colour wears down.
@@ -68,9 +68,11 @@ The full list is in **[what the mod adds](docs/features.md)**, and every change 
 
 - **Developed by:** popzol and BlitzWOLF.
 - **Cheats:** the field-of-view (FOV) code is by mikewii7, and the online fix is by Klark231. The visual and frame-rate cheats come from the Monster Hunter 4 Ultimate community.
+- **English translation of Monster Hunter 4G:** by Klark231, from his "MH4G English Patch" (v7).
 - **Game data reference:** [Kiranico](https://mh4u.kiranico.com/).
 - **Damage numbers:** their features and options follow PurplefinNeptuna's Monster Hunter Generations Ultimate mod "Damage Numbers"; the digits are drawn from Open Sans (SIL Open Font License 1.1).
 - **World-style sharpness gauge:** by Jamo (JamoMH), from the mod "MH4U MH4G World Style Sharpness Indicator"
+- **Fixed Advanced Quests cheat:** by Jamo (JamoMH), from his codes "Quest Rotation Stabilizer" and "Advanced Quest Stabilizer"
 - **Linux start script:** based on the one hndll56 contributed.
 
 **License:** [GNU General Public License v3.0 or later](LICENSE). Monster Hunter is a trademark of Capcom. This is an unofficial fan project, not affiliated with or endorsed by Capcom.

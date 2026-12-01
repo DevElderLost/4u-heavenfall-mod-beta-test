@@ -6,7 +6,8 @@
 @ call (0x694CE0) is this block, which first makes the call it replaces (the "[X] Map" hint's block, which runs the world
 @ map block, the prompt block and the raw pad read), then, every frame:
 @  1. the groups are found afresh, never kept: the GUI manager's list (*(*(gui + 0x100) + 0x154), 0x600 pointers) is
-@     scanned once, and each hash of minimap_hashes (the state group, the hint, then up to 7 groups that follow the
+@     scanned once (gui_first_named, single_screen_scan.c: a filter of the hashes first B230),
+@     and each hash of minimap_hashes (the state group, the hint, then up to 7 groups that follow the
 @     state and last the place name's; 0 unused) gets the first group whose name hash (group + 0) is it. A null gui,
 @     manager or list: none found. When the state group is found, minimap_start(state)
 @     (single_screen_minimap_hall.c) makes Mod Settings' choice of the minimap's start once per load of the town;
@@ -99,30 +100,11 @@ wipe:
     ldr     r0, [r0, #0x154]
     cmp     r0, #0
     beq     scanned
-    ldr     r6, =minimap_hashes
-    mov     r2, #SLOTS
-scan:
-    ldr     r3, [r0], #4
-    cmp     r3, #0
-    beq     next
-    ldr     ip, [r3]
-    cmp     ip, #0
-    beq     next                      @ a group without a name matches no unused hash
-    mov     r1, #0
-match:
-    ldr     lr, [r6, r1]
-    cmp     lr, ip
-    bne     other
-    ldr     lr, [sp, r1]
-    cmp     lr, #0
-    streq   r3, [sp, r1]              @ the first group of the name
-other:
-    add     r1, r1, #4
-    cmp     r1, #ROOM
-    bne     match
-next:
-    subs    r2, r2, #1
-    bne     scan
+    mov     r2, r0                    @ gui_first_named(hashes, count, list, found): the first group of each name
+    ldr     r0, =minimap_hashes       @ (single_screen_scan.c)
+    mov     r1, #ROOM / 4
+    mov     r3, sp
+    bl      gui_first_named
 scanned:
     ldr     r0, [sp, #FOUND]          @ the state's start in a town just loaded (minimap_start: once per load)
     cmp     r0, #0

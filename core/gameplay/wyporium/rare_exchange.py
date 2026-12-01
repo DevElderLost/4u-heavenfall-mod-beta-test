@@ -12,19 +12,25 @@ game's) and its menu is the facility menu's menu 9 (four lines; a request open) 
   them);
 * places the block rare_exchange (the code), and rare_exchange_data (exchange_data.py).
 
-The two blocks are the Exchange's pack: every hook
-opens it (the first of FUN_009b6d84's to run loads it while it is out) and falls back to the game's instruction while it
-stays out.
+The two blocks are the town's pack, read behind the
+town's loading screen: a screen pack of their own was read as the Wyporium's menu opened, mid-play.
+No hook reads a pack; each falls back to the game's instruction while the town's pack is out.
 
 The texts and panes are RomFS files (exchange_texts.py): the pipeline writes them.
+
+In an Android build (`launcher`), the launcher's options can turn Layered Gear off, and the Exchange with it (a build
+without Layered Gear has none): its menus count one line fewer (Layered Gear's layered_menu_gate), the menu's cursor
+takes the game's count (CURSOR_CALLS) and the compare the game's (COMPARE), and no line is ours (docs/gameplay/
+wyporium.md, "Off from the launcher").
 """
 
 import struct
 from collections.abc import Collection, Mapping
 
+from core.equipment.layered.layered_equipment import COUNT_LOAD, gate_menus
 from core.equipment.layered.layered_rules import Items
 from core.equipment.ported_gear.curated import mh4u_item_names
-from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, branch_word, load_layout
+from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, branch_word, load_layout
 from core.gameplay.wyporium.exchange_data import exchange_data
 from core.gameplay.wyporium.exchange_texts import SHOP_FILE, message_id
 
@@ -48,6 +54,12 @@ HELP = 0x9B7014                          # cmp r0, #0: the highlighted line's he
 CMP_0 = 0xE3500000
 LEAVE = 0x9B7A7C                         # b 0x9B7B80: the old state's cases, for states 6 and above
 LEAVE_DEFAULT = 0x9B7B80
+# Off from the launcher (an Android build): the block's byte that says the build reads the launcher's options, the
+# menu cursor's two set-ups (bl FUN_009c99cc with CURSOR_FOUR / CURSOR_THREE) and the variable read
+LAUNCHER_LABEL = "exchange_launcher"
+CURSOR_SETUP = 0x9C99CC
+CURSOR_CALLS = (0x9B6EE0, 0x9B6F30)
+LAUNCHER_OPTIONS = "launcher_options"
 
 
 def _word(code: bytes, at: int) -> int:
@@ -56,6 +68,15 @@ def _word(code: bytes, at: int) -> int:
 
 def _line(menu: int, line: int) -> int:
     return MENU_LINES + menu * MENU_SIZE + line * LINE_SIZE
+
+
+def _code_block(layout: Layout, launcher: bool) -> bytes:
+    """The screens' code block, its LAUNCHER_LABEL byte 1 in an Android build (the block is in the screen's pack, not
+    in the executable: its byte is set in the bytes placed)."""
+    block = layout.block("rare_exchange")
+    data = bytearray(block.data)
+    data[layout.symbol("rare_exchange", LAUNCHER_LABEL) - block.address] = int(launcher)
+    return bytes(data)
 
 
 def supports_rare_exchange(code: bytes) -> bool:
@@ -73,16 +94,23 @@ def supports_rare_exchange(code: bytes) -> bool:
 
 
 def patch_rare_exchange(code: bytes, layout: Layout | None = None, item_ids: Mapping[str, int] | None = None,
-                        ported: Collection[str] = ()) -> bytes:
+                        ported: Collection[str] = (), launcher: bool = False) -> bytes:
     """`code` with the Wyporium's Rare Materials Exchange line and its screens. `item_ids`: the run's new items by
     English name (the ported monsters' gear, MH XX's materials), which the rows of their rare items and pools name;
-    `ported`: the keys of the ported monsters in the run (a row of a monster not in it is left out)."""
+    `ported`: the keys of the ported monsters in the run (a row of a monster not in it is left out); `launcher` (an
+    Android build, whose run gives Layered Gear's patch `launcher` too, before this one): the launcher's options can
+    turn the Exchange off, by its own switch (LAUNCHER_OFF_EXCHANGE) or with Layered Gear. Refuses `launcher` in an
+    executable without Layered Gear's menu hook."""
     if not supports_rare_exchange(code):
         raise CodeSpaceError("unexpected code at the Wyporium's menu: the Rare Materials Exchange needs the update's "
                              "executable")
     layout = layout or load_layout()
+    if launcher:
+        if bl_target(code, COUNT_LOAD) != layout.symbol("layered_selector", "layered_menu_count"):
+            raise CodeSpaceError("the Rare Materials Exchange's launcher switch needs Layered Gear's menu counts: "
+                                 "patch_layered_equipment first")
     out = bytearray(code)
-    layout.place(out, "rare_exchange")
+    layout.place(out, "rare_exchange", _code_block(layout, launcher))
     size = len(layout.block("rare_exchange_data").data)
     layout.place(out, "rare_exchange_data", exchange_data(Items(mh4u_item_names(), item_ids or {}, ported), size))
 
@@ -100,12 +128,16 @@ def patch_rare_exchange(code: bytes, layout: Layout | None = None, item_ids: Map
     put(CURSOR_FOUR, 5)
     put(CURSOR_THREE, 4)
     put(COMPARE, CMP_5)
-    # each hook opens the Exchange's pack: the first the Wyporium runs loads it
-    layout.hook(out, STATE_DEFAULT, symbol("exchange_state"), link=False, original=branch_word(STATE_DEFAULT, TAIL),
-                opens=True)
-    layout.hook(out, BRIGHT, symbol("exchange_bright"), original=struct.pack("<I", BIC_R9_8), opens=True)
-    layout.hook(out, MENU_A, symbol("exchange_menu_a"), calls=MENU_CURSOR, opens=True)
-    layout.hook(out, HELP, symbol("exchange_help"), link=False, original=struct.pack("<I", CMP_0), opens=True)
-    layout.hook(out, LEAVE, symbol("exchange_leave"), link=False, original=branch_word(LEAVE, LEAVE_DEFAULT),
-                opens=True)
+    # the code is the town's pack, in for as long as the Wyporium can be open: the hooks' stubs read no pack (B233)
+    layout.hook(out, STATE_DEFAULT, symbol("exchange_state"), link=False, original=branch_word(STATE_DEFAULT, TAIL))
+    layout.hook(out, BRIGHT, symbol("exchange_bright"), original=struct.pack("<I", BIC_R9_8))
+    layout.hook(out, MENU_A, symbol("exchange_menu_a"), calls=MENU_CURSOR)
+    layout.hook(out, HELP, symbol("exchange_help"), link=False, original=struct.pack("<I", CMP_0))
+    layout.hook(out, LEAVE, symbol("exchange_leave"), link=False, original=branch_word(LEAVE, LEAVE_DEFAULT))
+    if launcher:
+        gate_menus(out, layout, (FOUR_LINES, THREE_LINES), exchange=True)
+        for at in CURSOR_CALLS:
+            layout.hook(out, at, symbol("exchange_cursor_init"), calls=CURSOR_SETUP)
+        layout.hook(out, COMPARE, symbol("exchange_compare"), original=struct.pack("<I", CMP_5))
+        layout.reserve(out, LAUNCHER_OPTIONS)
     return bytes(out)

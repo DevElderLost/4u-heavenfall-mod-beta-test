@@ -206,7 +206,7 @@ static void info_run(void) {
     row(v, HT_GAME_DATA, s->game_state == HF_GAME_MISSING ? T(HT_GAME_VALUE_MISSING) :
         s->game_state == HF_GAME_UPDATE ? T(HT_GAME_VALUE_UPDATE) : T(HT_GAME_VALUE_OK));
     row(v, HT_DUMP, s->dump == DUMP_FOUND ? T(HT_YES) : s->dump == DUMP_ENCRYPTED ? T(HT_ENCRYPTED) :
-        s->dump == DUMP_OTHER_REGION ? T(HT_OTHER_REGION) : T(HT_NOT_FOUND));
+        s->dump == DUMP_OTHER_REGION ? T(HT_OTHER_REGION) : s->dump == DUMP_MH4G ? T(HT_MH4G) : T(HT_NOT_FOUND));
     if (s->dump_path[0]) row_text(v, !strncmp(s->dump_path, "sdmc:", 5) ? s->dump_path + 5 : s->dump_path);
     row(v, HT_XX, s->xx == XX_FOUND ? T(HT_FOUND) : s->xx == XX_OTHER_VERSION ? T(HT_XX_OTHER_VERSION) :
         s->xx == XX_ENCRYPTED ? T(HT_ENCRYPTED) : T(HT_NOT_FOUND));

@@ -11,6 +11,8 @@
  * meownster_scrap_data, `count` of it, once per claim. A full haul (24, the game's maximum) gives its last entry up to
  * the extra. It draws no random number. Only the Meownster Hunters' own facility gets it: the lobby's facility byte
  * (lobby + 0x9788) is 0x21 there, while the Housekeeper's route (facility 0x22, FUN_00aa8298) reaches the same claim.
+ * In an Android build (`launcher`), the launcher's options can turn Layered Gear off, and the scraps with it (they are
+ * Layered Gear's: a build without it adds none): then the haul is the game's.
  *
  * Hook (ARM, below; gameplay/meownster_scrap/meownster_scrap.py points the game at it):
  *   meownster_extra_hook   0xAABAA8  "ldr r0, [sp, #0x6c]": r1-r3 and r12 are free there (the code after it sets r4,
@@ -27,6 +29,8 @@ typedef unsigned char u8;
 #define STR2(x) #x
 #define STR(x) STR2(x)
 
+#include "../../interface/mod_settings/launcher_options.h"
+
 #define HAUL_MAX 24               /* the stack array and the claim list (lobby + 0xA234) */
 #define FRAME_HAUL 0x8            /* FUN_00aab770's sp: the array of {s16 item, s16 count} */
 #define FRAME_COUNT 0x6C          /* its entries' count, a word */
@@ -37,7 +41,8 @@ typedef unsigned char u8;
 
 struct extra {
     u16 low, high;                /* the item of each level (0: none) */
-    u16 count, pad;               /* how many of it */
+    u16 count;                    /* how many of it */
+    u16 launcher;                 /* 1: an Android build, whose launcher's options can turn it off (LAUNCHER_OFF_LAYERED) */
 };
 extern const struct extra meownster_scrap_data;
 
@@ -48,7 +53,8 @@ ARM void meownster_extra(u8 *frame)
     u32 n = *(u32 *)(frame + FRAME_COUNT) & 0xFF;
     u16 item;
 
-    if (lobby[LOBBY_FACILITY] != FACILITY_MEOWNSTER)
+    if (lobby[LOBBY_FACILITY] != FACILITY_MEOWNSTER ||
+        (meownster_scrap_data.launcher && launcher_turned_off(LAUNCHER_OFF_LAYERED)))
         return;
     item = lobby[LOBBY_LEVEL] ? meownster_scrap_data.high : meownster_scrap_data.low;
     if (item == 0)

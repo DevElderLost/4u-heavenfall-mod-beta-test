@@ -50,6 +50,22 @@ class Run:
     delta: int
 
 
+@dataclass(frozen=True)
+class Table:
+    """A table of the game's data that a version holds at another byte alignment or with fewer entries (MH4G's tables
+    of models are the update's with the last models missing): its `size` bytes at the version's `version` stand at
+    `canonical` in the canonical image, zeros after them up to the canonical table's `canonical_size`."""
+    canonical: int
+    version: int
+    size: int
+    canonical_size: int
+
+    def __post_init__(self):
+        if not 0 < self.size <= self.canonical_size:
+            raise ValueError(f"the table at {self.canonical:#x} holds {self.size} bytes in the version, more than its "
+                             f"{self.canonical_size} or none")
+
+
 def pack_addresses(addresses) -> str:
     """Sorted addresses as base64 of zlib of the gaps between them, little-endian u32 (the slot lists hold tens of
     thousands, and their gaps compress far better than the addresses)."""
@@ -70,7 +86,11 @@ class VersionMap:
     Thumb BL/BLX pair at the address minus one), and the words that hold an address of a moved range. A hole may
     hold one-word runs: the entries of changed functions, whose address the version has (calls to them translate)
     but whose bytes differ. `coverage` names, for each canonical symbol or patch site the builder checked, whether
-    it is in a run ("run"), mapped by hand ("manual") or in a hole or missing ("hole")."""
+    it is in a run ("run"), mapped by hand ("manual") or in a hole or missing ("hole"). `canonical_size`: the
+    canonical executable's code.bin size when the version's has another (MH4G's is shorter); None when they are
+    the same, so that the canonical image has the version's length. `tables`: the game's tables the canonical image
+    holds as the version has them (Table); `table_pointers`: (version address, index in `tables`) of the version's words
+    that hold an address in one of them, translated to that table's canonical place."""
     key: str
     game: str
     title_id: str
@@ -81,6 +101,9 @@ class VersionMap:
     branch_slots: tuple[int, ...] = ()
     pointer_slots: tuple[int, ...] = ()
     coverage: dict[str, str] = field(default_factory=dict)
+    canonical_size: int | None = None
+    tables: tuple[Table, ...] = ()
+    table_pointers: tuple[tuple[int, int], ...] = ()
 
     def __post_init__(self):
         self.runs = tuple(sorted(self.runs, key=lambda run: run.start))
@@ -88,6 +111,10 @@ class VersionMap:
         by_version = sorted(self.runs, key=lambda run: run.start + run.delta)
         self._version_runs = by_version
         self._version_starts = [run.start + run.delta for run in by_version]
+
+    def table_at(self, address: int) -> Table | None:
+        """The table (`tables`) whose canonical extent holds canonical `address`, or None."""
+        return next((t for t in self.tables if t.canonical <= address < t.canonical + t.canonical_size), None)
 
     @property
     def canonical(self) -> str:
@@ -115,13 +142,22 @@ class VersionMap:
         run = self._version_runs[i]
         return address - run.delta if address < run.end + run.delta else None
 
+    def image_size(self, code: bytes) -> int:
+        """Bytes of the canonical image of `code`, this version's code.bin: the canonical size at least (a shorter
+        version's), its own length when longer (a rebased one, extended at the same addresses in every version)."""
+        return len(code) if self.canonical_size is None else max(len(code), self.canonical_size)
+
     def to_json(self) -> dict:
+        size = {} if self.canonical_size is None else {"canonical_size": f"{self.canonical_size:#x}"}
+        tables = {} if not self.tables else {
+            "tables": [[f"{t.canonical:#x}", f"{t.version:#x}", t.size, t.canonical_size] for t in self.tables],
+            "table_pointers": [[f"{at:#x}", index] for at, index in self.table_pointers]}
         return {"format": FORMAT, "key": self.key, "game": self.game, "title_id": self.title_id,
-                "region": self.region, "sha256": self.sha256,
+                "region": self.region, "sha256": self.sha256, **size,
                 "runs": [[f"{run.start:#x}", f"{run.end:#x}", run.delta] for run in self.runs],
                 "holes": [[f"{start:#x}", f"{end:#x}"] for start, end in self.holes],
                 "branch_slots": pack_addresses(self.branch_slots),
-                "pointer_slots": pack_addresses(self.pointer_slots),
+                "pointer_slots": pack_addresses(self.pointer_slots), **tables,
                 "coverage": dict(sorted(self.coverage.items()))}
 
     @classmethod
@@ -134,7 +170,11 @@ class VersionMap:
                    holes=tuple((int(start, 16), int(end, 16)) for start, end in data["holes"]),
                    branch_slots=unpack_addresses(data["branch_slots"]),
                    pointer_slots=unpack_addresses(data["pointer_slots"]),
-                   coverage=dict(data.get("coverage", {})))
+                   coverage=dict(data.get("coverage", {})),
+                   canonical_size=int(data["canonical_size"], 16) if "canonical_size" in data else None,
+                   tables=tuple(Table(int(c, 16), int(v, 16), size, canonical_size)
+                                for c, v, size, canonical_size in data.get("tables", ())),
+                   table_pointers=tuple((int(at, 16), index) for at, index in data.get("table_pointers", ())))
 
 
 def canonical_map(game: str) -> VersionMap:
@@ -160,5 +200,6 @@ def identify(code: bytes, game: str = MH4U, title_id: str | None = None) -> Vers
         if version.game == game and version.sha256 == digest:
             return version
     name = "Monster Hunter 4 Ultimate" if game == MH4U else "Monster Hunter Generations"
+    games = "the European or American game" + (", or Monster Hunter 4G 1.2 (Rev 1)" if game == MH4U else "")
     raise UnsupportedVersion(f"{name}: this executable is not a version the mod knows (title {title_id or '?'}, "
-                             f"sha256 {digest[:12]}); use the European or American game, unmodified", title_id)
+                             f"sha256 {digest[:12]}); use {games}, unmodified", title_id)

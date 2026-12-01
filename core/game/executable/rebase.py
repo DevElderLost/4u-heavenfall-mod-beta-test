@@ -25,8 +25,9 @@ from core.game.executable.canonical import (
     BASE, arm_branch, arm_branch_target, thumb_branch, thumb_branch_target, to_canonical,
 )
 from core.game.executable.code_space import (
-    ABS32, CALL, PACK_REGIONS, PACKS_START, REGIONS, Layout, is_game_address, pack_of,
+    ABS32, BSS_END, CALL, EXT_START, PACK_REGIONS, PACKS_START, REGIONS, Layout, is_game_address, pack_of,
 )
+from core.game.executable.exheader import bss_end
 from core.game.executable.session import Session
 from core.game.executable.versions import VersionMap
 
@@ -87,6 +88,9 @@ EXEMPT: tuple[Exempt, ...] = (
            "then look like a branch or a game address", *MOD_SETTINGS_PANE_HASHES),
     Exempt("weapon_tree_data", "the weapon tree's screen: pixels, colours (RGBA words), message ids and ui401's pane "
            "name hashes (no address), random words that now and then look like a branch or a game address"),
+    Exempt("xx_gimmick_table", "XX's gimmick motions: byte and u16 model and rule rows, frames, slot bits, offsets "
+           "from its own start and paths (no address), random words that now and then look like a branch or a game "
+           "address"),
 )
 
 
@@ -117,6 +121,24 @@ def _pointers_held(original: bytes, vmap: VersionMap) -> set[int]:
     if sys.byteorder != "little":
         words.byteswap()
     return {words[(slot - BASE) >> 2] for slot in vmap.pointer_slots if slot - BASE < 4 * len(words)}
+
+
+def moved_free(vmap: VersionMap, free: tuple[tuple[int, int], ...] = FREE) -> tuple[tuple[int, int], ...]:
+    """The ranges of `free` (our free regions, canonical) that `vmap` puts elsewhere (code_space.VERSION_PLACES)."""
+    return tuple((start, end) for start, end in free if vmap.to_version(start) not in (None, start))
+
+
+def output_size(original: bytes, vmap: VersionMap, image_size: int, patched_size: int) -> int:
+    """Bytes of the rebased executable: the player's code.bin (`original`), up to the patched image's end when the
+    patchers extended it (the extension is at the same addresses in every version), and up to the extension's start
+    at least when the version's .bss ends before the canonical one's (MH4G; the rebase asks only when something is
+    patched): bss_tail, our variables after the canonical .bss, is then no memory of the game's, so the file holds it
+    (zeros) and the extended exheader maps it."""
+    end = max(len(original), patched_size if patched_size > image_size else 0)
+    memory = bss_end(vmap.key)
+    if memory is not None and memory < BSS_END:
+        end = max(end, EXT_START - BASE)
+    return end
 
 
 def changed_words(base: bytes | bytearray, patched: bytes | bytearray) -> list[int]:
@@ -209,6 +231,8 @@ class _Leaks:
         # the word at an address: `patched`'s, or (`read`) a pack image's too
         self._read = read or (lambda at: _word(patched, at) if BASE <= at <= BASE + len(patched) - 4 else None)
         self._exemptions, self._place, self._code, self._free = exemptions, place, game_code, free
+        # our free regions this version has elsewhere (MH4G's text_tail): every address there is one of our blocks'
+        self._moved = moved_free(vmap, free)
         # the game's image and our extension: the packs' identity runs (far above it) would make every number up to
         # their end a candidate pointer (B144)
         self._end = max(run.end for run in vmap.runs if run.start < PACKS_START)
@@ -231,7 +255,8 @@ class _Leaks:
         code = _in(at, self._code)
         if BRANCH not in waived and (code or w >> 24 in _UNCONDITIONAL and _in(at, self._free)):
             target = arm_branch_target(w, at)
-            if target is not None and (BASE <= target < self._end if code else _in(target, self._code)) \
+            if target is not None and (BASE <= target < self._end if code else
+                                       _in(target, self._code) or _in(target, self._moved)) \
                     and vmap.to_version(target) != here + target - at:
                 return f"the word {w:#010x} at {place(at)} is a branch to {place(target)} that no note accounts for"
         value = w & ~1
@@ -239,7 +264,7 @@ class _Leaks:
             return None
         if self._slots is None:
             self._slots = set(vmap.pointer_slots)
-        if code or value in self._symbols or here in self._slots:
+        if code or value in self._symbols or here in self._slots or _in(value, self._moved):
             likely = True
         elif self._game_held(w):
             near = [x for x in (self._read(at + k) for k in (-8, -4, 4, 8)) if x is not None]
@@ -261,21 +286,24 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
     `vmap`. `layout`: the blocks `notes.placed` names (their relocations); `canonical`: the unpatched image if the
     caller has it; `symbols`: the names of the relocations (GAME_SYMBOLS); `game_code` and `free`: the canonical
     ranges of the game's code and of our free regions (the leak detector's). `notes.version_words` (words in a hole of
-    the version) are checked and written at the version's own address."""
+    the version) are checked and written at the version's own address. Nothing patched gives `original` back as it
+    is, without output_size's zeros."""
     if symbols is None:
         from core.game.executable.blocks import GAME_SYMBOLS as symbols
     if vmap.is_canonical:
         return Rebased(bytes(patched), (), (), len(changed_words(original, patched)),
                        packs={name: bytes(image) for name, image in notes.packs.items()})
     base = to_canonical(original, vmap) if canonical is None else canonical
-    if len(base) != len(original):
-        raise RebaseError(f"{vmap.key}: the canonical image has {len(base):#x} bytes, the executable "
-                          f"{len(original):#x}")
+    if len(base) != vmap.image_size(original):
+        raise RebaseError(f"{vmap.key}: the canonical image has {len(base):#x} bytes, the executable's "
+                          f"{vmap.image_size(original):#x}")
     if len(patched) < len(base):
         raise RebaseError(f"{vmap.key}: the patched image is shorter than the executable")
     place = _Places(symbols, vmap, layout)
+    changed = changed_words(base, patched)
     out = bytearray(original)
-    out.extend(bytes(len(patched) - len(out)))
+    if changed or notes.version_words or notes.version_data or notes.version_copies:
+        out.extend(bytes(output_size(original, vmap, len(base), len(patched)) - len(out)))
     branch_slots: list[int] = []
     pointer_slots: list[int] = []
 
@@ -294,7 +322,6 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
             raise RebaseError(f"{vmap.key}: {place(at)} lies past the executable")
         struct.pack_into("<I", out, at - BASE, value)
 
-    changed = changed_words(base, patched)
     handled: set[int] = set()
     # The packs' images: a pack's word stays at its address, its
     # value is translated as an executable's is
@@ -362,6 +389,21 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
             put_any(a, here, value)
             handled.add(a)
 
+    # The blocks linked a second time for this version (code_space.Block.versions: MH4G's text_tail, and the blocks
+    # that name its labels): each word still as linked goes as the copy has it, at the block's place in the version
+    for name, at in notes.placed.items():
+        copy = layout.block(name).versions.get(vmap.key)
+        if copy is None:
+            continue
+        if to_version(at, f"block {name} at") != copy.address:
+            raise RebaseError(f"{vmap.key}: block {name} is linked for this version at {copy.address:#x}, which its "
+                              f"map puts at {to_version(at, 'block at'):#x}")
+        for k in range(0, len(copy.data) - 3, 4):
+            a = at + k
+            if a not in handled and read(a) == linked[a]:
+                put_any(a, copy.address + k, struct.unpack_from("<I", copy.data, k)[0])
+                handled.add(a)
+
     # The branches Python wrote, re-encoded for their place and target with their condition and link bits
     changed_set = set(changed)
     thumb: list[tuple[int, int, int, int]] = []
@@ -387,6 +429,35 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
             raise RebaseError(f"{vmap.key}: the branch noted at {place(at)} is no branch to {target:#x}")
         thumb.append((at, first, second, decoded))
         handled.update(words)
+
+    # The words of our blocks that copy a game word: the version's own word at its place of the source, a pointer slot
+    # of the result where the source is one of the map (the version's pointer to a range that moved)
+    for at, source in sorted(notes.version_copies.items()):
+        here, there = to_version(at, "a copy of a game word at"), to_version(source, "the game word copied at")
+        if there + 4 - BASE > len(original):
+            raise RebaseError(f"{vmap.key}: the game word {place(source)} copied at {at:#x} lies past the executable")
+        put(here, _word(original, there))
+        i = bisect.bisect_left(vmap.pointer_slots, there)
+        if i < len(vmap.pointer_slots) and vmap.pointer_slots[i] == there:
+            pointer_slots.append(here)
+        handled.add(at)
+
+    # The bytes written into a table the version holds otherwise (VersionMap.tables), each at its place in the
+    # version's table; none past the version's entries
+    if vmap.tables:
+        ends = [(t.canonical & ~3, t.canonical + t.canonical_size) for t in vmap.tables]
+        for at in changed:
+            if at in handled or not any(s <= at < e for s, e in ends):
+                continue
+            for k in range(4):
+                if patched[at - BASE + k] == base[at - BASE + k]:
+                    continue
+                table = vmap.table_at(at + k)
+                if table is None or at + k - table.canonical >= table.size:
+                    raise RebaseError(f"{vmap.key}: the patch writes {place(at + k)}, a byte of a table past this game "
+                                      f"version's entries")
+                out[table.version + at + k - table.canonical - BASE] = patched[at - BASE + k]
+            handled.add(at)
 
     # The game pointers Python wrote
     for at in notes.pointers:
@@ -459,6 +530,10 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
                               f"{old:#x}")
         put(here, new)
         version_words.append(here)
+    # The words of our own data that this version holds otherwise, over the carried ones
+    for at, words in sorted(notes.version_data.items()):
+        if vmap.key in words:
+            put(to_version(at, "a data word of the patch at"), words[vmap.key])
     return Rebased(bytes(out), tuple(sorted(set(branch_slots))), tuple(sorted(set(pointer_slots))), len(changed),
                    tuple(version_words), {name: bytes(image) for name, image in images.items()})
 

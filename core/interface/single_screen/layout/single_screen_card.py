@@ -19,8 +19,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 from core.game.files.gui.lyt import LYT_TYPE_HASH, parse_lyt
 from core.interface.single_screen.layout.single_screen import SETTINGS_FILE
 from core.interface.single_screen.layout.single_screen_minimap import (
@@ -95,7 +96,7 @@ def card_info_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     curated settings by default."""
     card = card or card_info_settings()
     out = {}
-    for language in LANGUAGES:
-        path = f"{language}/data/{ARC_NAME}"
+    for language in game_layout.languages():
+        path = game_layout.lang_arc(language, ARC_NAME)
         out[path] = card_info_arc((files or {}).get(path) or rom.read(path), card)
     return out

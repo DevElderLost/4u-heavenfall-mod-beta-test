@@ -6,8 +6,9 @@
 @ The character creation (FUN_00b7961c, state 5) ends with FUN_00c25b50(save, profile); the patch makes that call
 @ `bl` to this routine instead of to new_game_skip (which makes the same call and skips the intro). Here: first
 @ new_game_skip, then, on the save object at SAVE_POINTER, what the block new_game_tutorial_data lists (written by
-@ gameplay/new_game_skip/new_game_skip.py, caravan_tutorial_data()):
-@   pokes: u32 offset in the save data (save + 0x5C), u32 length, the bytes, padded to 4 bytes; ends with offset
+@ gameplay/new_game_skip/new_game_skip.py, caravan_tutorial_data()): first a u32 where the save data starts in the save object
+@ (0x5C; MH4G's 0x58: the version's own word, core/game/executable/save_base.py), then
+@   pokes: u32 offset in the save data, u32 length, the bytes, padded to 4 bytes; ends with offset
 @     0xFFFFFFFF. Each is copied byte for byte: the Palico's gear box, the main Palico's record and the stringer
 @     slots;
 @   quest ids (u16) until 0xFFFF, marked cleared (FUN_00c1f170);
@@ -20,7 +21,6 @@
     .global _start
 
     .equ SAVE_POINTER, save_control   @ the save object (FUN_00c1f50c's argument)
-    .equ DATA, 0x5C                   @ the save data starts at save + 0x5C
 
 _start:
     push    {r4-r8, lr}
@@ -31,14 +31,15 @@ _start:
     beq     done
     ldr     r6, data
     ldr     r7, end_mark
+    ldr     r5, [r6], #4              @ where the save data starts in the save object
+    add     r5, r4, r5                @ the save data
 
 poke_next:
     ldr     r0, [r6], #4              @ offset in the save data, or 0xFFFFFFFF
     cmn     r0, #1
     beq     pokes_end
     ldr     r2, [r6], #4              @ length (never 0)
-    add     r1, r4, r0
-    add     r1, r1, #DATA             @ destination
+    add     r1, r5, r0                @ destination
 copy:
     ldrb    r3, [r6], #1
     strb    r3, [r1], #1

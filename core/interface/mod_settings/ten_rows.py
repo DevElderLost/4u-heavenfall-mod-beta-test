@@ -23,9 +23,10 @@ strip null's first rows, as many as the list has.
 
 from collections.abc import Iterator, Mapping
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Pane, name_hash, parse_lyt
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 
 ARC = "core_common.arc"
 LAYOUT = "lyt\\common\\ui020"           # the entry is "<lang>\\" + it
@@ -150,7 +151,7 @@ def build(data: bytes) -> bytes:
 def patch_arc(raw: bytes, lang: str) -> bytes:
     """core_common.arc of `lang` with ui020's panes of every list size."""
     arc = parse_arc(raw)
-    name = f"{lang}\\{LAYOUT}"
+    name = game_layout.entry(lang, LAYOUT)
     entry = next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == name), None)
     if entry is None:
         raise ValueError(f"{ARC} of {lang} has no {LAYOUT}")
@@ -165,8 +166,8 @@ def ten_row_files(rom: GameFiles, files: Mapping[str, bytes] | None = None) -> I
     """(RomFS path, new ARC) of each language's core_common.arc with the panes; an ARC already in `files` (an earlier
     step's: the menu's texts) is patched as it is, the others start from the game's."""
     files = files or {}
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{ARC}"
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, ARC)
         yield path, patch_arc(files.get(path) or rom.read(path), lang)
 
 

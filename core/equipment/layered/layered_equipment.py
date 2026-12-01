@@ -26,7 +26,11 @@ from core.equipment.layered.texts import (
     MAKESHOP_FILE, SET_BASE, gen_set_base, message_id, weapon_name_messages,
 )
 from core.equipment.tables.tables import EquipmentTables
-from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, branch_word, load_layout
+from core.game.executable import save_base, session
+from core.game.executable.canonical import TRAP
+from core.game.executable.code_space import (
+    BASE_ADDRESS, CodeSpaceError, Layout, bl_target, branch_word, encode_branch, load_layout,
+)
 
 if TYPE_CHECKING:
     from core.equipment.mhgen.looks import GenLooks
@@ -266,6 +270,35 @@ ONLINE_CALLS = {ONLINE_GEAR: ("layered_net_gear", 0x248A30), ONLINE_ANSWER: ("la
 ONLINE_DONE = 0x2498A0
 WIRE_MODELS = 256            # the looks message holds a weapon model in a byte
 
+# Sites another version has otherwise. In the canonical image each is
+# the trap word of a hole of that version's map; the patch notes the version's own word (session.note_version_word),
+# which the rebase checks there and replaces.
+# Calls whose caller keeps the hunter, the status or the actor in another register: site -> {version key: (its
+# address there, its word there, the stub for that register)}. MH4G: FUN_0030c5b0's hunter in r8 (the update's r9),
+# FUN_00bc450c's status in r5 (r6), FUN_0030e8c0's actor in r6 (r7).
+VERSION_CALLS = {
+    0x30C75C: {"jpn_base": (0x2FC800, 0xEBFF9D80, "layered_weapon_r8")},
+    0x30C8B0: {"jpn_base": (0x2FC898, 0xEBFF9D5A, "layered_weapon_r8")},
+    0xBC47B4: {"jpn_base": (0xB9F5F0, 0xEBDD1EA5, "layered_armor_motion_r5")},
+    0xBC47CC: {"jpn_base": (0xB9F608, 0xEBDD11FE, "layered_weapon_motion_r5")},
+    0x30EDDC: {"jpn_base": (0x2FECD8, 0xEBFFAB85, "felyne_quest_sound_r6")},
+}
+# A model number's mask that masks another register: site -> {version key: (its address, its word, ours)}. MH4G's
+# FUN_001a0ab8 keeps the cutscene cat's weapon model in r7 (the update's r6).
+VERSION_NUMBERS = {0x1A17FC: {"jpn_base": (0x19AA88, 0xE20070FF, 0xE1A07000)}}
+# Calls MH4U has and another version does not: site -> the versions without them, where the trap word stays. MH4G:
+# FUN_0030c5b0's first weapon call, and FUN_00bc14cc's weapon path before the one at 0xBC24BC.
+ABSENT_CALLS = {0x30C6E0: ("jpn_base",), 0xBC23B4: ("jpn_base",), 0xBC23D4: ("jpn_base",)}
+# The quest preloader's byte of the player whose gear it loads (layered_selector.c PRELOAD_PLAYER, its word
+# layered_preload_player): FUN_00bc14cc's `ldrb r1, [r4, #0x45c]`, MH4G's FUN_00b9cf48 `ldrb r1, [r4, #0x45b]`.
+PRELOAD_PLAYER = "layered_preload_player"
+PRELOAD_PLAYER_BY_VERSION = {"jpn_base": 0x45B}
+
+
+def _version_site(code: bytes, at: int, table: Mapping[int, object]) -> bool:
+    """`at` is a site of `table` that the canonical image holds as a hole's trap word (another version's)."""
+    return at in table and _word(code, at) == TRAP
+
 # Where the save file keeps layered_state (its buffer + 8 + SAVE_AT, 0x3C bytes; layered_selector.c SAVE_AT):
 # zero in every save checked and read by no code; below 0x12600, the part of the save data the file holds. The
 # game's save data in memory never holds it: it is cleared there as soon as a save is loaded. A save of an earlier
@@ -278,6 +311,32 @@ SAVE_MAGIC = 0x4C            # its byte 1 (layered_state.reserved) in the save: 
 # mod_options.py OPTION_IDS), NO_SWITCH in a mod without the row, where the looks always show.
 SWITCH_LABEL = "layered_switch_option"
 NO_SWITCH = 0xFF
+
+# Off from the launcher (an Android build): the block's
+# byte that says the build reads the launcher's options (layered_switch.c layered_gone), the menus whose last line is
+# the module's (layered_selector.c layered_menu_gate, bit n menu n: the Smithy's here, the Rare Materials Exchange's in
+# gameplay/wyporium/rare_exchange.py) and the Smithy menu's cursor calls, which take the game's count while it is off.
+LAUNCHER_LABEL = "layered_launcher"
+MENU_GATE_LABEL = "layered_menu_gate"
+MENU_EXCHANGE_LABEL = "layered_menu_exchange"   # those menus whose line is the Exchange's (its own switch too)
+LAUNCHER_OPTIONS = "launcher_options"     # the variable (interface/mod_settings/launcher_options.h)
+CURSOR_INIT = 0x9BC954                    # FUN_009bc954(obj, cursor, count, rows, disabled, sounds)
+SMITHY_CURSORS = (0x9AD748, 0x9AD78C, 0x9AD7D8)   # its calls after SMITHY_COUNTS: menus 17, 1, 2
+
+
+def gate_menus(code: bytearray, layout: Layout, menus: Collection[int], exchange: bool = False) -> None:
+    """Mark the game's menus `menus` (MENU_COUNTS' indices) as holding the module's line last, in `code` that has
+    the block layered_selector placed: while the launcher has Layered Gear off, they count one line fewer; `exchange`:
+    the line is the Rare Materials Exchange's, so its own switch off (LAUNCHER_OFF_EXCHANGE) does the same."""
+    labels = (MENU_GATE_LABEL, MENU_EXCHANGE_LABEL) if exchange else (MENU_GATE_LABEL,)
+    for label in labels:
+        at = layout.symbol("layered_selector", label) - BASE_ADDRESS
+        mask = struct.unpack_from("<I", code, at)[0]
+        for menu in menus:
+            if not 0 <= menu < GAME_MENUS:
+                raise CodeSpaceError(f"menu {menu} is no game menu of the facility menu's tables")
+            mask |= 1 << menu
+        struct.pack_into("<I", code, at, mask)
 
 # The block layered_data (struct data in layered.h): a header with two catalogs (struct catalog: sets, XX's per-part
 # models, each class's weapons, their counts, the sets' own colours), MH4U's and XX's, the screens' numbers
@@ -327,9 +386,10 @@ def supports_layered_equipment(code: bytes) -> bool:
         return False
     if any(_word(code, at) != word for at, (_, word) in FELYNE_WORDS.items()):
         return False
-    if any(_word(code, at) != words[0] for at, words in FELYNE_NUMBERS.items()):
+    if any(_word(code, at) != words[0] and not _version_site(code, at, VERSION_NUMBERS)
+           for at, words in FELYNE_NUMBERS.items()):
         return False
-    if any(bl_target(code, at) != callee
+    if any(bl_target(code, at) != callee and not _version_site(code, at, {**VERSION_CALLS, **ABSENT_CALLS})
            for at, (_, callee) in {**GAME_CALLS, **FELYNE_CALLS, **ONLINE_CALLS, **CARD_CALLS, **BOX_CALLS}.items()):
         return False
     if any(code[at - BASE_ADDRESS:at - BASE_ADDRESS + 4] != branch_word(at, callee)
@@ -573,7 +633,7 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
                             gen: "GenLooks | None" = None, felynes: FelyneLooks = NO_LOOKS,
                             item_ids: Mapping[str, int] | None = None, prices: Mapping | None = None,
                             ported: Collection[str] | None = None, by_rank: bool = True,
-                            switch: int | None = None) -> bytes:
+                            switch: int | None = None, launcher: bool = False) -> bytes:
     """`code` (the update's executable, with the ported monsters' gear if the run has it) with the Smithy's Layered Gear
     line and its screens; `gen`: XX's looks, when its pack is in the run; `felynes`: the Felynes' looks, when their
     models are; `item_ids`: the new items of the ported monsters in the run by English name, which a look's recipe may
@@ -581,7 +641,10 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     the ported monsters in the run (None: every look with `ported` items that resolve counts as his); `by_rank`: the
     looks of the high and G ranks open with their rank (option layered_by_rank), False: every look from the start;
     `switch`: the place of Mod Settings' row that shows or hides the looks in mod_options_state.values (mod_options.py
-    OPTION_IDS), None when the mod has no such row (the looks always show)."""
+    OPTION_IDS), None when the mod has no such row (the looks always show); `launcher` (an Android build, whose run
+    also gives patch_mod_options `launcher`): the launcher's options file can turn Layered Gear off, and then every
+    entry point acts as a build without it (layered_switch.c layered_gone; the Smithy's cursor calls are hooked only
+    then, so every other build keeps the game's bytes there)."""
     if not supports_layered_equipment(code):
         raise CodeSpaceError("unexpected code at the Smithy's menu: layered equipment needs the update's executable")
     if switch is not None and not 0 <= switch < NO_SWITCH:
@@ -596,6 +659,7 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
         raise CodeSpaceError(f"the look lists take {len(data)} bytes, more than the block layered_data ({size}): "
                              "raise its size in game/executable/blocks.py")
     out = bytearray(code)
+    save_base.place(out, layout)
     layout.place(out, "layered_selector")
     layout.place(out, "layered_town")
     out[layout.symbol("layered_selector", SWITCH_LABEL) - BASE_ADDRESS] = NO_SWITCH if switch is None else switch
@@ -615,6 +679,17 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     def put(at: int, word: int) -> None:
         struct.pack_into("<I", out, at - BASE_ADDRESS, word)
 
+    def call(at: int, stub: str, callee: int) -> None:
+        """The hook of a call, or another version's own (VERSION_CALLS), or none where that version lacks the call
+        (ABSENT_CALLS)."""
+        if _version_site(out, at, VERSION_CALLS):
+            session.note_version_word(at, {key: (here, old, struct.unpack("<I", branch_word(here, symbol(name),
+                                                                                            link=True))[0])
+                                           for key, (here, old, name) in VERSION_CALLS[at].items()})
+        elif not _version_site(out, at, ABSENT_CALLS):
+            layout.hook(out, at, symbol(stub), calls=callee)
+
+    session.note_version_data(symbol(PRELOAD_PLAYER), PRELOAD_PLAYER_BY_VERSION)
     # The facility menu: menu 18's lines and count, common message files of ours, and the cats' names.
     layout.hook(out, COUNT_LOAD, symbol("layered_menu_count"), original=struct.pack("<I", ORIGINAL_WORDS[COUNT_LOAD]))
     layout.hook(out, LINES_LOAD, symbol("layered_menu_lines"), original=struct.pack("<I", ORIGINAL_WORDS[LINES_LOAD]))
@@ -638,12 +713,12 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     layout.hook(out, SMITHY_DESC, symbol("layered_smithy_desc"), original=struct.pack("<I", LDRH_R2_R0))
     # The hunters' models and the save.
     for at, (stub, callee) in GAME_CALLS.items():
-        layout.hook(out, at, symbol(stub), calls=callee)
+        call(at, stub, callee)
     for at, (stub, callee) in GAME_JUMPS.items():
         layout.hook(out, at, symbol(stub), link=False, original=branch_word(at, callee))
     # The Felynes' gear.
     for at, (stub, callee) in FELYNE_CALLS.items():
-        layout.hook(out, at, symbol(stub), calls=callee)
+        call(at, stub, callee)
     # The looks message: the game's sends, and the dispatcher's way out for the types it does not know.
     for at, (stub, callee) in ONLINE_CALLS.items():
         layout.hook(out, at, symbol(stub), calls=callee)
@@ -660,9 +735,20 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     for at, (stub, target) in BOX_JUMPS.items():
         layout.hook(out, at, symbol(stub), link=False, original=branch_word(at, target))
     layout.hook(out, BOX_OUT, symbol("layered_box_out"), link=False, original=struct.pack("<I", BX_LR))
-    out[BOX_KEY_DEFAULT - BASE_ADDRESS:BOX_KEY_DEFAULT - BASE_ADDRESS + 4] = branch_word(BOX_KEY_DEFAULT, BOX_KEY_TAKEN)
+    # noted (encode_branch): a version whose map moves the two by different deltas gets the branch re-encoded (B245)
+    out[BOX_KEY_DEFAULT - BASE_ADDRESS:BOX_KEY_DEFAULT - BASE_ADDRESS + 4] = encode_branch(BOX_KEY_DEFAULT,
+                                                                                          BOX_KEY_TAKEN)
     for at, (stub, word) in FELYNE_WORDS.items():
         layout.hook(out, at, symbol(stub), original=struct.pack("<I", word))
     for at, (_, word) in FELYNE_NUMBERS.items():
-        put(at, word)
+        if _version_site(out, at, VERSION_NUMBERS):
+            session.note_version_word(at, dict(VERSION_NUMBERS[at]))
+        else:
+            put(at, word)
+    if launcher:
+        out[symbol(LAUNCHER_LABEL) - BASE_ADDRESS] = 1
+        gate_menus(out, layout, SMITHY_MENUS)
+        for at in SMITHY_CURSORS:
+            layout.hook(out, at, symbol("layered_smithy_cursor"), calls=CURSOR_INIT)
+        layout.reserve(out, LAUNCHER_OPTIONS)
     return bytes(out)

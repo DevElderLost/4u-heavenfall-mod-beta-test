@@ -27,6 +27,10 @@
  *       death camera plays with its skip on, or just after START did the touch screen's Skip (death_camera_skip_state,
  *       set by gameplay/death_camera_skip/death_camera_skip.c and gameplay/intro_skip/intro_skip.c), it counts that
  *       state down and answers Kick: in a quest Start then ends the camera or the scene and does not open the menu.
+ *       Mod Settings' row Kick (SELECT) (select_kick_option, whose number the patcher writes; NO_OPTION without the
+ *       row, which then counts as Yes): at No, with the option at Menu, Select is the game's own everywhere, a second
+ *       Start (the original call is made as it was), and in a town it still presses the kick's button; with the
+ *       option at Kick the row changes nothing.
  *   select_plain_step(status)         the two SDK calls instead of the kick's steps, in a mod without Select's kick
  *   select_plain_step_hid(status)     (Heavenfall Beta with its single-screen module off): Select stays the game's, a
  *       second Start everywhere (the original call is made as it was), and in a town it also presses the kick's
@@ -62,6 +66,8 @@ typedef unsigned char u8;
 #define M_PRESSED     0x558     /* u32: the GUI buttons pressed this frame */
 #define GUI_START     0x400
 
+#define NO_OPTION     0xFF      /* select_kick_option without the row (select_kick.py NO_OPTION) */
+
 /* select_kick_state */
 #define HELD          0x1       /* Select is held, in a quest, with the option at Kick */
 #define SEEN          0x2       /* the menu's logic has run since Select was pressed */
@@ -74,6 +80,11 @@ extern volatile u32 select_kick_state;  /* the variable */
  * keeps it set while the camera plays with its option on) or to the touch screen's Skip (gameplay/intro_skip/
  * intro_skip.c sets it when START did it); 0 in a mod without them */
 extern volatile u32 death_camera_skip_state;
+extern const volatile u8 mod_options_state[];   /* interface/mod_settings/mod_options.c: values[] first, a byte each */
+
+/* The number of Mod Settings' row Kick (SELECT) (mod_options.py OPTION_IDS); the patcher writes it (select_kick.py
+ * OPTION_LABEL): volatile, so that the compiler never takes the default. */
+__attribute__((used, section(".rodata.select_kick"))) const volatile u8 select_kick_option = NO_OPTION;
 
 /* Game functions */
 void sdk_select_to_start(u8 *status);                       /* FUN_00571e58: Select becomes Start, held at +8 */
@@ -92,6 +103,13 @@ static inline __attribute__((always_inline)) void select_to_start(u8 *status, u3
         sdk_select_to_start(status);
 }
 
+/* The row says Select kicks: Yes (its second value), or no row */
+static u32 row_kicks(void)
+{
+    u32 option = select_kick_option;
+    return option == NO_OPTION || mod_options_state[option] != 0;
+}
+
 static inline __attribute__((always_inline)) void kick_step(u8 *status, u32 hid)
 {
     u8 *game = game_control, *pad = pad_control;
@@ -102,6 +120,13 @@ static inline __attribute__((always_inline)) void kick_step(u8 *status, u32 hid)
         return;
     }
     u32 kicks = game_setting(game, OPTION_START) == START_KICKS;
+    if (!kicks && !row_kicks()) {                           /* the row at No: Select is the game's, as in plain_step */
+        select_kick_state = 0;
+        if (select && pad && mode == MODE_TOWN)
+            U32(pad, PAD_PRESS) |= GAME_KICK;
+        select_to_start(status, hid);
+        return;
+    }
     if (select && pad && (!kicks || mode == MODE_TOWN))
         U32(pad, PAD_PRESS) |= GAME_KICK;
     if (kicks) {

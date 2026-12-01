@@ -16,6 +16,7 @@ import math
 import struct
 from collections.abc import Iterator, Mapping
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import GAME_SYMBOLS
 from core.game.executable.code_space import CodeSpaceError, Layout, bl_target, load_layout
@@ -23,7 +24,7 @@ from core.game.files.arc import parse_arc, write_arc
 from core.game.files.gui.lfd import LFD_TYPE_HASH, glyphs
 from core.game.files.gui.lyt import name_hash, parse_lyt
 from core.game.files.text.lmd import LMD_TYPE_HASH, parse_lmd, write_lmd
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 
 CODE = "mod_settings_code"
 DATA = "appearance_peek_data"
@@ -44,7 +45,7 @@ DATA_RECORD = struct.Struct("<2I2H2B2x")    # appearance_peek.c struct peek_data
 ITEM_BOX_FILE = 0x16    # ItemBox among the lobby's message files (the table at 0xF007E4)
 ITEM_BOX_ARCS = ("core_lobby.arc", "core_arena.arc", "core_result.arc")   # each holds its own copy of ItemBox
 GAME_MESSAGES = 212     # ItemBox's own messages, in every language
-FONT = "loc\\lyt\\font\\font_loc"       # the game's text font, in core_common.arc
+FONT = "lyt\\font\\font_loc"       # the game's text font in core_common.arc (MH4G: font_jpn); loc_entry names it
 FONT_SIZE_AT = 0x14                     # lfd: the font's size in texels
 
 GROUP = "ui401_peek_cue"
@@ -97,13 +98,13 @@ def patch_appearance_peek(code: bytes, message: int, layout: Layout | None = Non
 # ----- the word -------------------------------------------------------------------------------------------------------
 
 def _item_box(parsed, lang: str):
-    name = f"{lang}\\msg\\lobby\\ItemBox_{lang}"
+    name = game_layout.entry(lang, f"msg\\lobby\\ItemBox_{lang}")
     return next((e for e in parsed.entries if e.name == name and e.type_hash == LMD_TYPE_HASH), None)
 
 
 def with_word(arc: bytes, lang: str, curated: Mapping | None = None) -> bytes:
     """`arc` with the cue's word appended to its ItemBox of `lang` (unchanged if its last message is the word)."""
-    word = load_settings(curated)["words"][lang]
+    word = game_layout.pick(load_settings(curated)["words"], lang)
     parsed = parse_arc(arc)
     entry = _item_box(parsed, lang)
     if entry is None:
@@ -123,13 +124,14 @@ def peek_message(read, curated: Mapping | None = None) -> int:
     """The word's message in ItemBox, the same in every language and ARC of the files written: `read(path)` gives a
     file's bytes (the written ARCs falling back to the game's). Call it after `peek_files`."""
     found = set()
-    for lang in LANGUAGES:
-        word = load_settings(curated)["words"][lang]
+    for lang in game_layout.languages():
+        word = game_layout.pick(load_settings(curated)["words"], lang)
         for arc_name in ITEM_BOX_ARCS:
-            entry = _item_box(parse_arc(read(f"{lang}/data/{arc_name}")), lang)
+            entry = _item_box(parse_arc(read(game_layout.lang_arc(lang, arc_name))), lang)
             lmd = parse_lmd(entry.data) if entry is not None else None
             if lmd is None or lmd.message_count <= GAME_MESSAGES or lmd.message(lmd.message_count - 1) != word:
-                raise AppearancePeekError(f"{lang}/data/{arc_name}: ItemBox does not end with the cue's word")
+                raise AppearancePeekError(
+                    f"{game_layout.lang_arc(lang, arc_name)}: ItemBox does not end with the cue's word")
             found.add(lmd.message_count - 1)
     if len(found) != 1:
         raise AppearancePeekError(f"the cue's word is not at one message in every ItemBox: {sorted(found)}")
@@ -162,7 +164,7 @@ def cue_rects(settings: Mapping, width: int) -> dict[str, tuple[int, int, int, i
 def font_of(common_arc: bytes, lang: str) -> bytes:
     """The text font of `lang`'s core_common.arc."""
     for entry in parse_arc(common_arc).entries:
-        if entry.type_hash == LFD_TYPE_HASH and entry.name in (FONT, f"{lang}\\{FONT}"):
+        if entry.type_hash == LFD_TYPE_HASH and entry.name == game_layout.current().font_entry():
             return entry.data
     raise AppearancePeekError(f"no {FONT} in {lang}'s core_common.arc")
 
@@ -177,7 +179,7 @@ def add_cue_panes(data: bytes, sources: Mapping, lang: str, font: bytes, curated
     if any(pane.name == GROUP for pane in layout.panes):
         return bytes(data)
     settings = load_settings(curated)
-    rects = cue_rects(settings, text_width(font, settings["words"][lang], settings["cue"]["font"]))
+    rects = cue_rects(settings, text_width(font, game_layout.pick(settings["words"], lang), settings["cue"]["font"]))
     build = PaneBuilder(layout, sources)
     layout.insert_group(layout.find(GROUP_TEMPLATE), GROUP)
     build.sprite(GROUP, build.template(FRAME_LAYOUT, KEY_BAR), BAR, rects[BAR], tuple(settings["colours"]["bar"]))
@@ -194,12 +196,14 @@ def peek_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     step's) is changed as it is, the others start from the game's."""
     from core.equipment.layered.menu_layout import with_ui401
     files = files or {}
-    for lang in LANGUAGES:
-        common = files.get(f"{lang}/data/core_common.arc") or rom.read(f"{lang}/data/core_common.arc")
-        title = files.get(f"{lang}/data/core_title.arc") or rom.read(f"{lang}/data/core_title.arc")
+    for lang in game_layout.languages():
+        common_path = game_layout.lang_arc(lang, "core_common.arc")
+        title_path = game_layout.lang_arc(lang, "core_title.arc")
+        common = files.get(common_path) or rom.read(common_path)
+        title = files.get(title_path) or rom.read(title_path)
         font = font_of(common, lang)
         for arc_name in ITEM_BOX_ARCS:
-            path = f"{lang}/data/{arc_name}"
+            path = game_layout.lang_arc(lang, arc_name)
             arc = with_word(files.get(path) or rom.read(path), lang, curated)
             if arc_name == "core_lobby.arc":
                 arc = with_ui401(arc, lang, common, title,

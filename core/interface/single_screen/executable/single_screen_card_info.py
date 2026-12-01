@@ -17,6 +17,7 @@ import struct
 
 from core.game.files.gui.lyt import name_hash
 from core.interface.single_screen.layout.single_screen_card import MAX_GROUPS, MAX_UNLESS, CardInfo, card_info_settings
+from core.game.executable.gui_fields import note_gui_fields
 from core.game.executable.code_space import CodeSpaceError, Layout, load_layout
 
 BLOCK = "single_screen_card_info"
@@ -42,6 +43,7 @@ def patch_card_info(code: bytes, hook: int, layout: Layout | None = None, card: 
     out = bytearray(code)
     try:
         layout.place(out, BLOCK, bytes(data))
+        note_gui_fields(out, layout, BLOCK)
         layout.hook(out, hook, layout.symbol(BLOCK, ENTRY), calls=layout.symbol(FRAMES_BLOCK, FRAMES_ENTRY))
     except CodeSpaceError as error:
         raise CodeSpaceError(f"card info: {error}") from None

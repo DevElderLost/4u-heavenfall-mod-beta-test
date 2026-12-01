@@ -19,12 +19,13 @@ import struct
 
 from core.game.files.gui.lyt import name_hash
 from core.interface.single_screen.layout.single_screen_frames import (
-    FRAME_SUFFIX, MAX_NAMES, MAX_SCENES, MAX_SETS, Frames, frame_settings,
+    FRAME_SUFFIX, MAX_NAMES, MAX_RULES, MAX_SCENES, MAX_SETS, Frames, frame_settings,
 )
 from core.interface.single_screen.layout.single_screen_minimap import (
     Minimap, MinimapLabel, arranged_label, minimap_settings,
 )
 from core.game.executable.blocks import SINGLE_SCREEN_FRAME_TABLE_SIZE, SINGLE_SCREEN_LABEL_TABLE_SIZE
+from core.game.executable.gui_fields import note_gui_fields
 from core.game.executable.code_space import CodeSpaceError, Layout, load_layout
 
 BLOCK = "single_screen_frames"
@@ -39,7 +40,8 @@ FIRST_PANE_SITE = 0xAE5E68
 FIRST_PANE_ORIGINAL = bytes.fromhex("082091e5")     # ldr r2, [r1, #8]
 FIRST_PANE_ENTRY = "frames_first_pane"
 SCREEN_HALF = (200.0, 120.0)        # the top screen's centre, the layouts' origin (screen = (200 - x, 120 - y))
-SCENE_SIZE, PARAM_SIZE, NAME_SIZE = 12, 16, 16
+RULE_WORDS = 2                      # a scene's masks: MAX_RULES bits each, in words, the low one first
+SCENE_SIZE, PARAM_SIZE, NAME_SIZE = 3 * 4 * RULE_WORDS, 16, 16
 PARAMS_AT = 4 + SCENE_SIZE * MAX_SCENES
 NAMES_AT = PARAMS_AT + PARAM_SIZE * MAX_SETS * MAX_SCENES
 TABLE_SIZE = NAMES_AT + NAME_SIZE * (MAX_NAMES + 1)
@@ -50,20 +52,22 @@ assert TABLE_SIZE == SINGLE_SCREEN_FRAME_TABLE_SIZE, "game/executable/blocks.py 
 
 def frame_table(frames: Frames) -> bytes:
     """The block's table for `frames`: the scene count; per scene its all / any / none masks (bit n: the n-th name
-    `Frames.rules` gives); per set and scene the null's (cx, cy, scale, scale - 1), the identity where the scene does
-    not frame the set (cx = 200 (1 - scale) - at x, cy = 120 (1 - scale) - at y: a point at (x, y) on the screen goes
-    to (scale x + at x, scale y + at y) whatever the group's translate, which the block adds times scale - 1); per name
-    its hash, its rule bit, its set + 1 (0: a rule only; bit 8 more for a set of `prompt_off`) and its null's hash; a 0
-    hash after the last name."""
+    `Frames.rules` gives; each RULE_WORDS words, the low one first); per set and scene the null's (cx, cy, scale,
+    scale - 1), the identity where the scene does not frame the set (cx = 200 (1 - scale) - at x, cy = 120 (1 - scale) -
+    at y: a point at (x, y) on the screen goes to (scale x + at x, scale y + at y) whatever the group's translate, which
+    the block adds times scale - 1); per name, in ascending hash order (the block's binary search B230),
+    its hash, 1 + the number of its rule bit (0: no scene reads it), its set + 1 (0: a rule only; bit 8 more for a set
+    of `prompt_off`) and its null's hash; a 0 hash after the last name."""
     rules = frames.rules()
     bit = {name: 1 << n for n, name in enumerate(rules)}
-    if len(frames.scenes) > MAX_SCENES or len(frames.sets) > MAX_SETS or len(rules) > 32:
+    if len(frames.scenes) > MAX_SCENES or len(frames.sets) > MAX_SETS or len(rules) > MAX_RULES:
         raise CodeSpaceError("frames: more scenes, sets or scene groups than the block holds")
     out = bytearray(TABLE_SIZE)
     struct.pack_into("<I", out, 0, len(frames.scenes))
     for j, scene in enumerate(frames.scenes):
         masks = [sum(bit[name] for name in names) for names in (scene.all, scene.any, scene.none)]
-        struct.pack_into("<3I", out, 4 + SCENE_SIZE * j, *masks)
+        words = [mask >> 32 * w & 0xFFFFFFFF for mask in masks for w in range(RULE_WORDS)]
+        struct.pack_into(f"<{3 * RULE_WORDS}I", out, 4 + SCENE_SIZE * j, *words)
     for i, (set_name, _groups) in enumerate(frames.sets):
         for j in range(MAX_SCENES):
             frame = frames.scenes[j].frame(set_name) if j < len(frames.scenes) else None
@@ -73,7 +77,7 @@ def frame_table(frames: Frames) -> bytes:
                 # + 0.0: no negative zero (the block compares the bits it writes with the null's)
                 values = (SCREEN_HALF[0] * (1 - s) - ax + 0.0, SCREEN_HALF[1] * (1 - s) - ay + 0.0, s, s - 1 + 0.0)
             struct.pack_into("<4f", out, PARAMS_AT + PARAM_SIZE * (i * MAX_SCENES + j), *values)
-    names: dict[str, list[int]] = {name: [bit[name], 0, 0] for name in rules}
+    names: dict[str, list[int]] = {name: [1 + n, 0, 0] for n, name in enumerate(rules)}
     for i, (set_name, groups) in enumerate(frames.sets):
         for group in groups:
             flag = PROMPT_OFF if set_name in frames.prompt_off else 0
@@ -83,7 +87,8 @@ def frame_table(frames: Frames) -> bytes:
     hashes = [name_hash(name) for name in names]
     if len(set(hashes)) != len(hashes) or 0 in hashes:
         raise CodeSpaceError("frames: two group names with one hash")
-    for n, (name, (rule, set_number, wrapper)) in enumerate(names.items()):
+    by_hash = sorted(names.items(), key=lambda item: name_hash(item[0]))
+    for n, (name, (rule, set_number, wrapper)) in enumerate(by_hash):
         struct.pack_into("<4I", out, NAMES_AT + NAME_SIZE * n, name_hash(name), rule, set_number, wrapper)
     return bytes(out)
 
@@ -117,6 +122,7 @@ def patch_frames(code: bytes, hook: int, layout: Layout | None = None, frames: F
         layout.place(out, TABLE, frame_table(frames))
         layout.place(out, LABEL_TABLE, label_table(arranged_label(minimap)))
         layout.place(out, BLOCK)
+        note_gui_fields(out, layout, BLOCK)
         layout.hook(out, hook, layout.symbol(BLOCK, ENTRY), calls=layout.symbol(MINIMAP_BLOCK, MINIMAP_ENTRY))
         layout.hook(out, FIRST_PANE_SITE, layout.symbol(BLOCK, FIRST_PANE_ENTRY), original=FIRST_PANE_ORIGINAL,
                     link=False)

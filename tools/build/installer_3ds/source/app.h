@@ -35,6 +35,7 @@ int hf_friends_dump(const char *dir, char *msg, size_t n);
 #define DUMP_FOUND 1
 #define DUMP_ENCRYPTED 2
 #define DUMP_OTHER_REGION 3
+#define DUMP_MH4G 4             /* no MH4U, but Monster Hunter 4G: emulator only (find.h FIND_SEEN_MH4G) */
 
 /* The player's MH XX dump. */
 #define XX_NONE 0

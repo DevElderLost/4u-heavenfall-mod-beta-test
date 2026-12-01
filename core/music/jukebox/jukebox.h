@@ -66,6 +66,9 @@ _Static_assert(sizeof(struct jukebox_save) == 848, "Layout, version 2");
 #define JUKEBOX_MESSAGES 64             /* room of the menu's message numbers */
 #define JUKEBOX_TRACK_ROOM 512          /* track ids the request table holds */
 #define JUKEBOX_NO_REQUEST 0xFFFF       /* a list's end; a track the build lacks */
+#define JUKEBOX_XX_SONG 0x8000          /* a request's mark (an Android build's only): one of MH XX's songs, which the
+                                           launcher's options can turn off (LAUNCHER_OFF_XX_SONGS; jukebox_track_gone) */
+#define JUKEBOX_CATEGORY_XX 1           /* a category's flag (an Android build's only): its tracks are MH XX's songs */
 
 struct jukebox_limits {
     u8 playlists, songs, name_chars;    /* at most the saved layout's 8, 40 and 10 */
@@ -82,7 +85,7 @@ struct jukebox_category {
     u16 first;                          /* its first track in menu_tracks */
     u16 count;                          /* its tracks */
     u16 name;                           /* its name's message */
-    u16 spare;
+    u16 flags;                          /* JUKEBOX_CATEGORY_XX; 0 in every build but an Android one's */
 };
 
 struct jukebox_data {
@@ -92,9 +95,11 @@ struct jukebox_data {
     struct jukebox_options defaults;    /* the options of a new block (active 0) */
     u16 first_request, last_request;    /* the jukebox's own requests in bgm_lob: no place's request is among them */
     u16 tracks;                         /* the entries of requests[] */
-    u16 spare;
+    u16 launcher;                       /* 1: an Android build's, whose launcher's options can turn the jukebox off
+                                           (launcher_options.h; jukebox_off); 0: always on, launcher_options unread */
     u16 messages[JUKEBOX_MESSAGES];     /* the menu's message numbers */
-    u16 requests[JUKEBOX_TRACK_ROOM];   /* each track id's request in bgm_lob, JUKEBOX_NO_REQUEST: the build lacks it */
+    u16 requests[JUKEBOX_TRACK_ROOM];   /* each track id's request in bgm_lob, JUKEBOX_NO_REQUEST: the build lacks it;
+                                           JUKEBOX_XX_SONG marks MH XX's in an Android build */
     /* the menu's (jukebox_menu.c; music/jukebox/texts.py, menu_patch.py) */
     s16 counter_x, counter_y;           /* the page counter's place (FUN_00288fac's x and y) */
     u16 track_names;                    /* the name message of menu_tracks[0]; each next track's follows */
@@ -188,6 +193,16 @@ void jukebox_draw_round(const struct jukebox_playlist *p, int first);       /* a
 #define JUKEBOX_RESUME_ROOM 32          /* slots the mask covers (the game's list has 19) */
 int jukebox_resume_slot(int request);   /* the request's index in the resume list, or -1 */
 int jukebox_resume_game(u8 *manager, int request);  /* that index, its slot cleared first if a song's position held it */
+
+/* The launcher's switch (jukebox.c): 1 while an Android build's launcher has the jukebox off (or has not answered
+ * yet): the pick hands the place's request back, the tick does not run and the house Felyne's menu has no line, so
+ * the game plays and shows what it does without the jukebox; the card's block is still loaded and stored as it is */
+int jukebox_off(void);
+/* 1 while an Android build's launcher has MH XX's songs off (or has not answered yet): the songs marked
+ * JUKEBOX_XX_SONG are as tracks the build lacks, and the menu lists no category of JUKEBOX_CATEGORY_XX */
+int jukebox_xx_off(void);
+/* The track is one of MH XX's songs and jukebox_xx_off: the menu shows it nowhere */
+int jukebox_track_gone(int track);
 
 /* The hooks' entries (jukebox.s, patch.py) */
 int jukebox_pick(u8 *manager, int request);     /* FUN_00304990's exit: the request it returns */

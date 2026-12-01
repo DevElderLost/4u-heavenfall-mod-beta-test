@@ -34,15 +34,18 @@ FS_SDMC_RW = 0x80
 EMPTY = 0xFFFFFFFF
 SVC_PREFIX, SVC_PREFIX_MASK = 0xF0000000, 0xF8000000  # 0b11110: SVCs 24 * index + bit (bits 0-23)
 # Each MH4U version's (game/executable/versions.py keys) .text, .rodata and .data sizes and .bss, as their exheaders
-# give them: in all of them .data starts at DATA_ADDRESS and .bss ends at
-# code_space.BSS_END, so every version extends the same way.
+# give them: in MH4U's .data starts at DATA_ADDRESS and .bss ends at
+# code_space.BSS_END; MH4G's (jpn_base) .data starts at DATA_ADDRESSES' and its .bss ends before BSS_END, so its
+# extended .data also covers the gap up to the extension.
 SECTIONS = {
     "eur_update": (0xCEC784, 0xD2D90, 0x1C1B84, 0x9B5A4),
     "usa_update": (0xCEC734, 0xD2D90, 0x1C1B84, 0x9B5A4),
     "eur_base": (0xCEC0EC, 0xD2D60, 0x1C1B7C, 0x9B5AC),
     "usa_base": (0xCEC0C4, 0xD2D60, 0x1C1B7C, 0x9B5AC),
+    "jpn_base": (0xCBF178, 0xD0CF4, 0x1C2410, 0x8B81C),
 }
 DATA_ADDRESS = 0xEC0000
+DATA_ADDRESSES = {"jpn_base": 0xE91000}     # a version's .data address where it is not DATA_ADDRESS
 # The update's .data and .bss.
 ORIGINAL_DATA = (DATA_ADDRESS, 0x1C2, SECTIONS["eur_update"][2])
 ORIGINAL_BSS = SECTIONS["eur_update"][3]
@@ -54,6 +57,20 @@ BOOTSTRAP_SVCS = (SVC_CLOSE_HANDLE, SVC_DUPLICATE_HANDLE, SVC_FLUSH_PROCESS_DATA
 
 class ExheaderError(ValueError):
     pass
+
+
+def data_address(version: str) -> int:
+    """Where version `version`'s .data starts."""
+    return DATA_ADDRESSES.get(version, DATA_ADDRESS)
+
+
+def bss_end(version: str) -> int | None:
+    """Where version `version`'s .bss ends (its memory's end before any extension); None for a version SECTIONS
+    lacks."""
+    if version not in SECTIONS:
+        return None
+    _, _, data, bss = SECTIONS[version]
+    return data_address(version) + data + bss
 
 
 def extract_exheader(path: Path) -> bytes:
@@ -128,7 +145,7 @@ def exheader_version(exheader: bytes) -> str:
              struct.unpack_from("<I", exheader, BSS_SIZE)[0])
     data = struct.unpack_from("<3I", exheader, DATA_INFO)
     for version, known in SECTIONS.items():
-        if sizes == known and data == (DATA_ADDRESS, -(-known[2] // PAGE), known[2]):
+        if sizes == known and data == (data_address(version), -(-known[2] // PAGE), known[2]):
             return version
     raise ExheaderError("not the exheader of an MH4U version the mod knows (its sections differ)")
 
@@ -158,7 +175,7 @@ def extend_exheader(exheader: bytes, data_end: int, version: str | None = None) 
     if version is not None and found != version:
         raise ExheaderError(f"the exheader is {found}'s, not {version}'s")
     _, _, data_size, bss = SECTIONS[found]
-    address = DATA_ADDRESS
+    address = data_address(found)
     if data_end % PAGE or data_end < address + data_size + bss:
         raise ExheaderError(f"the extended .data cannot end at {data_end:#x}")
     out = bytearray(without_compression(exheader))

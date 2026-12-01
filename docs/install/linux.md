@@ -8,7 +8,7 @@ On Linux and macOS the program runs from its source code with Python. If you'd r
 
 1. [Python](https://www.python.org/downloads/) 3.12 or newer.
 2. The **Azahar** emulator ([azahar-emu.org](https://azahar-emu.org/)) or Citra; installed from Flatpak works too.
-3. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American), and optionally Monster Hunter XX (Japanese).
+3. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American), or Monster Hunter 4G 1.2 (Rev 1) (Japanese), played in English with Klark231's translation, which the mod brings by itself, or in Japanese, and optionally Monster Hunter XX (Japanese).
 
 ## Steps
 

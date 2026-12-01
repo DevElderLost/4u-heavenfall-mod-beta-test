@@ -1,8 +1,8 @@
 """The single description of the save files: the 14 files of
 MH4U's save, the three containers that hold them (MH4U's save archive, MH4U's extdata, Heavenfall's own extdata), the
-names of the sidecar files the single-screen edition keeps in MH4U's extdata, the cheats' flag beside them, and the
-legacy names read only to migrate. The program (both editions) and the 3DS launcher (`c_defines`, `c_header`) read
-nothing else.
+names of the sidecar files the single-screen edition keeps in MH4U's extdata, the cheats' flag and the launcher's
+options beside them, and the legacy names read only to migrate. The program (both editions) and the 3DS launcher
+(`c_defines`, `c_header`) read nothing else.
 
 Format constants only: the sizes and kinds are the game's (`FUN_002ace98`, the names at 0xF31FC8); the tuning of
 backups is core/game/data/curated/save_backups.json. This module imports nothing heavy: the editions all ship it.
@@ -141,6 +141,54 @@ def cheats_allowed(data: bytes | None) -> bool:
         return False
     version, allowed, zero = struct.unpack_from("<3I", data, 4)
     return version == CHEATS_FLAG_VERSION and allowed == 1 and zero == 0
+
+
+# The launcher's options: a file of MH4U's extdata
+# beside the cheats' flag that Heavenfall for Android writes and the Android build's title reads once a launch
+# (save/beta_sidecar.c beta_launcher_options). Little-endian: the magic, the version, the options turned off (a bit
+# each, LAUNCHER_OFF_*: options that start on), the options turned on (LAUNCHER_ON_*: options that start off). Zeros,
+# or no file, are every option at its default. A file shorter than that, of another magic or version, or with
+# anything in the last word's three high bytes (where a short file leaves the reader's fill) counts as no file; bits
+# past the eighth of each word and bytes past the 16 are not looked at.
+LAUNCHER_OPTIONS = "hfoption"
+LAUNCHER_OPTIONS_SIZE = 16
+LAUNCHER_OPTIONS_MAGIC = b"HFOP"
+LAUNCHER_OPTIONS_VERSION = 1
+LAUNCHER_OFF_LAYERED = 0x01     # Layered Gear
+LAUNCHER_OFF_JUKEBOX = 0x02     # the Jukebox
+LAUNCHER_OFF_BY_RANK = 0x04     # Layered Gear's looks and XX's trades open by rank (off: all from the start)
+LAUNCHER_OFF_EXCHANGE = 0x08    # the Rare Materials Exchange (off with Layered Gear too)
+LAUNCHER_OFF_XX_SONGS = 0x10    # MH XX's songs in the Jukebox (a set with MH XX's only)
+LAUNCHER_OFF_QOL = 0x20         # the quality-of-life module (with it the Jukebox and the intro skip)
+LAUNCHER_OFF_READ = 0xFF        # the bits the title keeps (launcher_options.h: a byte)
+LAUNCHER_ON_SKIP_INTRO = 0x01   # the intro skip (never with the quality-of-life module off)
+LAUNCHER_ON_READ = 0xFF         # the bits the title keeps of the last word (a byte); the rest must be 0
+
+
+def launcher_options(off: int, on: int = 0) -> bytes:
+    """The options file's bytes, with the options of `off` (LAUNCHER_OFF_* together) turned off and those of `on`
+    (LAUNCHER_ON_*) turned on."""
+    return LAUNCHER_OPTIONS_MAGIC + struct.pack("<3I", LAUNCHER_OPTIONS_VERSION, off, on)
+
+
+def _launcher_words(data: bytes | None) -> tuple[int, int]:
+    """(off, on) as the game reads them: (0, 0) for no file or one that is not the launcher's."""
+    if data is None or len(data) < LAUNCHER_OPTIONS_SIZE or data[:4] != LAUNCHER_OPTIONS_MAGIC:
+        return 0, 0
+    version, off, on = struct.unpack_from("<3I", data, 4)
+    if version != LAUNCHER_OPTIONS_VERSION or on & ~LAUNCHER_ON_READ:
+        return 0, 0
+    return off & LAUNCHER_OFF_READ, on
+
+
+def launcher_off(data: bytes | None) -> int:
+    """The options an options file's bytes (None: no file) turn off, as the game reads them (LAUNCHER_OFF_*)."""
+    return _launcher_words(data)[0]
+
+
+def launcher_on(data: bytes | None) -> int:
+    """The options an options file's bytes (None: no file) turn on, as the game reads them (LAUNCHER_ON_*)."""
+    return _launcher_words(data)[1]
 
 
 def legacy_user(slot: int) -> str:

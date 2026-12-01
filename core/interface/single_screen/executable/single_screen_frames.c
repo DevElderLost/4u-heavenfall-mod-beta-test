@@ -6,10 +6,11 @@ emulator only).
  * everything under each framed root group in one null, its first pane (`<group>_frame`, at (0, 0), scale 1:
  * interface/single_screen/layout/single_screen_frames.py), and this block gives that null a scale and a position every frame:
  *  1. one pass over the GUI manager's group list (*(*(gui + 0x100) + 0x154), 0x600 pointers): each group is looked up
- *     by its name hash (group + 0) in the table's names; a shown group (bit 0x400 of group + 0x44) ors its rule bits,
- *     a group of a frame set is noted (up to MAX_NAMES);
+ *     by its name hash (group + 0) in the table's names (a filter of the names' hashes first, then, in ascending hash
+ *     order, a binary search B230); a shown group (bit 0x400 of group + 0x44) sets its rule bit (one of
+ *     64, in two words), a group of a frame set is noted (up to MAX_NAMES);
  *  2. the scene is the first of the table's scenes whose `all` bits are all set, whose `any` bits (0: no condition)
- *     have one set and whose `none` bits have none; no scene fits: none;
+ *     have one set and whose `none` bits have none (each mask two words, the low one first); no scene fits: none;
  *  3. each noted group whose first pane record (group + 8) is its frame null (record + 0 is the null's hash; another
  *     copy of the layout, unwrapped, has another first pane and is left alone) gets, hidden or shown (a page the game
  *     shows later is in place already), the null object's (record + 8) position (+0, +4) cx + k * tx, cy + k * ty
@@ -47,26 +48,31 @@ emulator only).
 typedef unsigned int u32;
 typedef unsigned char u8;
 
+#include "single_screen_filter.h"
+
 #define SLOTS 0x600                 /* the GUI manager's group list */
 #define SHOWN 0x400u                /* group + 0x44: the group is shown */
 #define NULL_KIND 1                 /* pane record + 0x10: a null */
 #define NAME_LIMIT 64               /* bytes of a name compared (the layouts' names are shorter) */
-#define MAX_SCENES 16               /* the table's room (interface/single_screen/executable/single_screen_frames.py) */
+#define MAX_SCENES 17               /* the table's room (interface/single_screen/executable/single_screen_frames.py) */
 #define MAX_SETS 16
 #define MAX_NAMES 160
+#define RULE_WORDS 2                /* the scenes read up to 64 group names (MAX_RULES): a bit each, the low word first */
 #define PROMPT_OFF 0x100            /* in a name's set field: the set is left alone while a yes / no prompt is open */
 #define SET_MASK 0xFF
 #define KIND_YES 3                  /* ui006's button kinds of a yes / no prompt (single_screen_prompt.s) */
 #define KIND_NO 6
 
-struct scene { u32 all, any, none; };
+struct scene { u32 all[RULE_WORDS], any[RULE_WORDS], none[RULE_WORDS]; };
 struct param { float cx, cy, scale, k; };
-struct name { u32 hash, rules, set, wrapper; };     /* set: 1 + the frame set's index, 0 for a rule name only */
+/* rule: 1 + the number of the name's bit in the scenes' masks, 0 for a frame set's name only; set: 1 + the frame set's
+ * index, 0 for a rule name only */
+struct name { u32 hash, rule, set, wrapper; };
 struct table {
     u32 count;                                      /* scenes */
     struct scene scenes[MAX_SCENES];
     struct param params[MAX_SETS * MAX_SCENES];     /* [set * MAX_SCENES + scene] */
-    struct name names[MAX_NAMES + 1];               /* a 0 hash after the last */
+    struct name names[MAX_NAMES + 1];               /* in ascending hash order, a 0 hash after the last */
 };
 
 extern const struct table single_screen_frame_table;  /* the block single_screen_frame_table, the patcher's */
@@ -96,11 +102,31 @@ __attribute__((naked, section(".text.entry"))) void frames_pad(void)
         "pop    {r4, pc}\n\t");
 }
 
-static const struct name *find(u32 hash)
+/* The table's names before its 0 hash. */
+static u32 names_count(void)
 {
-    for (const struct name *n = single_screen_frame_table.names; n->hash; n++)
-        if (n->hash == hash)
-            return n;
+    u32 count = 0;
+    while (count < MAX_NAMES && single_screen_frame_table.names[count].hash)
+        count++;
+    return count;
+}
+
+/* The name of `hash` among the first `count` names, which the patcher writes in ascending hash order: a binary search
+ * (the pass looks up every group of the GUI's list each frame, some 700 in the Smithy's lists B230). */
+static const struct name *find(u32 hash, u32 count)
+{
+    const struct name *names = single_screen_frame_table.names;
+    u32 low = 0, high = count;
+    while (low < high) {
+        u32 middle = (low + high) >> 1;
+        u32 at = names[middle].hash;
+        if (at == hash)
+            return &names[middle];
+        if (at < hash)
+            low = middle + 1;
+        else
+            high = middle;
+    }
     return 0;
 }
 
@@ -120,14 +146,26 @@ static u32 put(u8 *at, float value)
     return 1;
 }
 
-static u32 scene_of(u32 shown)
+/* 1 if the shown names' bits `shown` fit scene `s`: every `all` bit set, one `any` bit set (none listed: no
+ * condition), no `none` bit set. */
+static u32 fits(const struct scene *s, const u32 *shown)
+{
+    u32 any = 0, any_hit = 0;
+    for (u32 w = 0; w < RULE_WORDS; w++) {
+        if ((shown[w] & s->all[w]) != s->all[w] || (shown[w] & s->none[w]))
+            return 0;
+        any |= s->any[w];
+        any_hit |= shown[w] & s->any[w];
+    }
+    return !any || any_hit;
+}
+
+static u32 scene_of(const u32 *shown)
 {
     const struct table *t = &single_screen_frame_table;
-    for (u32 j = 0; j < t->count && j < MAX_SCENES; j++) {
-        const struct scene *s = &t->scenes[j];
-        if ((shown & s->all) == s->all && (!s->any || (shown & s->any)) && !(shown & s->none))
+    for (u32 j = 0; j < t->count && j < MAX_SCENES; j++)
+        if (fits(&t->scenes[j], shown))
             return j;
-    }
     return MAX_SCENES;
 }
 
@@ -245,16 +283,24 @@ __attribute__((used)) void frames_update(void)
         return;
     u8 *groups[MAX_NAMES];
     const struct name *names[MAX_NAMES];
-    u32 count = 0, shown = 0;
+    u32 count = 0, shown[RULE_WORDS] = {0}, table_names = names_count();
+    struct filter f;
+    filter_clear(&f);
+    for (u32 k = 0; k < table_names; k++)
+        filter_add(&f, single_screen_frame_table.names[k].hash);
     for (u32 i = 0; i < SLOTS; i++) {
         u8 *group = P(list, 4 * i);
         if (!group)
             continue;
-        const struct name *n = find(W(group, 0));
+        u32 hash = W(group, 0);
+        if (!filter_may(&f, hash))
+            continue;
+        const struct name *n = find(hash, table_names);
         if (!n)
             continue;
-        if (W(group, 0x44) & SHOWN)
-            shown |= n->rules;
+        u32 bit = n->rule - 1;
+        if ((W(group, 0x44) & SHOWN) && n->rule && bit < 32 * RULE_WORDS)
+            shown[bit >> 5] |= 1u << (bit & 31);
         if (n->set && count < MAX_NAMES) {
             groups[count] = group;
             names[count++] = n;

@@ -15,10 +15,13 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
+from core.game.files.text import japanese
+from core.game.files.text.japanese import JPN
 
 CATALOGUE_FILE = CURATED_DIR / "jukebox.json"
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 SOURCES = ("retail", "mhw", "ported", "extra", "xx", "xx_all")
 XX_SOURCES = ("xx", "xx_all")           # read from the player's MH XX, both only with the option jukebox_xx: xx its
                                         # four village themes, xx_all its other songs (xx_tracks.py)
@@ -26,9 +29,9 @@ SHIPPED_SOURCES = ("mhw", "extra")      # tracks whose .mca the mod ships; their
 CHECKOUT = Path(__file__).resolve().parents[3]
 MONSTER_NAMES_FILE = CURATED_DIR / "monster_names.json"
 _NAME_KEYS = {"eng": "en", "fre": "fr", "ger": "de", "ita": "it", "spa": "es"}       # monster_names.json's keys
-COMMON_ARC = "{lang}/data/core_common.arc"
+COMMON_ARC = "core_common.arc"
 MAP_NAME_STEM = "mapName"
-MESSAGE_ARC = "{lang}/data/{arc}.arc"
+MONSTER_NAME_STEM = "emName"            # the game's monster names, by id (a Japanese text's: MH4G's own)
 _MESSAGE_KEYS = {"arc", "file", "id"}
 
 
@@ -77,9 +80,10 @@ class Catalogue:
 
 
 def _five(texts: object, what: str) -> dict[str, str]:
-    if not isinstance(texts, dict) or set(texts) != set(LANGUAGES) or not all(
+    """A text in the five languages and maybe Japanese (`jpn`, MH4G's)."""
+    if not isinstance(texts, dict) or set(texts) - {JPN} != set(LANGUAGES) or not all(
             isinstance(v, str) and v for v in texts.values()):
-        raise CatalogueError(f"{what}: text must be in {', '.join(LANGUAGES)}")
+        raise CatalogueError(f"{what}: text must be in {', '.join(LANGUAGES)} (and may be in {JPN})")
     return dict(texts)
 
 
@@ -87,9 +91,11 @@ def _check_name(name: object, what: str) -> None:
     if not isinstance(name, dict):
         raise CatalogueError(f"{what}: name must be an object")
     kinds = [k for k in ("monster", "map", "message", "text") if k in name]
-    if len(kinds) != 1 or not set(name) <= {kinds[0], "suffix"}:
+    if len(kinds) != 1 or not set(name) <= {kinds[0], "suffix", JPN}:
         raise CatalogueError(f"{what}: name needs exactly one of monster / map / message / text (and may have a "
-                             "suffix)")
+                             f"suffix and a {JPN} name)")
+    if JPN in name and (kinds[0] == "text" or not isinstance(name[JPN], str) or not name[JPN]):
+        raise CatalogueError(f"{what}: a {JPN} name is a text, in place of a game's name")
     if kinds[0] == "text":
         _five(name["text"], what)
     elif kinds[0] == "message":
@@ -193,14 +199,14 @@ def map_names(read: Callable[[str], bytes]) -> dict[str, list[str]]:
     from core.game.files.arc import parse_arc
     from core.game.files.text.lmd import LMD_TYPE_HASH, parse_lmd
     result: dict[str, list[str]] = {}
-    for lang in LANGUAGES:
-        for entry in parse_arc(read(COMMON_ARC.format(lang=lang))).entries:
+    for lang in game_layout.languages():
+        for entry in parse_arc(read(game_layout.lang_arc(lang, COMMON_ARC))).entries:
             if entry.type_hash == LMD_TYPE_HASH and entry.name.split("\\")[-1] == f"{MAP_NAME_STEM}_{lang}":
                 lmd = parse_lmd(entry.data)
                 result[lang] = [lmd.message(i) for i in range(lmd.message_count)]
                 break
         else:
-            raise CatalogueError(f"no {MAP_NAME_STEM}_{lang} in {COMMON_ARC.format(lang=lang)}")
+            raise CatalogueError(f"no {MAP_NAME_STEM}_{lang} in {game_layout.lang_arc(lang, COMMON_ARC)}")
     return result
 
 
@@ -215,7 +221,7 @@ def message_reader(read: Callable[[str], bytes]) -> Callable[[str, str, int], di
     def lmd_of(arc: str, file: str, lang: str):
         key = (arc, file, lang)
         if key not in files:
-            path = MESSAGE_ARC.format(lang=lang, arc=arc)
+            path = game_layout.lang_arc(lang, f"{arc}.arc")
             for entry in parse_arc(read(path)).entries:
                 if entry.type_hash == LMD_TYPE_HASH and entry.name.split("\\")[-1] == f"{file}_{lang}":
                     files[key] = parse_lmd(entry.data)
@@ -226,11 +232,12 @@ def message_reader(read: Callable[[str], bytes]) -> Callable[[str, str, int], di
 
     def message(arc: str, file: str, index: int) -> dict[str, str]:
         result = {}
-        for lang in LANGUAGES:
+        for lang in game_layout.languages():
             lmd = lmd_of(arc, file, lang)
             if not 0 <= index < lmd.message_count:
                 raise CatalogueError(f"{file}_{lang} has no message {index}")
-            text = " ".join(lmd.message(index).split())
+            raw = lmd.message(index)
+            text = japanese.one_line(raw) if japanese.japanese(lang) else " ".join(raw.split())
             if not text:
                 raise CatalogueError(f"{file}_{lang} message {index} is empty")
             result[lang] = text
@@ -243,10 +250,13 @@ def track_names(track: Track, maps: Mapping[str, list[str]] | None = None,
                 messages: Callable[[str, str, int], dict[str, str]] | None = None) -> dict[str, str]:
     """The track's name in each language: the monster's, map's or message's text of the game's texts, or the written
     text, then the suffix after a space. `maps`: `map_names(read)`, needed by a map's track; `messages`:
-    `message_reader(read)`, needed by a message's track."""
+    `message_reader(read)`, needed by a message's track and, in Japanese, by a monster's (the game's `emName`). A
+    Japanese text (MH4G) takes the name's `jpn` in place of the game's when it has
+    one (a variant the game's names do not tell apart, a monster MH4G lacks), and a full-width suffix without the
+    space."""
     name = track.name
     if "text" in name:
-        names = dict(name["text"])
+        names = {lang: game_layout.pick(name["text"], lang) for lang in game_layout.languages()}
     elif "message" in name:
         if messages is None:
             raise CatalogueError(f"track {track.id}: a message's name needs the game's texts")
@@ -256,14 +266,27 @@ def track_names(track: Track, maps: Mapping[str, list[str]] | None = None,
         record = _monster_names().get(str(name["monster"]))
         if record is None:
             raise CatalogueError(f"track {track.id}: no name for monster {name['monster']}")
-        names = {lang: record[_NAME_KEYS[lang]] for lang in LANGUAGES}
+        names = {}
+        for lang in game_layout.languages():
+            if not japanese.japanese(lang):
+                names[lang] = record[_NAME_KEYS[game_layout.rules_language(lang)]]
+            elif JPN not in name:
+                if messages is None:
+                    raise CatalogueError(f"track {track.id}: a monster's Japanese name needs the game's texts")
+                names[lang] = messages(COMMON_ARC.removesuffix(".arc"), MONSTER_NAME_STEM, name["monster"])[lang]
     else:
         if maps is None:
             raise CatalogueError(f"track {track.id}: a map's name needs the game's texts")
-        names = {lang: maps[lang][name["map"]] for lang in LANGUAGES}
+        names = {lang: maps[lang][name["map"]] for lang in game_layout.languages()}
+    names.update({lang: name[JPN] for lang in game_layout.languages() if JPN in name and japanese.japanese(lang)})
     if "suffix" in name:
-        names = {lang: f"{names[lang]} {name['suffix'][lang]}" for lang in LANGUAGES}
+        names = {lang: _suffixed(names[lang], game_layout.pick(name["suffix"], lang)) for lang in names}
     return names
+
+
+def _suffixed(text: str, suffix: str) -> str:
+    """`text` and its suffix: after a space, or right after it when the suffix starts full-width (Japanese)."""
+    return f"{text}{suffix}" if suffix and japanese.wide(suffix[0]) else f"{text} {suffix}"
 
 
 def too_wide(names: Iterable[tuple[int, Mapping[str, str]]], measure: Callable[[str, str], int],
@@ -271,5 +294,5 @@ def too_wide(names: Iterable[tuple[int, Mapping[str, str]]], measure: Callable[[
     """The names that do not fit: [(track id, language, measured width)] for each name wider than `width`. `names`:
     (track id, {language: name}); `measure(text, language)`: the width of a text in the menu's pane (the menu's
     own measuring function)."""
-    return [(track_id, lang, w) for track_id, texts in names for lang in LANGUAGES
+    return [(track_id, lang, w) for track_id, texts in names for lang in game_layout.languages()
             if (w := measure(texts[lang], lang)) > width]

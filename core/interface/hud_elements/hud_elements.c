@@ -23,6 +23,7 @@
  */
 
 #include "hud_elements.h"
+#include "../../game/executable/save_layout.h"     /* SAVE_OWN_IDS */
 
 typedef unsigned int u32;
 typedef unsigned short u16;
@@ -61,7 +62,7 @@ extern u8 hud_object[];                 /* the quest HUD's object */
 /* the loaded hunter (as music/jukebox/jukebox_save.c) */
 #define LOADED_SLOT 0xA4                /* s8 in sGameControl: the slot loaded, 0-2 */
 #define SLOTS 3
-#define HUNTER_IDS (0x15260 + 0x7098C)  /* save + this + slot x HUNTER_STRIDE: the slot's hunter id */
+#define HUNTER_IDS SAVE_OWN_IDS         /* save + this + slot x HUNTER_STRIDE: the slot's hunter id */
 #define HUNTER_STRIDE 0x1200
 #define GAME_MODE 0x2B                  /* sGameControl */
 /* the GUI */
@@ -88,7 +89,7 @@ extern u8 hud_object[];                 /* the quest HUD's object */
 _Static_assert(sizeof(struct hud_choice) == 6, "hud_elements.py CHOICE");
 _Static_assert(sizeof(struct hud_element_data) == 32, "hud_elements.py ELEMENT_DATA");
 _Static_assert(sizeof(struct hud_data) == 424, "blocks.py HUD_ELEMENTS_DATA_SIZE");
-_Static_assert(sizeof(struct hud_state) == 84, "blocks.py HUD_ELEMENTS_STATE_SIZE");
+_Static_assert(sizeof(struct hud_state) == 116, "blocks.py HUD_ELEMENTS_STATE_SIZE");
 
 static void clear(void *at, u32 bytes)
 {

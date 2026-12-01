@@ -12,7 +12,7 @@
 
     .arch armv6k
     .arm
-    .global _start, felyne_quest_joints_entry, felyne_scene_joints_stub
+    .global _start, felyne_quest_joints_entry, felyne_scene_joints_stub, felyne_scene_joints_stub_sp4
 
 _start:
 felyne_quest_joints_entry:
@@ -29,4 +29,14 @@ felyne_scene_joints_stub:
     bl      felyne_body_joints
     pop     {r4, lr}
     ldr     r1, [sp, #8]                @ the instruction the hook took the place of
+    bx      lr
+
+@ MH4G's FUN_001a0ab8 keeps the body model at [sp, #4] (felyne_pack.py VERSION_JOINTS)
+felyne_scene_joints_stub_sp4:
+    push    {r4, lr}
+    mov     r0, r4
+    ldr     r1, [sp, #12]               @ the function's [sp, #4], past our two words
+    bl      felyne_body_joints
+    pop     {r4, lr}
+    ldr     r1, [sp, #4]                @ the instruction the hook took the place of
     bx      lr

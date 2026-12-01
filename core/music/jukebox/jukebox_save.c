@@ -15,6 +15,7 @@
  * Build: tools/build/build_code_space.py (devkitARM), which places and links it.
  */
 #include "jukebox.h"
+#include "../../game/executable/save_layout.h"     /* SAVE_OWN_IDS */
 
 /* the game's variables (blocks.py GAME_SYMBOLS) */
 extern u32 save_control;                /* the variable holding the save object */
@@ -27,7 +28,7 @@ extern u32 game_control;                /* the variable holding the game control
 /* the loaded hunter (FUN_002adedc, FUN_002adc98, FUN_005dd674) */
 #define LOADED_SLOT 0xA4                /* s8 in the game control: the slot loaded, 0-2 */
 #define SLOTS 3
-#define HUNTER_IDS (0x15260 + 0x7098C)  /* save + this + slot x HUNTER_STRIDE: the 8 bytes of the slot's hunter id */
+#define HUNTER_IDS SAVE_OWN_IDS         /* save + this + slot x HUNTER_STRIDE: the 8 bytes of the slot's hunter id */
 #define HUNTER_STRIDE 0x1200
 
 #define S (&jukebox_state)

@@ -5,7 +5,7 @@
 There are two ways to play on Android:
 
 - **The Heavenfall app**: the game runs on the phone itself, with no emulator. American game only.
-- **Azahar**: you make the mod in your browser with the web installer and play it in the emulator. European or American game.
+- **Azahar**: you make the mod in your browser with the web installer and play it in the emulator. European or American game, or Monster Hunter 4G 1.2 (Rev 1) (Japanese).
 
 ## The Heavenfall app
 
@@ -21,18 +21,20 @@ Heavenfall for Android sets the mod up, keeps it up to date and starts the game.
 
 1. Download `Heavenfall-android.apk` from https://github.com/popzol/heavenfall-recomp-android/releases/latest and install it.
 2. Open the app and follow its guide: let it read files, and choose the folder that holds your game files. The app checks each file and says what is wrong with it.
-3. Press **Install**. The app downloads the mod's files, makes the mod and builds the game's code. Building is the long part: about 40 minutes on a mid-range phone, longer on a modest one. Keep the phone plugged in; you can leave the app and use the phone, a notification shows the progress. A later update with new code rebuilds only what changed, in a few minutes.
+3. Press **Install**. The app downloads the mod's files, makes the mod and builds the game's code. Building is the long part: about 40 minutes on a mid-range phone, longer on a modest one. Keep the phone plugged in. You can use other apps meanwhile, but don't close Heavenfall from the recent apps: some phones stop it then. A notification shows the progress. A later update with new code rebuilds only what changed, in a few minutes.
 4. Press **Play**.
 
-If the phone restarts or you cancel, **Resume** goes on from where it stopped. Before it starts, the app says so if the phone has too little free space or memory.
+If the phone stops the build, it goes on by itself the next time you open the app; if you cancel, **Resume** goes on from where it stopped. Before it starts, the app says so if the phone has too little free space or memory.
 
 ### Updating
 
-When a new version is out, the button says **Update to** it. One press updates the app, the mod and, only when the mod's code changed, the part of the game's code that changed.
+When a new version is out, the button says **Update to** it. One press updates the app, the mod and, only when the mod's code changed, the part of the game's code that changed. Before it starts, Home says what the update costs (its download, how long its build takes); **Skip this update** keeps what you have until a newer one comes out.
 
 ### Good to know
 
-- The app has no options page: the mod comes with Single Screen Mode on and the HUD at its full size, and what the game's own Mod Settings offer (START menu, third page) is changed there.
+- **Options** (on Home, or the gear in the game) has a **Heavenfall** page with the installer's choices: Single Screen Mode, HUD size (100 to 60 %), Layered Gear with Unlock by rank and the Rare Materials Exchange, Other and quality of life with the Jukebox, MH XX's songs and Skip the prologue, and the Cheats. A choice that depends on one turned off is greyed. All but Single Screen Mode and the HUD size change at the game's next start; those two need another version of the mod, which Home sets up with **Apply your Heavenfall options** (a few minutes). Its **Mod Settings** page has the rows of the game's own Mod Settings (START menu, third page), such as the Radial Menu, Better Camera, the camera distance and the damage numbers: they show the last character played, and a change is for every character, the one in play at once and the others when they load; only the rows changed there change. The Radial Menu's Edit Slots stays in the game.
+- The app's own settings that Heavenfall also has (HUD size, damage numbers, field of view, the right stick and others) are greyed and say where Heavenfall sets them; the frame rate, bloom and 3D are the app's. With Heavenfall the right stick, a finger dragged on the screen and the gyro are the game's C-stick, so the item wheel, Better Camera and the camera speed work, whatever the game's Circle Pad Pro option says. Lock-On with L + Up works with Single Screen Mode off too.
+- A controller (Bluetooth too) works: Options > Controls > Controller pairs and maps it, and the touch controls hide while it is connected.
 - The game's code built on your phone and the mod's folder hold the game: keep them to yourself and never share them.
 - The app is its own install, with its own save: it shares nothing with Azahar.
 - Everything else (controls, graphics, bringing a save in or out) is in the app's settings, as in 4u-native.
@@ -42,14 +44,14 @@ When a new version is out, the button says **Update to** it. One press updates t
 ### What you need
 
 1. Azahar for Android.
-2. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American) on your device, and optionally Monster Hunter XX (Japanese).
+2. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American), or Monster Hunter 4G 1.2 (Rev 1) (Japanese), played in English with Klark231's translation, which the mod brings by itself, or in Japanese, on your device, and optionally Monster Hunter XX (Japanese).
 3. A recent version of Chrome or Firefox.
 
 ### The web installer
 
 **https://popzol.github.io/4u-heavenfall-mod-beta/** makes the same mod as the program, in your browser, with nothing to install. Your game is never uploaded: everything happens on your device.
 
-1. Open the page and choose your game file. Optionally, also choose your copy of Monster Hunter XX: Layered Gear then has its looks too, and the mod takes longer to make.
+1. Open the page and choose your game file. With Monster Hunter 4G, pick its language in the row that appears. Optionally, also choose your copy of Monster Hunter XX: Layered Gear then has its looks too, and the mod takes longer to make.
 2. Change the options if you want, press **Make the mod** and keep the page open until it finishes.
 3. Download the zip and extract it. Inside is a folder named `0004000000126100` (European game) or `0004000000126300` (American game).
 4. Move that folder into `load/mods/` inside Azahar's user folder. It must end up as `load/mods/0004000000126100/romfs`. The page shows the steps for your device.

@@ -21,6 +21,7 @@ import struct
 
 from core.game.files.gui.lyt import name_hash
 from core.interface.single_screen.layout.single_screen_minimap import MAX_GROUPS, Minimap, minimap_settings
+from core.game.executable.gui_fields import note_gui_fields
 from core.game.executable.code_space import CodeSpaceError, Layout, load_layout
 
 BLOCK = "single_screen_minimap"
@@ -54,6 +55,7 @@ def patch_minimap(code: bytes, hook: int, layout: Layout | None = None, minimap:
     out = bytearray(code)
     try:
         layout.place(out, BLOCK, bytes(data))
+        note_gui_fields(out, layout, BLOCK)
         layout.place(out, HALL_BLOCK)
         layout.hook(out, hook, layout.symbol(BLOCK, ENTRY), calls=layout.symbol(MAP_HINT_BLOCK, MAP_HINT_ENTRY))
     except CodeSpaceError as error:

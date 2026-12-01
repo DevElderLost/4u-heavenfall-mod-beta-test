@@ -18,11 +18,14 @@ KEY_QUEST_ROOM = 128
 SINGLE_SCREEN = "single_screen"
 SINGLE_SCREEN_ROOM = 160
 SINGLE_SCREEN_TABLE_SIZE = 4 + 8 * SINGLE_SCREEN_ROOM
+# The box's View Mode (interface/single_screen/executable/single_screen_view_mode.py): the groups of the main GUI it
+# keeps drawn on the top screen, a count and 7 name hashes
+SINGLE_SCREEN_VIEW_KEEP_SIZE = 4 + 4 * 7
 CREATION_CAMERA_SIZE = 6 * 8     # the character creation's six camera modes: {target x, eye z} floats
-# The menus' frames (interface/single_screen/executable/single_screen_frames.py): the scene count, 16 scenes {all, any,
-# none}, 16 sets x 16 scenes of parameters {cx, cy, scale, scale - 1} and 160 names {hash, rules, set, null hash} with a
-# 0 hash after them
-SINGLE_SCREEN_FRAME_TABLE_SIZE = 4 + 12 * 16 + 16 * 16 * 16 + 16 * (160 + 1)
+# The menus' frames (interface/single_screen/executable/single_screen_frames.py): the scene count, 17 scenes {all, any,
+# none} (each mask two words: 64 group names), 16 sets x 17 scenes of parameters {cx, cy, scale, scale - 1} and 160
+# names {hash, rule, set, null hash} with a 0 hash after them
+SINGLE_SCREEN_FRAME_TABLE_SIZE = 4 + 24 * 17 + 16 * 16 * 17 + 16 * (160 + 1)
 # The minimap's place name (interface/single_screen/executable/single_screen_frames.py,
 # interface/single_screen/executable/single_screen_label.c): its group's name hash, its frame null's name hash and the
 # null's {cx, cy, scale, scale - 1} on the top screen
@@ -233,20 +236,21 @@ ASPECT_RATIO = "cheat_aspect_ratio"
 # data block (settings_data) holds the curated table, the list's (aspect_list_data) its texts, mod_options_data the
 # options (their values, defaults and what each writes), mod_raw_table the true attack's table of 100s.
 MOD_SETTINGS = "mod_settings"
-MOD_SETTINGS_DATA_SIZE = 1028
-MOD_SETTINGS_PANE_HASHES = (900, 1016)   # where struct mod_settings_data holds ui020's pane name hashes (ten_rows.py)
+MOD_SETTINGS_DATA_SIZE = 1228
+MOD_SETTINGS_PANE_HASHES = (1100, 1216)   # where struct mod_settings_data holds ui020's pane name hashes (ten_rows.py)
 ASPECT_LIST_DATA_SIZE = 28
 # The page's rows for the touch screen's buttons (interface/mod_settings/touch_rows.py): touch_rows.c struct
 # touch_rows_data (the rows' texts, the wait, the switch's button) and struct touch_rows_state
 TOUCH_ROWS_DATA_SIZE = 24
 TOUCH_ROWS_STATE_SIZE = 62
-# mod_options.c: the header, 52 options, a pool of 256 values, the Cheats group's gate (struct cheats_gate)
-MOD_OPTIONS_DATA_SIZE = 16 + 52 * 4 + 256 * (2 + 8) + 12
+# mod_options.c: the header, 52 options, a pool of 256 values, the Cheats group's gate (struct cheats_gate, with the
+# launcher's module), the two wide options' second halves (struct wide_option)
+MOD_OPTIONS_DATA_SIZE = 16 + 52 * 4 + 256 * (2 + 8) + 20 + 4
 # HUD Layout (interface/hud_elements/): struct hud_data (the 32 wrappers' hashes, the
 # visible pixels, the sizes and moves, eight elements of 32 bytes) and struct hud_state (the owner, the editor, the
 # choices)
 HUD_ELEMENTS_DATA_SIZE = 424
-HUD_ELEMENTS_STATE_SIZE = 84
+HUD_ELEMENTS_STATE_SIZE = 116
 MOD_RAW_TABLE_SIZE = 64
 # The town's stage lists with ui415 (interface/mod_settings/box_appearance.py): six lists' paths and bytes
 BOX_APPEARANCE_LISTS_SIZE = 160
@@ -288,11 +292,19 @@ WORLD_SHARPNESS_DATA_SIZE = 64
 ITEM_MARKS = "item_marks"
 ITEM_MARKS_DATA_SIZE = 828
 ITEM_MARKS_STATE_SIZE = 3428
+# XX's gimmick motions (equipment/mhgen/xx_gimmick.py, xx_gimmick.c): the table xx_gimmick.table writes (the pack's 33
+# weapons and their preview copies, about 5 KB, with the
+# display blocks of six of them, "XX's display states") and the state (struct state: 16 entries of 44 bytes, a hunter's
+# sub-models with a list or a display each)
+XX_GIMMICK_TABLE_SIZE = 0x1800
+XX_GIMMICK_STATE_SIZE = 16 * 44
 # The Smithy's weapon tree (interface/weapon_tree/weapon_tree.py): the C with its hooks,
 # its data (struct wt_data) and its state in the extension's variables (struct wt_state). Packed last, so it moves no
 # other block.
 WEAPON_TREE = "weapon_tree"
-WEAPON_TREE_DATA_SIZE = 260 + 4 * 565
+WEAPON_TREE_DATA_SIZE = 264 + 4 * 565
+# The preload (weapon_tree.h struct wt_preload): the phase, the next recipe, the inputs' sums, 1024 answers
+WEAPON_TREE_PRELOAD_SIZE = 12 + 1024
 WEAPON_TREE_STATE_SIZE = 94 + 6 * 336
 # The new map numbers 28 and 29 (maps/new_map.py): packed after all of them
 # too, so that it moves no other block.
@@ -339,10 +351,31 @@ AUTOTARGET_STATE_SIZE = 32
 TRAP_REMOVE = "trap_remove"
 TRAP_REMOVE_DATA_SIZE = 8
 TRAP_REMOVE_STATE_SIZE = 8      # trap_remove.c struct trap_remove_state: the removal in flight (hunter, trap)
+# The cheat Long Sword Spirit Gauge (P3rd) (cheats/spirit_gauge/spirit_gauge.py): after Remove
+# Traps, so that it moves no other product block, and before a probe's diagnostics
+SPIRIT_GAUGE = "cheat_spirit_gauge"
+SPIRIT_GAUGE_DATA_SIZE = 16
+# The cheat Quest Rotation Stabilizer, JamoMH's (cheats/quest_rotation/quest_rotation.py): after
+# the spirit gauge, so that it moves no other product block, and before a probe's diagnostics
+QUEST_ROTATION = "cheat_quest_rotation"
+QUEST_ROTATION_DATA_SIZE = 4
+# The skills of a set kept (interface/weapon_tree/skill_memo.py;
+#  B230): after the Quest Rotation Stabilizer, so that it moves no other product block, and before a probe's
+# diagnostics; its slots (skill_memo.c struct skill_memo_state) in the extension's variables
+SKILL_MEMO = "skill_memo"
+SKILL_MEMO_SLOTS = 4
+SKILL_MEMO_STATE_SIZE = 8 + SKILL_MEMO_SLOTS * 288
+# The quest's layouts and the target face on MH4G 1.2 (Rev 1) (interface/quest_layouts/quest_layouts_g.c,
+# hud/face_loader_g.s, item_marks/item_marks_stub_g.s): the loader hooks
+# and the quest pouch's item mark in a version whose functions differ from the update's. After the skill memo, so that
+# they move no other product block (a run of another version never places them), and before a probe's diagnostics
+MH4G_LAYOUTS = "mh4g_layouts"
 # Heavenfall Beta's sidecars (save/beta_sidecar.py): the four sites' stubs and
 # the C with the extras core; its state (struct state in beta_sidecar.c: the slots, the request, the log) and its two
 # card images are in the extension's variables, after every variable of the full mod (a full mod's file stops before
 # them) and before a probe's diagnostics. After the jukebox too.
+SAVE_LAYOUT = "save_layout"
+SAVE_LAYOUT_SIZE = 24                           # struct save_layout (game/executable/save_layout.h; save_base.py)
 BETA_SIDECAR = "beta_sidecar"
 BETA_SIDECAR_STATE_SIZE = 0x1FC + 64 * 16
 BETA_SIDECAR_CARD_SIZE = 2 * 0x5000 + 16      # the two card images, and the read's sentinel (beta_sidecar.c read_file)
@@ -351,6 +384,18 @@ BETA_SIDECAR_CARD_SIZE = 2 * 0x5000 + 16      # the two card images, and the rea
 # after the debug ones, before the sidecars' (tools/build/build_code_space.py pack_variables): adding it moved no other.
 CHEATS_GATE = "cheats_gate"
 CHEATS_ALLOWED_SIZE = 12
+# The launcher's options on an Android build (interface/mod_settings/launcher_options.h): what the title has read of the
+# app's options file. Its variable goes after the
+# packs' state bytes, before the sidecars' (tools/build/build_code_space.py pack_variables), in the 8 bytes the
+# sidecars' alignment left there: adding it moved no other.
+LAUNCHER_GATE = "launcher_gate"
+LAUNCHER_OPTIONS_SIZE = 8
+# Mod Settings in the app (interface/mod_settings/mod_mailbox.h): the mailbox the game and Heavenfall for Android share,
+# a copy of the character's save zone and the app's
+# requests. Only an Android build reserves it (it has the sidecars too): after the sidecars, before a probe's
+# diagnostics, so that it moves no other variable.
+MOD_MAILBOX = "mod_mailbox"
+MOD_MAILBOX_SIZE = 180
 # The new map's fog cycle (maps/misty_peaks/fog_cycle.py), with the map
 FOG_CYCLE_DATA_SIZE = 236
 # The debug fog control (maps/misty_peaks/fog_debug.py): only a diagnostics file places it, so it goes last of all and
@@ -410,17 +455,18 @@ PACK_SLOTS = {
     # the ported monsters' machinery (scene PORT: MH Generations' effect player, the carried placement, the proof
     # classes' vtables, Boltreaver's pull), which every ported monster's pack needs ("As built: code manager step 2")
     "port": 13,
-    # the town's (scene TOWN: aVillage, aEvent, aArena) and the two screens' with a pack of their own, at most one of
-    # them in at a time beside the town's ("As built: code manager step 3")
-    "town": 14, "screen:smithy_view": 15, "screen:rare_exchange": 16,
+    # the town's (scene TOWN: aVillage, aEvent, aArena) and the screens' with a pack of their own, at most one of them
+    # in at a time beside the town's ("As built: code manager step 3"). Slot 15 was the Smithy View's screen pack until
+    # its blocks moved into the town's and slot 16 the Rare Materials Exchange's until its blocks
+    # did (B233): both stay free (never reused) and the loader's table ends at the town's slot, so nothing is read.
+    # The mod has no screen pack now: one is read mid-play, a stutter on an emulator (B229); a new one joins the town's
+    "town": 14,
 }
 # The scenes built as packs: the ported monsters', their machinery's, the town's and the screens'
 PACKED_SCENES = frozenset(PACK_SLOTS)
 # The resident blocks the game's hooks into a pack go through (code_space.Layout.hook makes an entry stub there for a
 # hook whose target is in the pack; a screen's opening hook takes two stubs' room), and their room in stubs
-HOOK_STUBS = {"port": ("port_hook_stubs", 16), "town": ("town_hook_stubs", 32),
-              "screen:smithy_view": ("smithy_view_hook_stubs", 8),
-              "screen:rare_exchange": ("rare_exchange_hook_stubs", 12)}
+HOOK_STUBS = {"port": ("port_hook_stubs", 16), "town": ("town_hook_stubs", 32)}
 # The save's functions, which run in the title, the town and a quest: a hook from them
 # into a pack is refused (code_space.Layout.hook), since the pack may be out while they save. (canonical entry, size)
 SAVE_FUNCTIONS = (
@@ -500,7 +546,8 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                    GUI_FRAME_MARKS, INSTA_KILL, wyporium_trades.FEATURE, RARE_EXCHANGE, MEOWNSTER_SCRAP, MODERN_CAMERA,
                    MOD_SETTINGS, SPLIT_ROMFS, ASPECT_RATIO, WEAPON_TREE, NEW_MAP, BOLTREAVER_PULL, MISTY_FOG_DEBUG,
                    RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, BETA_SIDECAR,
-                   GUARD_POINT, AUTOTARGET, TRAP_REMOVE, TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
+                   GUARD_POINT, AUTOTARGET, TRAP_REMOVE, SPIRIT_GAUGE, QUEST_ROTATION, SKILL_MEMO, MH4G_LAYOUTS,
+                   TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
     specs = (
     # Makes the extension executable at the game's entry; placed with the first block in "ext"
     # (code_space.Layout.extend).
@@ -513,6 +560,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="the heap sizes at boot, before any scene"),
     BlockSpec("memory_boot_rows", MEMORY_BOOT, size=MEMORY_BOOT_ROWS_SIZE, region="ext",
               scene=RESIDENT, resident="the heap sizes at boot, before any scene"),
+    # Where the save object's parts are in the game version (game/executable/save_base.py, save_layout.h): zero in the
+    # update, the version's own words written by the rebase; every block that reads the save object reads it
+    BlockSpec("save_layout", SAVE_LAYOUT, size=SAVE_LAYOUT_SIZE, region="ext",
+              scene=RESIDENT, resident="every block that reads the save object, in any scene or pack"),
     BlockSpec("minimap_wrapper", "hud_scale", "interface/hud/minimap_wrapper.s", scene=QUEST),
     # The minimap icons the placement functions do not project (the zoomed area view's zoom and offsets, the
     # Everwood's fixed points, scaled) and its two floats (scale, 64 (1 - scale)), which
@@ -605,10 +656,12 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("layered_data", "layered_equipment", size=0x9000, region="ext",
               scene=RESIDENT, resident="looks applied in town, quest and online"),
     # The Wyporium's Rare Materials Exchange: its menu line and screens (gameplay/wyporium/rare_exchange.c), and its
-    # rows and pools (gameplay/wyporium/exchange_data.py).
-    BlockSpec("rare_exchange", RARE_EXCHANGE, "gameplay/wyporium/rare_exchange.c", thumb=True, align=8,
-              scene=SCREEN + "rare_exchange"),
-    BlockSpec("rare_exchange_data", RARE_EXCHANGE, size=0x1000, scene=SCREEN + "rare_exchange"),
+    # rows and pools (gameplay/wyporium/exchange_data.py). In the town's pack (the Wyporium is in the town scenes only),
+    # loaded behind the town's loading screen: a screen pack of its own was read as the Wyporium's menu opened,
+    # mid-play. Its five hooks are plain entry stubs that take the
+    # game's own path while the pack is out
+    BlockSpec("rare_exchange", RARE_EXCHANGE, "gameplay/wyporium/rare_exchange.c", thumb=True, align=8, scene=TOWN),
+    BlockSpec("rare_exchange_data", RARE_EXCHANGE, size=0x1000, scene=TOWN),
     # The Meownster Hunters' extra item: the hook's code and the two item ids with their count (meownster_scrap.py)
     BlockSpec("meownster_scrap", MEOWNSTER_SCRAP, "gameplay/meownster_scrap/meownster_scrap.c", align=8, scene=TOWN),
     BlockSpec("meownster_scrap_data", MEOWNSTER_SCRAP, size=8, scene=TOWN),
@@ -644,7 +697,15 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # tables.HAIR_ROW_ROOM rows of 0x70 bytes, plus the bytes to reach the game's row grid
     BlockSpec("hair_rows", "mhgen_models", size=224 * 0x70 + 0x70 - 4, region="ext",
               scene=RESIDENT, resident="hunter models load in both scenes"),
-    # MHGen's Felyne models at numbers of their own (equipment/mhgen/felyne_pack.py), FELYNE_IDS (336): the head and
+    # XX's gimmick motions on the pack's weapons whose type MH4U lacks (equipment/mhgen/xx_gimmick.py): the C of the
+    # load, release and frame hooks (ARM: the stubs call it), the stubs and the table of models, rules and paths
+    BlockSpec("xx_gimmick", "mhgen_models", "equipment/mhgen/xx_gimmick.c", region="ext",
+              scene=RESIDENT, resident="hunter models load and move in both scenes"),
+    BlockSpec("xx_gimmick_stubs", "mhgen_models", "equipment/mhgen/xx_gimmick.s", region="ext",
+              scene=RESIDENT, resident="hunter models load and move in both scenes"),
+    BlockSpec("xx_gimmick_table", "mhgen_models", size=XX_GIMMICK_TABLE_SIZE, region="ext", values=True,
+              scene=RESIDENT, resident="hunter models load and move in both scenes"),
+    # MHGen's Felyne models at numbers of their own (equipment/mhgen/felyne_pack.py), FELYNE_IDS (337): the head and
     # body masks (FELYNE_IDS u16 each), the helm cloth bits (FELYNE_IDS
     # bytes) and the weapons' sound table (FELYNE_IDS pointers) moved
     # to hold the new numbers, and the new weapons' sound paths (SOUND_SLOT bytes per number from FIRST_MODEL to
@@ -711,6 +772,19 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="every scene (title, town, quest)"),
     BlockSpec("single_screen_prompt", SINGLE_SCREEN, "interface/single_screen/executable/single_screen_prompt.s",
               region="ext", scene=RESIDENT, resident="every scene (title, town, quest)"),
+    # ... the questions that leave the key hint on the touch screen: FUN_00298560's hook noting the help line, and the
+    # prompt block's call answering the groups
+    BlockSpec("single_screen_prompt_quiet", SINGLE_SCREEN,
+              "interface/single_screen/executable/single_screen_prompt_quiet.c", region="ext", scene=RESIDENT,
+              resident="every scene (title, town, quest)"),
+    # ... the passes over the GUI's group list that the pad update's blocks make every frame (the prompt's, the town
+    # minimap's, the guild card's): placed with the prompt block
+    BlockSpec("single_screen_scan", SINGLE_SCREEN, "interface/single_screen/executable/single_screen_scan.c",
+              region="ext", scene=RESIDENT, resident="every scene (title, town, quest)"),
+    # ... and the box's View Mode: the groups of the main GUI the
+    # game GUI engine's draw keeps on the top screen while it is on
+    BlockSpec("single_screen_view_keep", SINGLE_SCREEN, size=SINGLE_SCREEN_VIEW_KEEP_SIZE, region="ext",
+              scene=RESIDENT, resident="the GUI engine's draw hook in every scene"),
     # ... and the Canteen's pay buttons driven with left / right: the pay choice's cursor step takes the pad's left and
     # right as up and down
     BlockSpec("single_screen_pay", SINGLE_SCREEN, "interface/single_screen/executable/single_screen_pay.s",
@@ -1110,15 +1184,16 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("item_marks_data", ITEM_MARKS, size=ITEM_MARKS_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="item icons in town and quest"),
     # 8-aligned: a Thumb block's size depends on its address mod 8
-    # Its pack opens with the tree (the Forge's weapon class, Upgrade's box weapon: the gates' entries and the hooks'
-    # stubs load it); the Smithy's state jump table's word 7, which names weapon_tree_smithy_update, is read only in
-    # state 7, which only the pack's code sets (read_in)
+    # In the town's pack (the Smithy is in the town scenes only), loaded behind the town's loading screen: a screen pack
+    # of its own was read at the Smithy's first frame, and on an emulator its instruction-cache flush (svc 0x94) drops
+    # every compiled translation, a stutter there. Its entries fall back to the game's own path
+    # while the pack is out; the Smithy's state jump table's word 7, which names weapon_tree_smithy_update, is read only
+    # in state 7, which only the pack's code sets (read_in)
     BlockSpec("weapon_tree", WEAPON_TREE, "interface/weapon_tree/weapon_tree.c", thumb=True, align=8,
-              units=("interface/screen_kit/screen_kit.c",), scene=SCREEN + "smithy_view",
-              read_in=(SCREEN + "smithy_view",),
-              entries=("weapon_tree_entry=forge_join", "weapon_tree_upgrade=smithy_upgrade_game"),
-              opens=("weapon_tree_entry", "weapon_tree_upgrade")),
-    BlockSpec("weapon_tree_data", WEAPON_TREE, size=WEAPON_TREE_DATA_SIZE, scene=SCREEN + "smithy_view"),
+              units=("interface/screen_kit/screen_kit.c",), scene=TOWN, read_in=(TOWN,),
+              entries=("weapon_tree_entry=forge_join", "weapon_tree_upgrade=smithy_upgrade_game",
+                       "weapon_tree_smithy_frame=smithy_tail_game")),
+    BlockSpec("weapon_tree_data", WEAPON_TREE, size=WEAPON_TREE_DATA_SIZE, scene=TOWN),
     # The new map numbers 28 and 29 (maps/new_map.py): the sound bank's and map piece's switch stubs, the 20 map tables
     # grown to 30 entries and each new map's strings, lists and minimap records
     *(BlockSpec(name, NEW_MAP, source, size=size, region="ext",
@@ -1168,6 +1243,38 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="the hunter's update and the HUD's balloon (town and quest)"),
     BlockSpec("trap_remove_data", TRAP_REMOVE, size=TRAP_REMOVE_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the hunter's update and the HUD's balloon (town and quest)"),
+    # Long Sword Spirit Gauge (P3rd): the entries of the Long Sword gauge's level drop and of a hit's level gain, the
+    # row's option and the curated times (spirit_gauge.py spirit_gauge_data)
+    BlockSpec("spirit_gauge", SPIRIT_GAUGE, "cheats/spirit_gauge/spirit_gauge.c", region="ext",
+              scene=RESIDENT, resident="the Long Sword's gauge each frame and a hit on a monster (town and quest)"),
+    BlockSpec("spirit_gauge_data", SPIRIT_GAUGE, size=SPIRIT_GAUGE_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the Long Sword's gauge each frame and a hit on a monster (town and quest)"),
+    # Quest Rotation Stabilizer: the two branches' stub, the C that asks the row and the row's option
+    # (quest_rotation.py quest_rotation_data)
+    BlockSpec("quest_rotation_stub", QUEST_ROTATION, "cheats/quest_rotation/quest_rotation_stub.s", region="ext",
+              scene=RESIDENT, resident="the quest counter's list of Advanced Quests (town)"),
+    BlockSpec("quest_rotation", QUEST_ROTATION, "cheats/quest_rotation/quest_rotation.c", region="ext",
+              scene=RESIDENT, resident="the quest counter's list of Advanced Quests (town)"),
+    BlockSpec("quest_rotation_data", QUEST_ROTATION, size=QUEST_ROTATION_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the quest counter's list of Advanced Quests (town)"),
+    # The skills of a set kept: FUN_00282d38's call of FUN_002f304c (skill_memo.py)
+    BlockSpec("skill_memo", SKILL_MEMO, "interface/weapon_tree/skill_memo.c", region="ext",
+              scene=RESIDENT, resident="a set's status, in every scene's equipment and status screens"),
+    # The same hooks' blocks for MH4G (its loader asks the resource manager by the path; its quest pouch keeps the
+    # item in another register): quest_layouts.c as quest_layouts_g.c, the stub's loader without a file loader, the
+    # face's loader by path, the pouch's mark
+    BlockSpec("quest_layouts_stub_g", MH4G_LAYOUTS, "interface/quest_layouts/quest_layouts_stub_g.s", region="ext",
+              scene=RESIDENT, resident="the GUI loader of every kind"),
+    BlockSpec("quest_layouts_code_g", MH4G_LAYOUTS, "interface/quest_layouts/quest_layouts_g.c", region="ext",
+              scene=RESIDENT, resident="the GUI loader of every kind"),
+    BlockSpec("face_loader_g", MH4G_LAYOUTS, "interface/hud/face_loader_g.s", region="ext",
+              scene=RESIDENT, resident="the GUI loader of every kind"),
+    BlockSpec("item_marks_stub_g", MH4G_LAYOUTS, "interface/item_marks/item_marks_stub_g.s", region="ext",
+              scene=RESIDENT, resident="item icons in town and quest"),
+    # MHGen's models with a pack weapon at id 255 (MH4G's Sword and Shield; equipment/mhgen/tables.py): the
+    # sound_number hooks' block that gives that weapon its sound number, placed instead of sound_number
+    BlockSpec("sound_number_wide", MH4G_LAYOUTS, "equipment/mhgen/sound_number_wide.s", region="ext",
+              scene=RESIDENT, resident="hunter models load in both scenes"),
     # The jukebox, two blocks: `jukebox_save`,
     # resident, holds the card's store and load hooks (jukebox_save_stub.s, jukebox_save.c: FUN_002adedc, the card
     # builder, runs in the title, the town and a quest) and what they reach (jukebox_core.c: the defaults, the owner,
@@ -1313,8 +1420,8 @@ VARIABLES = (
     VariableSpec("layered_card", "layered_equipment", 8),
     # The item box's Layered Gear line (layered_box.c struct box_line_state): the line of the box last opened, or none
     VariableSpec("layered_box", "layered_equipment", 4),
-    # rare_exchange.c's struct xui, which only it uses: its pack's, zeroed each time the pack loads
-    VariableSpec("exchange_ui", RARE_EXCHANGE, 72, scene=SCREEN + "rare_exchange"),
+    # rare_exchange.c's struct xui, which only it uses: the town's pack's, zeroed each time the pack loads
+    VariableSpec("exchange_ui", RARE_EXCHANGE, 72, region="ext_vars", scene=TOWN),
     # The game GUI recorder's frame counters (u32 started, done): only the
     # recording probe writes them (tools/ui/ui_probe.py, block gui_frame_marks_probe), never the product. Not a debug
     # variable: the product's own telemetry writes the debug place (Alatreon's shell log); its room came from halving
@@ -1330,6 +1437,12 @@ VARIABLES = (
     # The name keyboard is open (interface/game_gui/game_gui_engine.c, gui_engine_frame): u32, its line + 1 while a
     # keyboard's group is shown on the top screen, when the draw's hook leaves out the earlier lines' groups there
     VariableSpec("game_gui_keyboard", GAME_GUI, 4),
+    # The box's View Mode (interface/game_gui/game_gui_engine.c, struct view_mode): the box menu FUN_00a8bb9c last ran
+    # with (+0) and the engine's frames then (+4); single-screen mode only
+    VariableSpec("game_gui_view_mode", GAME_GUI, 8),
+    # The last help line FUN_00298560 was asked to write (interface/single_screen/executable/
+    # single_screen_prompt_quiet.c): kind << 24 | file << 16 | message
+    VariableSpec("help_written", SINGLE_SCREEN, 4),
     # The item wheel's state (interface/radial_menu/radial_wheel.c, struct state): the hunter whose use awaits its
     # result (+0), whether the stick came back since the wheel opened or fired (+4), whether the wheel was open last
     # frame (+5), the frames the stick has held one sector (+6) and that sector (+7), the hunter whose item waits for
@@ -1339,7 +1452,7 @@ VARIABLES = (
     # mask), which tools/inspect/citra_state.py reads from a save state. Both are written in the product: not debug
     # variables. All of the wheel's are in the extension's variables (the game's .bss is full); patch_radial_menu
     # reserves them.
-    VariableSpec("radial_state", RADIAL_MENU, 36, region="ext_vars"),
+    VariableSpec("radial_state", RADIAL_MENU, 44, region="ext_vars"),
     VariableSpec("radial_debug", RADIAL_MENU, 64, region="ext_vars"),
     # The wheel's picture (interface/radial_menu/radial_draw.c, struct draw_state): the group it painted and the
     # hunter and open flag the input update left for the quest's frame, what each slot, the chosen slot, the big name
@@ -1413,9 +1526,13 @@ VARIABLES = (
     # reserves it
     VariableSpec("item_marks_state", ITEM_MARKS, ITEM_MARKS_STATE_SIZE, align=0x10, region="ext_vars"),
     # The weapon tree's class, placing, cursor and window (weapon_tree.h struct wt_state); patch_weapon_tree reserves
-    # it. Its pack's: zeroed each time the pack loads
+    # it. The town pack's: zeroed each time the pack loads
     VariableSpec("weapon_tree_state", WEAPON_TREE, WEAPON_TREE_STATE_SIZE, align=0x10, region="ext_vars",
-                 scene=SCREEN + "smithy_view"),
+                 scene=TOWN),
+    # The create recipes' answers the Smithy's menus ask ahead of the tree (weapon_tree.h struct wt_preload;
+    #  B229); patch_weapon_tree reserves it. The town pack's too: zeroed as the pack loads (P_IDLE)
+    VariableSpec("weapon_tree_preload", WEAPON_TREE, WEAPON_TREE_PRELOAD_SIZE, align=4, region="ext_vars",
+                 scene=TOWN),
     # The pull's registration of the hunter and the ball's marks (boltreaver_pull.c struct pull_state: 4 + 4 owners of
     # 20 bytes); patch_boltreaver_pull reserves it
     VariableSpec("boltreaver_pull_state", BOLTREAVER_PULL, 4 + 4 * 20, region="ext_vars", scene=PORT),
@@ -1449,6 +1566,9 @@ VARIABLES = (
     # the variable holding the shells' manager sShell, which MH4U lacks (MH Generations keeps it at 0xDA95F0;
     # proof/shell_mgr.c, sdk/enemy_4u.h shell_launch_01_from)
     VariableSpec("proof_shell_mgr", "mhgen_port (core/monsters/porting/effect_player)", 4),
+    # XX's gimmick motions (equipment/mhgen/xx_gimmick.c struct state): the sub-models' lists and layers;
+    # tables.patch_executable reserves it with the hooks
+    VariableSpec("xx_gimmick_state", "mhgen_models", XX_GIMMICK_STATE_SIZE, region="ext_vars"),
     # Heavenfall Beta's sidecars: the slots, the request and the log (beta_sidecar.c struct state), and the two card
     # images the card's split and join read into; patch_beta_sidecar reserves them
     VariableSpec("beta_sidecar_state", BETA_SIDECAR, BETA_SIDECAR_STATE_SIZE, align=0x10, region="ext_vars"),
@@ -1456,11 +1576,22 @@ VARIABLES = (
     # The Cheats group's gate on a 3DS title: the flag file's answer, the frames to the next read, the last read's
     # result and the reads (mod_options.c struct cheats_allowed); patch_mod_options reserves it with the gate
     VariableSpec("cheats_allowed", CHEATS_GATE, CHEATS_ALLOWED_SIZE, region="ext_vars"),
+    # The launcher's options on an Android build: the options the app's file turns off, the answer's flag, those it
+    # turns on, the frames to the next read and the last read's result (launcher_options.h struct launcher_options);
+    # patch_mod_options
+    # reserves it with the launcher's gate, as does each feature's patch that reads it
+    VariableSpec("launcher_options", LAUNCHER_GATE, LAUNCHER_OPTIONS_SIZE, region="ext_vars"),
+    # Mod Settings in the app: the game's copy of the character's save zone and the app's requests (mod_mailbox.h
+    # struct mod_mailbox); patch_mod_options reserves it in an Android build (`launcher`)
+    VariableSpec("mod_mailbox", MOD_MAILBOX, MOD_MAILBOX_SIZE, region="ext_vars"),
     # damage_multipliers.c: what the hunter's last losses left below one point (a float)
     VariableSpec("damage_taken_carry", DAMAGE_MULTIPLIERS, 4, region="ext_vars"),
     # Remove Traps' removal in flight, from A to the trap setting's frame 190 (trap_remove.c struct trap_remove_state);
     # patch_trap_remove reserves it
     VariableSpec("trap_remove_state", TRAP_REMOVE, TRAP_REMOVE_STATE_SIZE, region="ext_vars"),
+    # The skills of the last sets and the slots' lock (skill_memo.c struct skill_memo_state); place_skill_memo
+    # reserves it
+    VariableSpec("skill_memo_state", SKILL_MEMO, SKILL_MEMO_STATE_SIZE, region="ext_vars"),
     # The debug fog control's steps and live text (a diagnostics file's only), after every other variable
     VariableSpec("misty_fog_debug_state", MISTY_FOG_DEBUG, FOG_DEBUG_STATE_SIZE, region="ext_vars"),
     # The diagnostics rings (diagnostics/trio_diag.c struct trio_log; a diagnostics file's only), after the others
@@ -1600,6 +1731,7 @@ GAME_SYMBOLS = {
     "trade_buttons": 0xA51A24,       # FUN_00a51a24(obj, layout, flags): the bottom buttons (2 list, 4 confirm, 9 done)
     "item_box_close": 0xA981C4,      # FUN_00a981c4(obj): closes the item box viewer the done step opened
     "wyporium_menu_a": 0x9EB38C,     # FUN_009eb38c(obj, cursor, 0): the menu's cursor, 1 on A on a bright line
+    "wyporium_cursor_init": 0x9C99CC,   # FUN_009c99cc(obj, cursor, config, 0, line): a cursor from its configuration
     "wyporium_tail": 0x9B7A38,       # FUN_009b6d84: the end of the state switch (state changes, the old state's cases)
     "wyporium_menu": 0x9B729C,       # the menu and its help written for the line highlighted
     "wyporium_chain": 0x9B7018,      # the help chain by line, after its first compare
@@ -2282,6 +2414,7 @@ GAME_SYMBOLS |= {
     # ui202's binder + 0x10: ui202_kireaji, the sharpness gauge's group, which FUN_00b9d0f0 places
     # (interface/world_sharpness/world_sharpness.c)
     "sharpness_binder": 0x1083EE8,
+    "selector_binder": 0x1084870,       # ui205's binder: 5 groups first, the 4th the L bar
     "minimap_project": 0x6C40E0,        # FUN_006c40e0
     "minimap_area_zoom": 0x5A5F14,      # FUN_005a5f14(area, &zoom, offset): the zoomed area view's zoom and offset
     "minimap_area_point": 0x5A7BEC,     # FUN_005a7bec(point, area): the Everwood's fixed point of an area (whole map)
@@ -2513,6 +2646,8 @@ GAME_SYMBOLS |= {
     "box_lines_return": 0x9EC8A8,       # FUN_009ec82c after its store of the box menu's count of lines
     "appearance_binds": 0xDFF050,       # FUN_005976a8's table of ui415's ten root groups (12 bytes each, hash first)
     "box_view_mode": 0xA8BB9C,          # FUN_00a8bb9c(scene, menu, mode): the item box's View Mode (START); 1: acted
+    "box_view_mode_body": 0xA8BBA0,     # FUN_00a8bb9c after its first instruction (push {r0, r1, r2, r4-r11, lr})
+    "facility_help_body": 0x298564,     # FUN_00298560 (the help line) after its first instruction (push {r4, r5})
     "keyboard_poll_body": 0x2B58EC,     # FUN_002b58e8 (the poll of the game's keyboard) after its first instruction
 }
 
@@ -3006,6 +3141,20 @@ GAME_SYMBOLS |= {
     "hunter_start_action_body": 0xB1C6F4,   # FUN_00b1c6f0(hunter, group, number, flags), past its first word
 }
 
+# The cheat Long Sword Spirit Gauge (P3rd) (cheats/spirit_gauge/spirit_gauge.c): the level change both its entries make
+GAME_SYMBOLS |= {
+    "spirit_level_add": 0xB3AC5C,           # FUN_00b3ac5c(hunter, delta): the Long Sword's spirit level and its time
+}
+
+# The cheat Quest Rotation Stabilizer (cheats/quest_rotation/quest_rotation_stub.s): where the Advanced Quests' list
+# builder (FUN_00a197b8) goes on from its two branches
+GAME_SYMBOLS |= {
+    "quest_list_pool_add": 0xA19840,        # past the not-done branch: the quest goes to the group's pool
+    "quest_list_unlock_check": 0xA19858,    # the not-done branch's target: the quest's unlock condition
+    "quest_list_roll_add": 0xA1993C,        # past the roll's branch: the pool's quest is listed
+    "quest_list_roll_skip": 0xA19964,       # the roll's branch's target: the pool's quest is left out
+}
+
 # The damage multipliers (cheats/damage_multipliers/damage_multipliers_stub.s): the call their dealt hook replaces and
 # the health change past the words their taken hook keeps
 GAME_SYMBOLS |= {
@@ -3089,4 +3238,22 @@ GAME_SYMBOLS |= {
     "card_sets_in": 0xC1AC68,           # FUN_00c1ac68(save, card + 0x75C78, 0x2C00): the card's sets -> the save
     "save_sum_cipher": 0x2ABCAC,        # FUN_002abcac(task, file, size, 1): the sum at + 4, then the XOR stream
     "save_blowfish": 0x2AB9B0,          # FUN_002ab9b0(task, file, size): Blowfish on (FUN_002abe04's last step)
+}
+
+# XX's gimmick motions (equipment/mhgen/xx_gimmick.c, xx_gimmick.s): FUN_003518e8's calls, the gimmick's update and
+# destructor, rMotionList's type
+GAME_SYMBOLS |= {
+    "motion_list_motion": 0xCD7BD8,     # FUN_00cd7bd8(list, slot): the slot's motion (list + 0x64), 0 for none
+    "track_state_init": 0xAE98E0,       # FUN_00ae98e0(state[4], track): a track's sampling state
+    "track_sample": 0xAEA788,           # FUN_00aea788(state; s0 frame): the track's value at the frame, in s0-s3
+    "joint_set_scale": 0x960270,        # FUN_00960270(joint, vec): + 0x68 = x, y, z, 0
+    "motion_list_dti": 0x10E7570,       # rMotionList's DTI (FUN_00350828 asks sResource for the gimmick's list)
+    "gimmick_update": 0x34C728,         # FUN_0034c728(gimmick): the weapon gimmick's motions, a frame
+    "gimmick_dtor": 0x356C84,           # FUN_00356c84(gimmick): releases its list (+ 0x27C), returns the gimmick
+}
+
+# The skills of a set kept (interface/weapon_tree/skill_memo.c): the
+# game's call it makes for a set it has not kept
+GAME_SYMBOLS |= {
+    "set_skills": 0x2F304C,     # FUN_002f304c(manager, pieces, ids, points, kinds): the active skills of seven pieces
 }

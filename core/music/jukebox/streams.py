@@ -17,6 +17,7 @@ import struct
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import GENERATED_DIR
 from core.music.audio.madp import MADP_TYPE_HASH
 from core.music.audio.strq import STRQ_TYPE_HASH, header_entry, parse_strq, stream_path, volume
@@ -27,9 +28,23 @@ FIELDS = ("size", "samples", "channels", "rate", "loop_start", "loop_end")     #
 HEADER_BYTES = 0x1C             # what strq.header_entry needs of a .mca
 # The ARCs holding the queues of the whole game but the maps' (strq.LANGUAGE_ARCS: the first language's copy), in the
 # order a track's own queue is looked for; then every map's own ARC (MAP_ARC)
-QUEUE_ARCS = ("eng/data/core_lobby.arc", "eng/data/core_quest.arc", "eng/data/core_event.arc",
-              "eng/data/core_title.arc", "eng/data/core_dlc.arc", "eng/data/core_arena.arc")
-MAP_ARC = re.compile(r"loc/data/m\d\d\.arc")
+QUEUE_ARC_NAMES = ("core_lobby.arc", "core_quest.arc", "core_event.arc", "core_title.arc", "core_dlc.arc",
+                   "core_arena.arc")
+QUEUE_ARCS = tuple(game_layout.MH4U.lang_arc("eng", name) for name in QUEUE_ARC_NAMES)     # MH4U's; a run's: queue_arcs
+MAP_ARC = re.compile(r"loc/data/m\d\d\.arc")        # MH4U's; a run's: is_map_arc
+
+
+def queue_arcs() -> tuple[str, ...]:
+    """QUEUE_ARC_NAMES in the first language's folder of the current game layout."""
+    layout = game_layout.current()
+    return tuple(layout.lang_arc(layout.languages[0], name) for name in QUEUE_ARC_NAMES)
+
+
+def is_map_arc(path: str) -> bool:
+    """A map's own ARC (`loc/data/m04.arc`; MH4G: `data/m04.arc`) of the current game layout."""
+    return re.fullmatch(re.escape(game_layout.loc_arc("")) + r"m\d\d\.arc", path) is not None
+
+
 DB_DIGITS = 6                   # a level's decimals in the table: its f32 comes back the same
 
 
@@ -69,7 +84,7 @@ def queue_copies(read: Callable[[str], bytes], arcs: Iterable[str]) -> list[tupl
 
 def game_queue_arcs(paths: Iterable[str]) -> list[str]:
     """The ARCs the table looks for queues in: QUEUE_ARCS, then each map's ARC of `paths` (the game's files), sorted."""
-    return [*QUEUE_ARCS, *sorted(path for path in paths if MAP_ARC.fullmatch(path))]
+    return [*queue_arcs(), *sorted(path for path in paths if is_map_arc(path))]
 
 
 def own_request(queues: Iterable[tuple[str, str, dict]], path: str) -> tuple[str, int, float] | None:
@@ -111,5 +126,5 @@ def same_level(record: Mapping, db: float) -> bool:
     return struct.pack("<f", record["db"]) == struct.pack("<f", db)
 
 
-__all__ = ["FIELDS", "QUEUE_ARCS", "STREAMS_FILE", "StreamTableError", "entry_of", "game_queue_arcs", "load_streams",
-           "own_request", "queue_copies", "same_level", "stream_record", "stream_records"]
+__all__ = ["FIELDS", "QUEUE_ARCS", "STREAMS_FILE", "StreamTableError", "entry_of", "game_queue_arcs", "is_map_arc",
+           "load_streams", "own_request", "queue_arcs", "queue_copies", "same_level", "stream_record", "stream_records"]

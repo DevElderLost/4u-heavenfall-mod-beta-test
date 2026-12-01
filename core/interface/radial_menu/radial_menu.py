@@ -23,6 +23,7 @@ import struct
 from pathlib import Path
 
 from core.game.data.paths import CURATED_DIR
+from core.game.executable import save_base
 from core.game.executable.blocks import RADIAL_DATA_SIZE
 from core.game.executable.code_space import Layout, bl_target, load_layout
 from core.interface.mod_settings.mod_settings import load_zone, supports_mod_settings
@@ -41,6 +42,9 @@ PAD_STUB = "radial_pad_stub"
 PAD_HOOK = 0x5B8308             # FUN_005b8284: bl FUN_005b8460 (r0 the pad object, r1 pad + 0x2C, r2 the 3DS's status)
 PAD_HOOK_CALLEE = 0x5B8460
 CALLS = ((HOOK, HOOK_CALLEE), (PAD_HOOK, PAD_HOOK_CALLEE))     # the calls the wheel takes over, and their callees
+# An Android build's (`launcher`): the wheel's byte that says the build reads the launcher's options, and the variable
+LAUNCHER_LABEL = "radial_launcher"
+LAUNCHER_OPTIONS = "launcher_options"
 
 SLOTS = 8
 SECTORS = 8
@@ -169,22 +173,36 @@ def supports_radial_wheel(code: bytes) -> bool:
     return all(bl_target(code, site) == callee for site, callee in CALLS)
 
 
-def patch_radial_wheel(code: bytes, layout: Layout | None = None, settings: dict | None = None) -> bytes:
+def _wheel_block(layout: Layout, launcher: bool) -> bytes:
+    """The wheel's code block, its LAUNCHER_LABEL byte 1 in an Android build."""
+    block = layout.block(WHEEL)
+    data = bytearray(block.data)
+    data[layout.symbol(WHEEL, LAUNCHER_LABEL) - block.address] = int(launcher)
+    return bytes(data)
+
+
+def patch_radial_wheel(code: bytes, layout: Layout | None = None, settings: dict | None = None,
+                       launcher: bool = False) -> bytes:
     """`code` where the hunter's input update calls the wheel before FUN_00b3d160: its `bl` at HOOK goes to the stub
     (block radial_stub), which calls radial_wheel.c and then the game's function; and where the pad update's raw read
     is followed by the wheel's look at ZR: the `bl` at PAD_HOOK goes to the pad's stub (block radial_pad_stub), which
-    calls FUN_005b8460 and then radial_wheel.c's radial_pad. The data block gets the curated numbers. Refuses an
-    executable that does not call FUN_00b3d160 and FUN_005b8460 there."""
+    calls FUN_005b8460 and then radial_wheel.c's radial_pad. The data block gets the curated numbers. `launcher` (an
+    Android build, whose run gives patch_mod_options `launcher` and the quality-of-life module): the launcher's options
+    can turn the module off, and the wheel with it (radial_wheel.c radial_launcher). Refuses an executable that does
+    not call FUN_00b3d160 and FUN_005b8460 there."""
     layout = layout or load_layout()
     out = bytearray(code)
+    save_base.place(out, layout)
     layout.place(out, STUB)
-    layout.place(out, WHEEL)
+    layout.place(out, WHEEL, _wheel_block(layout, launcher))
     layout.place(out, PAD_STUB)
     layout.place(out, DATA, wheel_data(settings))
     layout.place(out, DRAW_DATA, draw_data((settings or load_settings())["sector_to_slot"]))
     layout.hook(out, HOOK, STUB, calls=HOOK_CALLEE)
     layout.hook(out, PAD_HOOK, PAD_STUB, calls=PAD_HOOK_CALLEE)
     layout.reserve(out, *VARIABLES)                     # in the extension's variables
+    if launcher:
+        layout.reserve(out, LAUNCHER_OPTIONS)
     return bytes(out)
 
 
@@ -205,12 +223,14 @@ def supports_radial_menu(code: bytes) -> bool:
     return supports_radial_wheel(code) and supports_quest_layouts(code) and supports_mod_settings(code)
 
 
-def patch_radial_menu(code: bytes, layout: Layout | None = None, settings: dict | None = None) -> bytes:
-    """The option `radial_menu`: the wheel (`settings`: radial_menu.json's), its picture's entry in the quest's layouts
-    and its screens' blocks, which the Radial Menu row of Mod Settings opens (`patch_mod_options(..., wheel=True)` puts
-    the row in the page). The picture's layout file is radial_draw.py wheel_files' (the pipelines add it)."""
+def patch_radial_menu(code: bytes, layout: Layout | None = None, settings: dict | None = None,
+                      launcher: bool = False) -> bytes:
+    """The option `radial_menu`: the wheel (`settings`: radial_menu.json's; `launcher`: patch_radial_wheel's), its
+    picture's entry in the quest's layouts and its screens' blocks, which the Radial Menu row of Mod Settings opens
+    (`patch_mod_options(..., wheel=True)` puts the row in the page). The picture's layout file is radial_draw.py
+    wheel_files' (the pipelines add it)."""
     layout = layout or load_layout()
-    out = bytearray(patch_radial_draw(patch_radial_wheel(code, layout, settings), layout))
+    out = bytearray(patch_radial_draw(patch_radial_wheel(code, layout, settings, launcher), layout))
     layout.place(out, EDITOR)
     layout.place(out, EDITOR_DATA, editor_data(settings=settings))
     return bytes(out)

@@ -17,6 +17,7 @@ import struct
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from core.game.executable import save_base
 from core.game.executable.blocks import BETA_SIDECAR_CARD_SIZE, BETA_SIDECAR_STATE_SIZE, GAME_SYMBOLS
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, encode_branch, load_layout
 from core.save import files
@@ -65,11 +66,14 @@ SLOT_SIZE = 0x40
 CARD_LEFT_AT = 0xD0
 assert LOG_AT + 16 * LOG_RING == BETA_SIDECAR_STATE_SIZE
 SENTINEL = 16                   # beta_sidecar.c read_file: the bytes past an image a read may fill
-NO_SLOT = 0xFF                  # beta_sidecar.c: a note of no slot (the cheats' flag)
+NO_SLOT = 0xFF                  # beta_sidecar.c: a note of no slot (the cheats' flag, the launcher's options)
 assert BETA_SIDECAR_CARD_SIZE == 2 * files.CARD_EXTRAS_SIZE + SENTINEL
 
-# 6: the cheats' flag read (beta_cheats_flag): "done" it allows them, "nothing" no file, "refused" a file that does not
-SITES = {1: "split user", 2: "split card", 3: "join user", 4: "join card", 5: "sweep", 6: "cheats flag"}
+# 6: the cheats' flag read (beta_cheats_flag): "done" it allows them, "nothing" no file, "refused" a file that does not;
+# 7: the launcher's options read (beta_launcher_options): "done" the launcher's file (the note's `core`: the options it
+# turns off), "nothing" no file, "refused" another file (nothing off)
+SITES = {1: "split user", 2: "split card", 3: "join user", 4: "join card", 5: "sweep", 6: "cheats flag",
+         7: "launcher options"}
 WHATS = {1: "done", 2: "nothing", 3: "no extdata", 4: "refused", 5: "no image", 6: "other hunter",
          7: "as it is", 8: "newer ignored", 9: "keep joined", 10: "flag failed", 11: "read failed", 12: "kept failed",
          13: "original failed", 14: "write failed", 15: "core failed", 16: "not known",
@@ -187,6 +191,7 @@ def patch_beta_sidecar(code: bytes, layout: Layout | None = None) -> bytes:
     layout = layout or load_layout()
     out = bytearray(code)
     layout.reserve(out, STATE, CARD_IMAGES)            # in the extension's variables
+    save_base.place(out, layout)
     layout.place(out, CODE)
     layout.place(out, STUBS)
     for site, entry, original in HOOKS:

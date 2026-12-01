@@ -53,6 +53,7 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 
 #include "touch_rows.h"
+#include "../../game/executable/save_layout.h"     /* SAVE_OBJ */
 
 #define NO_ACTION 0xFF          /* FUN_00600658: a line with no action */
 #define PAGE_LINES 8            /* the page's line table: 8 of (file, message) */
@@ -124,7 +125,7 @@ enum { ROW_NAME, ROW_CLOSE };
 #define CARD_NAME 0x18
 
 /* The save (*0xFCF7EC): the hired hunters */
-#define SAVE_HIRED 0xECB8
+#define SAVE_HIRED SAVE_OBJ(0xECB8)
 #define HIRED_SIZE 0x70
 #define HIRED_COUNT 3
 #define HIRED_STATE 0x6C        /* u8: more than 1, the panel shows him (FUN_00a1115c) */
@@ -193,6 +194,7 @@ struct touch_rows_state {
     u8 move_hold;               /* Move to Hall's hold is playing */
 };
 _Static_assert(sizeof(struct touch_rows_state) == 62, "blocks.py TOUCH_ROWS_STATE_SIZE");
+_Static_assert(__builtin_offsetof(struct touch_rows_state, menu) == 56, "test_mod_mailbox.py TOUCH_MENU");
 
 extern const struct touch_rows_data touch_rows_data;
 extern struct touch_rows_state touch_rows_state;
@@ -697,6 +699,13 @@ static u32 hire_menu(char *scene, char *rows, u32 hit)
         play(SOUND_CURSOR);
     }
     return menu_feedback(scene, rows, target);
+}
+
+/* Hunters for Hire runs as a menu (the hunter held still): what an Android build tells the app (mod_mailbox.h
+   SCREEN_HIRE_MENU, B235) */
+int touch_rows_hire_menu(void)
+{
+    return touch_rows_state.menu != 0;
 }
 
 /* mod_frame, each frame in every scene: while the menu is not busy, the hub's state the player sees (the panel a pick

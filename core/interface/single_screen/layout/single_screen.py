@@ -102,9 +102,10 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.data.paths import CURATED_DIR
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 from core.game.files.gui.lanl import LANL_TYPE_HASH, Animations, Property, parse_lanl
 from core.game.files.gui.lyt import CONTAINERS, LYT_TYPE_HASH, MAX_DEPTH, Layout, Pane, PaneKind, name_hash, parse_lyt
 from core.game.files.gui.png import read_png
@@ -139,7 +140,9 @@ STAGE_LAYOUTS = {"v00a01_map.arc": ("ui480", "ui481", "ui470", "ui471", "ui415")
 FILL_NAME = "ss_fill"    # the name of the sprite a `Fill` inserts
 CARRY_SUFFIX = "_ss"     # a `carry` pane's null is named after the pane
 # The name keyboard's backdrop: the game's own files, per region
-KEYBOARD_ARCS = ("system/swkbd/archive_eu/Common.arc", "system/swkbd/archive_us/Common.arc")
+# (MH4U: the European and the American region's; MH4G, the Japanese region's, has one folder, `archive`)
+KEYBOARD_ARCS = ("system/swkbd/archive_eu/Common.arc", "system/swkbd/archive_us/Common.arc",
+                 "system/swkbd/archive/Common.arc")
 KEYBOARD_BACKDROP = ("BG", "BG_P_bg_00")     # the layout, and its window (320 x 240, centred, the keyboard's grey)
 TOUCH_HALF_SIZE = (160.0, 120.0)   # the touch screen (320 x 240): what a backdrop is measured on
 TOP_HALF_SIZE = (SCREEN_HALF_WIDTH, SCREEN_HALF_HEIGHT)
@@ -944,9 +947,9 @@ def single_screen_files(rom: GameFiles, files: Mapping[str, bytes] | None = None
     out: dict[str, bytes] = {}
     offsets: dict[int, int] = {}
     found: set[str] = set()
-    for language in LANGUAGES:
+    for language in game_layout.languages():
         for name in ARCS:
-            path = f"{language}/data/{name}"
+            path = game_layout.lang_arc(language, name)
             raw = files.get(path) or rom.read(path)
             here = arc_settings(name, settings)
             for entry in parse_arc(raw).entries:
@@ -1010,7 +1013,7 @@ def keyboard_backdrop_files(rom: GameFiles, width: int | None = None) -> dict[st
 
 def single_screen_paths(mod_dir: Path) -> list[Path]:
     """Every file the mode can leave in a mod folder."""
-    return ([Path(mod_dir) / "romfs" / language / "data" / name for language in LANGUAGES
+    return ([Path(mod_dir) / "romfs" / game_layout.lang_arc(language, name) for language in game_layout.languages()
              for name in ARCS + WEAPON_ARCS + LOADING_ARCS]
             + [Path(mod_dir) / "romfs" / path for path in KEYBOARD_ARCS])
 

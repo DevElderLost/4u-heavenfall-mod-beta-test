@@ -419,7 +419,7 @@ CameraDistance = Enum("CameraDistance", {f"P{distance}": distance for distance i
 CAMERA_DISTANCE_GAME = next(iter(CameraDistance))
 
 PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autotarget_row", "single_screen",
-                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a", "trap_remove",
+                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a",
                    "camera_speed",
                    "camera_distance", "box_equipment", "system_keyboard", "damage_numbers",
                    "layered_equipment", "layered_by_rank", "rare_exchange", "smithy_view", "quality_of_life",
@@ -429,6 +429,9 @@ PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autota
                    "cheat_fov", "cheat_net_fix", "cheat_insta_kill", "cheat_raw_unbloat",
                    "cheat_aspect_allowed", "cheat_aspect_ratio", "cheats_enabled", "hd_pack",
                    "debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log")
+
+# Settings.mh4g_language's values: Klark231's English translation, or the game's own Japanese
+MH4G_LANGUAGES = ("eng", "jpn")
 
 # The debug options that place executable bytes (core/app/debug_options.py holds their patches; the Debug tab, main
 # edition only). A run with none of them on carries none of their bytes.
@@ -580,6 +583,10 @@ class Settings:
     # mod makes or changes (core/install/hd_textures.py); off, it removes them. Not in
     # the build: installs before the switch always wrote them
     hd_pack: bool = True
+    # Monster Hunter 4G (MH4U's Japanese release) only: the game's language, "eng" (Klark231's English translation,
+    # carried as a difference: core/interface/mh4g_english) or "jpn" (the game as it is, the mod's texts in Japanese).
+    # Chosen on the Install page, its default by the computer's language; MH4U ignores it
+    mh4g_language: str = "eng"
     # Holding B runs through the conversation windows: every page at once, the next one every other frame
     # (core/interface/fast_text/fast_text.py)
     fast_text: bool = False
@@ -587,9 +594,6 @@ class Settings:
     # quest rewards and the Wyporium's claim items panel, where A takes an item and the cursor goes on to the next
     # (core/gameplay/hold_a/hold_a.py)
     hold_a: bool = False
-    # A beside his own set trap, weapon sheathed, removes it, as in MH XX; the trap is lost (a row of the START menu's
-    # Mod Settings, Heavenfall's only; core/gameplay/trap_remove/trap_remove.py)
-    trap_remove: bool = False
     # The camera's top turning speed with the buttons: the cap of how long a turn has been held, 10 the game's own
     # (core/interface/mod_settings/mod_options.py CAMERA_CAP; its values in curated/mod_settings.json)
     camera_speed: int = 10

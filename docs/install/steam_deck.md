@@ -7,7 +7,7 @@
 ## What you need
 
 1. **Azahar**, installed in **Desktop Mode** (for example from the Discover store).
-2. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American) on the Deck, and optionally Monster Hunter XX (Japanese).
+2. Your own decrypted copy of Monster Hunter 4 Ultimate (European or American), or Monster Hunter 4G 1.2 (Rev 1) (Japanese), played in English with Klark231's translation, which the mod brings by itself, or in Japanese, on the Deck, and optionally Monster Hunter XX (Japanese).
 
 ## Steps
 

@@ -18,10 +18,11 @@ tests list them.
 
 from __future__ import annotations
 
+from core.game.files import game_layout
 import re
 from collections.abc import Callable
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 MIN_STEM = 3                 # an abbreviation keeps at least this many letters before its dot
 
 # The monsters' names when shortened, the same in every language ("Mizutsune" is always "Mizu."). Each one is a whole

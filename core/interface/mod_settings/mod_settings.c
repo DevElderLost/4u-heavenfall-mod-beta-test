@@ -20,6 +20,7 @@ functions from the game's menu code.
  *     own for 2 to 5 rows, ui020's of ours for 1 and 6 to 10, which this code shows in place of the game's while the
  *     list is open (and hides again on every way out: the game's own lists use the same groups). A list of 11 to 20
  *     rows has two pages: Left and Right turn them, and the menu's title bar says "1/2" or "2/2" instead of its "3/3";
+ *     A row may open nothing (SCREEN_INFO): it only shows its description, as each credit of Mod Settings > Other;
  *   - a screen: the aspect ratios (aspect_list.c) or an option's values (option_list.c), on the game's big list. The
  *     mod_list_* functions drive that widget (its groups, title, ten rows, cursor and pager) as FUN_0060bf60 and
  *     FUN_0061ae20 do for Weapon Controls, with ui020's two rows more, in the game's frame of eight rows or ui020's of
@@ -31,6 +32,9 @@ functions from the game's menu code.
  *
  * A 3DS title's top list leaves out its last rows, the Cheats group, until the launcher's flag file allows the cheats
  * (list_count, mod_options.c mod_cheats_allowed): the page is then exactly the one of a mod built with them.
+ * An Android build's lists leave out the rows of a feature its launcher's options turned off (mod_entry.launcher,
+ * mod_options.c mod_launcher_off), at any place in a list: its rows on the page are the shown ones (entry_at,
+ * list_count), and the cursor counts only those, so the page is the one of a build without the feature.
  *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM, linked with mod_settings.ld where it places the
  * block); the game's functions and variables are named in blocks.py GAME_SYMBOLS.
@@ -45,8 +49,8 @@ typedef short s16;
 
 #define ACTION 0x14             /* mod_settings.py ACTION */
 #define KIND 0x2F               /* mod_settings.py KIND */
-#define MAX_LISTS 14            /* mod_settings.py MAX_LISTS */
-#define MAX_TABLE 80            /* mod_settings.py MAX_TABLE */
+#define MAX_LISTS 24            /* mod_settings.py MAX_LISTS */
+#define MAX_TABLE 96            /* mod_settings.py MAX_TABLE */
 #define SUBLIST_ROWS 5          /* mod_settings.py SUBLIST_ROWS: the game's own lines of its small list */
 #define PAGE_LIST_ROWS 10       /* mod_settings.py LIST_PAGE_ROWS: a page of a small list */
 #define BIG_GAME_ROWS 8         /* the game's own lines of its big list; ui020 has two more (ten_rows.py) */
@@ -56,6 +60,7 @@ typedef short s16;
 #define SCREEN_OPTION 1
 #define SCREEN_RADIAL 2         /* the item wheel's Radial Menu screen (radial_editor.c) */
 #define SCREEN_HUD 3            /* HUD Layout's editor of one element, the row's argument (hud_editor.c) */
+#define SCREEN_INFO 4           /* none: a row that only shows its description (a credit of Mod Settings > Other) */
 #define BACK_CANCEL 1           /* a screen's frame: back to the list with the cancel sound, */
 #define BACK_QUIET 2            /* or with none (the screen played its own) */
 #define NO_ACTION 0xFF          /* FUN_00600658: a line with no action, the error sound on A */
@@ -145,11 +150,11 @@ enum { SMALL_FRAME_4, SMALL_FRAME_5, SMALL_STRIPS, SMALL_STRIPS_OURS, BIG_FRAME,
 
 struct mod_entry {
     u16 name, help;
-    u16 title;                  /* its screen's title */
+    u16 title;                  /* its screen's title; a list's row: the help while `arg`'s launcher options are off */
     u8 list;                    /* the list it opens, NO_LIST for a screen */
     u8 screen;
-    u8 arg;                     /* the screen's option */
-    u8 pad;
+    u8 arg;                     /* the screen's option; a list's row: the launcher's options of `title` (0: none) */
+    u8 launcher;                /* the launcher's options that take the row off the page while all are off (0: none) */
 };
 
 struct mod_list {
@@ -173,10 +178,10 @@ struct mod_settings_data {      /* the curated table (mod_settings.py settings_d
                                    (mod_options.c mod_cheats_allowed): 0 but in a 3DS title, which has the gate */
     u8 pad;
 };
-_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1026, "mod_settings.py settings_data");
-_Static_assert(sizeof(struct mod_settings_data) == 1028, "blocks.py MOD_SETTINGS_DATA_SIZE");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 900, "blocks.py MOD_SETTINGS_PANE_HASHES");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1016, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1226, "mod_settings.py settings_data");
+_Static_assert(sizeof(struct mod_settings_data) == 1228, "blocks.py MOD_SETTINGS_DATA_SIZE");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 1100, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1216, "blocks.py MOD_SETTINGS_PANE_HASHES");
 
 enum { LEVEL_LIST, LEVEL_SCREEN, LEVEL_TOUCH, LEVEL_CLOSE };
 #define CLOSE_MENU 3            /* a sub-screen frame's return value: FUN_005f6ae4 closes the menu (+0 = 3) */
@@ -234,9 +239,10 @@ void item_icon_small(void *any, void *cell, int item);          /* FUN_00c0e268 
 
 int aspect_screen_open(int title);                              /* aspect_list.c */
 int aspect_screen_frame(u32 pressed, u32 keys);                  /* aspect_list.c */
-int option_screen_open(int option, int title);                  /* option_list.c */
+int option_screen_open(int option, int title, int help);        /* option_list.c */
 int option_screen_frame(u32 pressed, u32 keys);                 /* option_list.c */
 int mod_cheats_allowed(void);                                   /* mod_options.c: the gate's flag allowed them */
+int mod_launcher_off(unsigned int bits);                        /* mod_options.c: the launcher turned them all off */
 int radial_editor_open(int title);                              /* radial_editor.c, the item wheel's block: only */
 int radial_editor_frame(char *menu, u32 pressed, u32 keys);     /* called from its row, which a mod has with it */
 void radial_editor_leave(void);                                 /* ... and from the close, only with its screen open */
@@ -459,29 +465,79 @@ static const struct mod_list *current_list(void)
     return &mod_settings_data.lists[mod_settings_state.list];
 }
 
+/* The row of `entry` is on the page: none of the launcher's options took it off */
+static int entry_shown(const struct mod_entry *entry)
+{
+    return !mod_launcher_off(entry->launcher);
+}
+
+/* The entry of the list's shown row `row` (the rows the launcher's options took off are skipped) */
+static const struct mod_entry *entry_at(const struct mod_list *list, int row)
+{
+    const struct mod_entry *entries = &mod_settings_data.entries[list->first];
+    int n;
+
+    for (n = 0; n < list->count; n++)
+        if (entry_shown(&entries[n]) && row-- == 0)
+            return &entries[n];
+    return entries;
+}
+
+/* The shown row of the list's entry `at` (an index in the whole list): the shown rows before it */
+static int shown_row(const struct mod_list *list, int at)
+{
+    int n, row = 0;
+
+    for (n = 0; n < at && n < list->count; n++)
+        row += entry_shown(&mod_settings_data.entries[list->first + n]);
+    return row;
+}
+
 static const struct mod_entry *current_entry(void)
 {
-    return &mod_settings_data.entries[current_list()->first + mod_settings_state.cursor];
+    return entry_at(current_list(), mod_settings_state.cursor);
+}
+
+/* The row's description: a list's own, or the one without what the launcher's options took off (the Interface list's
+ * without the Radial Menu, mod_settings.py "help_off") */
+static int help_of(const struct mod_entry *entry)
+{
+    return entry->list != NO_LIST && entry->arg != 0 && mod_launcher_off(entry->arg) ? entry->title : entry->help;
 }
 
 static void show_entry_help(void)
 {
-    facility_help(KIND_TEXT, mod_settings_data.file, current_entry()->help);
+    facility_help(KIND_TEXT, mod_settings_data.file, help_of(current_entry()));
 }
 
-/* A list's rows on the page: the top list without its last cheats_rows (the Cheats group, whose list comes after it in
- * the table) while the cheats are not allowed */
+/* A list's rows on the page: its shown rows (entry_shown), of the top list without its last cheats_rows (the Cheats
+ * group, whose list comes after it in the table) while the cheats are not allowed */
 static int list_count(const struct mod_list *list)
 {
+    int count = list->count;
+
     if (list == &mod_settings_data.lists[0] && mod_settings_data.cheats_rows != 0 && !mod_cheats_allowed())
-        return list->count - mod_settings_data.cheats_rows;
-    return list->count;
+        count -= mod_settings_data.cheats_rows;
+    return shown_row(list, count);
 }
 
 /* 1 from the pick until the player leaves (mod_options.c reads the cheats' flag only while it is 0) */
 int mod_settings_open(void)
 {
     return mod_settings_state.open;
+}
+
+/* 1 when the table has the Radial Menu's row, which a mod has only with the item wheel (mod_settings.py load_settings'
+ * `wheel`): mod_options.c applies the app's requests of the wheel's fields only then */
+int mod_settings_has_wheel(void)
+{
+    int at;
+
+    for (at = 0; at < MAX_TABLE; at++)
+        if (mod_settings_data.entries[at].name != 0 && mod_settings_data.entries[at].list == NO_LIST &&
+            mod_settings_data.entries[at].screen == SCREEN_RADIAL)
+            return 1;
+    return 0;
 }
 
 static int list_pages(void)
@@ -588,7 +644,7 @@ static void open_list(void)
         small_ours_up(rows);
     small_raise(rows);
     for (row = 0; row < rows; row++) {
-        int message = data->entries[list->first + first + row].name;
+        int message = entry_at(list, first + row)->name;
 
         if (row < SUBLIST_ROWS)
             start_sublist_text(row, KIND_TEXT, data->file, message);
@@ -947,7 +1003,9 @@ static int list_frame(char *menu, u32 pressed)
     if (pressed & KEY_B) {
         play(SOUND_CANCEL);
         if (current_list()->parent != NO_LIST) {
-            go_to_list(current_list()->parent, current_list()->parent_row);
+            int parent = current_list()->parent;
+
+            go_to_list(parent, shown_row(&mod_settings_data.lists[parent], current_list()->parent_row));
             return 0;
         }
         mod_settings_state.open = 0;
@@ -957,7 +1015,7 @@ static int list_frame(char *menu, u32 pressed)
         start_sublist_end();
         return 2;
     }
-    if (pressed & KEY_A) {
+    if ((pressed & KEY_A) && current_entry()->screen != SCREEN_INFO) {     /* A on a row that only shows text: nothing */
         const struct mod_entry *entry = current_entry();
 
         if (entry->list != NO_LIST) {
@@ -970,7 +1028,7 @@ static int list_frame(char *menu, u32 pressed)
         if (entry->screen == SCREEN_ASPECT)
             opened = aspect_screen_open(entry->title);
         else if (entry->screen == SCREEN_OPTION)
-            opened = option_screen_open(entry->arg, entry->title);
+            opened = option_screen_open(entry->arg, entry->title, entry->help);
         else if (entry->screen == SCREEN_RADIAL)
             opened = radial_editor_open(entry->title);
         else if (entry->screen == SCREEN_HUD)

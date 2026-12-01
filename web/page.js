@@ -8,8 +8,11 @@ const TEXTS = {
     tagline: "Crea el mod de pantalla única en tu navegador, sin instalar nada.",
     privacy: "Todo se hace en este dispositivo: tu juego no se sube a ningún sitio.",
     gameTitle: "1. Elige tu juego",
-    gameHelp: "Tu copia descifrada de Monster Hunter 4 Ultimate, europea o americana (.3ds, .cia, .zcci o .zcia). "
-      + "El archivo no se modifica.",
+    gameHelp: "Tu copia descifrada de Monster Hunter 4 Ultimate, europea o americana, o de Monster Hunter 4G 1.2 "
+      + "(Rev 1), la japonesa (.3ds, .cia, .zcci o .zcia). El archivo no se modifica.",
+    gameLanguage: "Idioma del juego",
+    gameLanguageEng: "Inglés (traducción de Klark231)",
+    gameLanguageJpn: "Japonés (日本語)",
     choose: "Elegir archivo",
     gameMissing: "¿No ves tu juego?",
     androidMissing: "Abre el menú lateral del selector y entra en el almacenamiento del móvil o en la tarjeta SD.",
@@ -26,6 +29,7 @@ const TEXTS = {
     engine: "Preparando el motor (la primera vez descarga unos 15 MB)…",
     checking: "Comprobando el juego…",
     gameGood: "✓ Monster Hunter 4 Ultimate, {region}: {name}",
+    gameGoodG: "✓ Monster Hunter 4G 1.2 (Rev 1): {name}. Está en japonés; en inglés lleva la traducción de Klark231.",
     gameBad: "✗ {problem}",
     optionsTitle: "2. Opciones",
     optionsHelp: "Las opciones por defecto valen para casi todo el mundo: pantalla única, HUD al 70 % e imagen más "
@@ -105,8 +109,11 @@ const TEXTS = {
     tagline: "Make the single-screen mod in your browser, with nothing to install.",
     privacy: "Everything happens on this device: your game is never uploaded.",
     gameTitle: "1. Choose your game",
-    gameHelp: "Your decrypted copy of Monster Hunter 4 Ultimate, European or American (.3ds, .cia, .zcci or .zcia). "
-      + "The file is never modified.",
+    gameHelp: "Your decrypted copy of Monster Hunter 4 Ultimate, European or American, or of Monster Hunter 4G 1.2 "
+      + "(Rev 1), the Japanese one (.3ds, .cia, .zcci or .zcia). The file is never modified.",
+    gameLanguage: "Game language",
+    gameLanguageEng: "English (Klark231's translation)",
+    gameLanguageJpn: "Japanese (日本語)",
     choose: "Choose file",
     gameMissing: "Can't see your game?",
     androidMissing: "Open the picker's side menu and go to your phone's storage or SD card.",
@@ -123,6 +130,8 @@ const TEXTS = {
     engine: "Getting the engine ready (the first time downloads about 15 MB)…",
     checking: "Checking the game…",
     gameGood: "✓ Monster Hunter 4 Ultimate, {region}: {name}",
+    gameGoodG: "✓ Monster Hunter 4G 1.2 (Rev 1): {name}. It is in Japanese; in English it carries Klark231's "
+      + "translation.",
     gameBad: "✗ {problem}",
     optionsTitle: "2. Options",
     optionsHelp: "The default options suit most players: single screen, the HUD at 70% and a sharper picture. Each "
@@ -202,9 +211,11 @@ const USA_TITLE = "0004000000126300";
 const STAGE_TEXTS = { rom: "stageRom", write: "stageWrite", zip: "stageZip" };
 const SAVED_OPTIONS = "heavenfall-beta-options";
 const SAVED_LANGUAGE = "heavenfall-beta-language";
+const SAVED_GAME_LANGUAGE = "heavenfall-beta-game-language";      // Monster Hunter 4G's: "eng" or "jpn"
 
 const page = {
   language: "en",
+  gameLanguage: "eng",    // Monster Hunter 4G's text language (Settings.mh4g_language)
   platform: "android",
   build: null,            // build.json
   options: null,          // options.json
@@ -279,6 +290,15 @@ function firstLanguage() {
   // the rule of the program (core/gui/i18n.py, language_for_locales)
   const tag = (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase();
   return tag.split("-")[0] === "es" ? "es" : "en";
+}
+
+// Monster Hunter 4G's language: the player's last choice, else the program's rule (core/gui/qt/state.py,
+// default_mh4g_language): Japanese on a device in Japanese, English otherwise
+function firstGameLanguage() {
+  const saved = savedJson(SAVED_GAME_LANGUAGE);
+  if (saved === "eng" || saved === "jpn") return saved;
+  const tag = (navigator.languages?.[0] ?? navigator.language ?? "").toLowerCase();
+  return tag.split("-")[0] === "ja" ? "jpn" : "eng";
 }
 
 // The device's install steps: a Steam Deck says only that it is Linux, so any Linux that is no Android opens on them.
@@ -503,8 +523,10 @@ const HANDLERS = {
   },
   checked({ result }) {
     page.game = result;
+    $("#game-language-row").hidden = !(result.ok && result.mh4g);
     if (result.ok) {
-      setStatus("#game-status", text("gameGood", { region: result.region, name: page.file.name }), "good");
+      setStatus("#game-status", text(result.mh4g ? "gameGoodG" : "gameGood", { region: result.region,
+                                                                             name: page.file.name }), "good");
       setStatus("#build-status", "");
       setState("ready");
     } else {
@@ -577,7 +599,7 @@ function showXx() {
   else setStatus("#xx-status", text("xxBad", { problem: page.xx.problem }), "bad");
 }
 
-// A mod made without (or with) MH XX is not the one asked for any more
+// A mod made without (or with) MH XX, or in another language of Monster Hunter 4G, is not the one asked for any more
 function xxChanged() {
   forgetMod();
   if (["built", "failed"].includes(document.body.dataset.state) && page.game?.ok) {
@@ -608,9 +630,17 @@ function removeXx() {
   drawDiagnostics();
 }
 
+function gameLanguageChanged() {
+  page.gameLanguage = $("#game-language").value;
+  save(SAVED_GAME_LANGUAGE, page.gameLanguage);
+  xxChanged();
+  drawDiagnostics();
+}
+
 function checkGame() {
   forgetMod();
   page.game = null;
+  $("#game-language-row").hidden = true;
   page.failure = null;
   setState("checking");
   setStatus("#game-status", page.worker ? text("checking") : text("engine"));
@@ -638,7 +668,8 @@ function startBuilding() {
   showElapsed();
   setState("building");
   theWorker().postMessage({ type: "build", file: page.file, xx: page.building.xx ? page.xxFile : null,
-                            personal: page.values, language: page.language });
+                            personal: page.values, language: page.language,
+                            gameLanguage: page.game?.mh4g ? page.gameLanguage : null });
   keepScreenOn();
 }
 
@@ -681,7 +712,9 @@ function drawDiagnostics() {
     `Memory of this device: ${navigator.deviceMemory ? `${navigator.deviceMemory} GB or more` : "unknown"}`,
     `Screen stays on: ${"wakeLock" in navigator ? "yes" : "no"}. Folder writing: ${"showDirectoryPicker" in window ? "yes" : "no"}.`,
   ];
-  if (page.file) lines.push(`Game: ${megabytes(page.file.size)}`);
+  if (page.file) {
+    lines.push(`Game: ${megabytes(page.file.size)}${page.game?.mh4g ? `, Monster Hunter 4G in ${page.gameLanguage}` : ""}`);
+  }
   if (page.xxFile) {
     lines.push(`MH XX: ${megabytes(page.xxFile.size)}, ${page.xx ? (page.xx.ok ? "used" : "refused") : "checking"}`);
   }
@@ -737,6 +770,7 @@ function connect() {
     checkXx();
   });
   $("#xx-remove").addEventListener("click", removeXx);
+  $("#game-language").addEventListener("change", gameLanguageChanged);
   $("#reset").addEventListener("click", () => {
     save(SAVED_OPTIONS, {});
     page.values = startingValues();
@@ -749,7 +783,9 @@ function connect() {
 
 async function start() {
   page.language = firstLanguage();
+  page.gameLanguage = firstGameLanguage();
   page.platform = firstPlatform();
+  $("#game-language").value = page.gameLanguage;
   connect();
   drawTexts();
   drawDiagnostics();

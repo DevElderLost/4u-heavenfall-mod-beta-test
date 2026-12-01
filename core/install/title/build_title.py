@@ -56,6 +56,8 @@ def title_for(rom: Path, current: Edition | None = None) -> tuple[str, str]:
     region = titles.mh4u_region(title_id)
     if region is None or not decrypted:
         raise TitleError(f"{Path(rom).name} is not a decrypted base MH4U (European or American)")
+    if region == titles.JPN:        # emulator only for now
+        raise TitleError("Monster Hunter 4G is supported on an emulator only, not yet as a title for a real 3DS")
     console = (current or edition()).console_title
     if console is None:
         raise TitleError("this edition has no title for a real 3DS")

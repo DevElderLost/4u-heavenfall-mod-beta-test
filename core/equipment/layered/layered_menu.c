@@ -480,7 +480,8 @@ static void panes_for(const u8 *menu)
 }
 
 /* FUN_009fd87c's box menu: the game's commands of this frame (the queue stays until FUN_00a46694 clears it next frame),
-   then the line's: its panes when the menu was shown, its help when the cursor came to it. */
+   then the line's: its panes when the menu was shown, its help when the cursor came to it. With Layered Gear off from
+   the launcher (layered_gone) the box has no line and its panes are the layout's, the game's: none is touched. */
 ARM void layered_box_commands(u32 scene, u8 *menu)
 {
     u32 queued = *(u32 *)(menu + MENU_QUEUED), shown = 0, cursor = 0, choices = 0, choice = 0;
@@ -494,7 +495,7 @@ ARM void layered_box_commands(u32 scene, u8 *menu)
         choices |= command == CMD_SHOW && word == WORD_CHOICES;
         choice |= command == CMD_CURSOR && word == WORD_CHOICES;
     }
-    if (shown)
+    if (shown && !layered_gone())
         panes_for(menu);
     if (cursor && !menu[MENU_COLUMN] && layered_box_is_line(menu, menu[MENU_LINE]) && menu[MENU_FRAME] & HELP_SHOWN)
         facility_help(HELP_LINE, MAKESHOP, D->msg_desc);

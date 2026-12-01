@@ -18,7 +18,6 @@
 GAME void card_to_info(u32 screen, const u8 *card, u8 *info);   /* FUN_009b9f30: the card shown -> its hunter's info */
 extern u8 card_hunter_info[];    /* the static info FUN_009fbd08 builds the card's hunter from */
 
-#define SAVE_CARDS 0x85A60       /* the save object: the own cards, CARD_SIZE each, one per slot */
 #define CARD_SIZE 0x1200
 #define GAME_CARD 0xA4           /* the game manager: the slot in play, so its card */
 #define DATA_GENDER 0x18         /* the save's data: the character's gender (0 male) */
@@ -60,7 +59,7 @@ static u8 *own_card(void)
     const u8 *game = game_control;
     if (!game || !save_control)
         return 0;
-    return (u8 *)save_control + SAVE_CARDS + game[GAME_CARD] * CARD_SIZE;
+    return (u8 *)save_control + SAVE_OWN_CARDS + game[GAME_CARD] * CARD_SIZE;
 }
 
 static u32 byte_sum(const u8 *at, u32 size)

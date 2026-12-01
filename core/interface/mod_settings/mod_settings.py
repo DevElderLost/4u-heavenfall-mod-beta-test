@@ -32,11 +32,14 @@ only data. Message indices come from `mod_texts`.
 
 import json
 import struct
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
+from functools import reduce
+from operator import or_
 from pathlib import Path
 
 from core.cheats.aspect_table import menu_ratios, ratio_text
 from core.game.data.paths import CURATED_DIR
+from core.game.executable import save_base
 from core.game.executable.blocks import ASPECT_LIST_DATA_SIZE, MOD_SETTINGS_DATA_SIZE, MOD_SETTINGS_PANE_HASHES
 from core.game.executable.code_space import (
     BASE_ADDRESS, COND_HI, COND_NE, CodeSpaceError, Layout, encode_branch, load_layout,
@@ -54,12 +57,13 @@ KIND = 0x2F                     # the menu's sub-screen kind (+0xA) while the li
 SUBLIST_ROWS = 5                # the game's own rows of its small list (FUN_0060caec, FUN_005e87b4, FUN_0060fbc0)
 LIST_PAGE_ROWS = 10             # a page of a small list: the game's rows and ui020's five more (ten_rows.py)
 MAX_ROWS = 2 * LIST_PAGE_ROWS   # a list's rows: two pages, with the page numbers in the menu's title bar
-MAX_LISTS = 14                  # the small lists the data block has room for (mod_settings.c)
-MAX_TABLE = 80                  # their rows, together: the top list and three full lists below it
+MAX_LISTS = 24                  # the small lists the data block has room for (mod_settings.c)
+MAX_TABLE = 96                  # their rows, together: the top list and four full lists below it
 NO_LIST = 0xFF                  # in a list: it has no parent; in an entry: it opens a screen
 # The screens an entry can open, by their number in mod_settings.c: the aspect ratios (aspect_list.c), an option's
-# values (option_list.c), the item wheel's (radial_editor.c) and HUD Layout's editor of one element (hud_editor.c)
-SCREENS = ("aspect_list", "option_list", "radial_menu", "hud_element")
+# values (option_list.c), the item wheel's (radial_editor.c), HUD Layout's editor of one element (hud_editor.c) and none
+# (a row that only shows its description: a credit, credits.py)
+SCREENS = ("aspect_list", "option_list", "radial_menu", "hud_element", "info")
 LIST_TEXTS = ("aspect_help", "aspect_row", "aspect_marked")      # struct aspect_list_data's, before the ratios' names
 LIST_ROWS = 10                  # a page of the big list: the game's 8 rows and ui020's two more (ten_rows.py)
 LINES_PER_PAGE = 8              # the lines of a page's table (FUN_005e8050)
@@ -113,26 +117,42 @@ def load_zone(path: Path = SETTINGS_FILE) -> dict:
 
 
 def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None = None, aspect: bool = True,
-                  wheel: bool = False, gated: Collection[str] = (), hud: Collection[str] = ()) -> dict:
+                  wheel: bool = False, gated: Collection[str] = (), hud: Collection[str] = (),
+                  credits: bool | None = None, launcher_rows: Mapping[str, int] | None = None) -> dict:
     """The curated table with each text as its message index: {"line": {"name", "help"}, "pager": (x, y) (the big
     list's), "entries": [row], "cheats_rows"}, where a row is {"name", "help", "title", "screen"} (and "option", the
     option's number, on the screen of its values) when it opens a screen and {"name", "help", "entries": [row]} when it
     opens another small list. `available`: the options the player's game can have (none: all); `aspect`: the aspect
     ratio's switch is on; `wheel`: the mod has the item wheel (interface/radial_menu); `hud`: the elements HUD Layout
-    has (interface/hud_elements: a row {"element": key} opens its editor, the element's number as its "option"). A
-    row of an option that is not available, the aspect ratio's row without its switch, the wheel's row without the
-    wheel, an element's row without it, and a list left with no row, are left out. `gated`: the options a 3DS title
-    shows only once the launcher's flag allows the cheats (mod_options.py patch_mod_options); "cheats_rows" is the
-    number of the top list's last rows that hold nothing else (the Cheats group), which the page leaves out until then
-    (0 without `gated`). Refuses a list with more rows than two pages of the small list, a screen the code does not
-    have, a place that is not two whole numbers, a text that is not one of its menu_texts, more lists or rows than the
-    data block holds, and a gated option whose top row holds other options or comes before one that does."""
+    has (interface/hud_elements: a row {"element": key} opens its editor, the element's number as its "option");
+    `credits`: a list's row with "credits" has the mod's Credits as its list's last row (credits.py; None: as the
+    edition has them), and its "credits_help" replaces its "help" then. A row of an option that is not available, the
+    aspect ratio's row without its switch, the wheel's row without the wheel, an element's row without it, the
+    Credits' without them, and a list left with no row, are left out. A row that opens the screen "info" opens nothing
+    (it has no title). `gated`: the options a 3DS title shows only once the launcher's flag allows the cheats
+    (mod_options.py patch_mod_options); "cheats_rows" is the number of the top list's last rows that hold nothing else
+    (the Cheats group), which the page leaves out until then (0 without `gated`). `launcher_rows` (an Android build:
+    mod_options.py LAUNCHER_ROWS): option -> the launcher's options (files.py LAUNCHER_OFF_*) that take its row off the
+    page while they are all off, as "launcher" in the row, and in a row that opens a list whose rows all have one (the
+    union: the list goes when every row in it does); a row that opens a screen is named by its name (the Radial Menu's,
+    mod_options.py WHEEL_ROW), and a list's help that speaks of the wheel ("wheel_help") keeps its plain help for while
+    the wheel's row is off ("help_off", "help_bits"). Refuses a list with more rows than two pages of the small list, a
+    screen the code does not have, a place that is not two whole numbers, a text that is not one of its menu_texts,
+    more lists or rows than the data block holds, a gated option whose top row holds other options or comes before one
+    that does, and a top list whose every row the launcher's options can take off."""
     from core.interface.hud_elements.hud_elements import ELEMENT_IDS
-    from core.interface.mod_settings.mod_options import OPTION_IDS, load_options
+    from core.interface.mod_settings.mod_options import OPTION_IDS, WHEEL_ROW, load_options
 
+    if credits is None:
+        from core.app.edition import edition
+
+        credits = edition().mod_credits
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     known = message_indices()
     options = {option["key"]: option for option in load_options(path)}
+    wheel_bits = (launcher_rows or {}).get(WHEEL_ROW, 0) if wheel else 0
+    if not 0 <= wheel_bits < 0x100:
+        raise ModSettingsError(f"the launcher's options of {WHEEL_ROW!r} do not fit a byte")
 
     def message(key: object) -> int:
         if key not in known:
@@ -151,8 +171,12 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
                 raise ModSettingsError(f"mod_settings.json: no option {entry['option']!r}")
             if available is not None and option["key"] not in available:
                 return None
-            return {"name": message(option["name"]), "help": message(option["help"]), "title": message(option["title"]),
+            made = {"name": message(option["name"]), "help": message(option["help"]), "title": message(option["title"]),
                     "screen": SCREENS.index("option_list"), "option": OPTION_IDS[option["key"]]}
+            bits = (launcher_rows or {}).get(option["key"], 0)
+            if not 0 <= bits < 0x100:
+                raise ModSettingsError(f"the launcher's options of {option['key']!r} do not fit a byte")
+            return {**made, "launcher": bits} if bits else made
         if (entry.get("aspect") and not aspect) or (entry.get("wheel") and not wheel):
             return None
         if "element" in entry:
@@ -162,18 +186,44 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
                 return None
         opens = entry["opens"]
         help_key = entry["wheel_help"] if wheel and "wheel_help" in entry else entry["help"]
+        help_key = entry["credits_help"] if credits and "credits_help" in entry else help_key
         texts = {"name": message(entry["name"]), "help": message(help_key)}
+        if help_key != entry["help"] and wheel_bits:     # the wheel off from the launcher: the help without it
+            texts = {**texts, "help_off": message(entry["help"]), "help_bits": wheel_bits}
         if "entries" in opens:
             inner = small_list(opens["entries"])
-            return {**texts, "entries": inner} if inner else None
+            if entry.get("credits") and credits:
+                inner.append(credits_row())
+                if len(inner) > MAX_ROWS:
+                    raise ModSettingsError(f"mod_settings.json: {entry['name']} has no room for the Credits' row")
+            if not inner:
+                return None
+            if all(made.get("launcher") for made in inner):
+                return {**texts, "entries": inner, "launcher": reduce(or_, (made["launcher"] for made in inner))}
+            return {**texts, "entries": inner}
         if opens.get("screen") not in SCREENS:
             raise ModSettingsError(f"mod_settings.json: {entry['name']} opens the screen {opens.get('screen')!r}, "
                                    f"one of {SCREENS} is needed")
+        if opens["screen"] == "info":
+            if "title" in opens or "element" in entry:
+                raise ModSettingsError(f"mod_settings.json: {entry['name']} opens nothing, it has no title")
+            return {**texts, "title": 0, "screen": SCREENS.index("info")}
         made = {**texts, "title": message(opens["title"]), "screen": SCREENS.index(opens["screen"])}
         if (opens["screen"] == "hud_element") != ("element" in entry):
             raise ModSettingsError(f"mod_settings.json: {entry['name']}: an element's row, and only one, opens "
                                    "hud_element")
-        return {**made, "option": ELEMENT_IDS[entry["element"]]} if "element" in entry else made
+        if "element" in entry:
+            made = {**made, "option": ELEMENT_IDS[entry["element"]]}
+        bits = (launcher_rows or {}).get(entry["name"], 0)
+        if not 0 <= bits < 0x100:
+            raise ModSettingsError(f"the launcher's options of {entry['name']!r} do not fit a byte")
+        return {**made, "launcher": bits} if bits else made
+
+    def credits_row() -> dict:
+        from core.interface.mod_settings import credits as credit_list     # never imported without the Credits
+
+        texts = {"name": message(credit_list.ROW), "help": message(credit_list.ROW_HELP)}
+        return {**texts, "entries": small_list(credit_list.credit_rows())}
 
     def place(key: str) -> tuple[int, int]:
         at = _value(raw, key)
@@ -184,6 +234,8 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
 
     line = _value(raw, "line")
     entries = small_list(_value(raw, "entries"))
+    if entries and all(made.get("launcher") for made in entries):
+        raise ModSettingsError("mod_settings.json: the launcher's options could take every row of the top list off")
     lift = _value(raw, "ten_row_raise")
     if not isinstance(lift, int) or isinstance(lift, bool) or not 0 <= lift < 0x100:
         raise ModSettingsError("mod_settings.json: ten_row_raise must be a whole number of pixels, 0 to 255")
@@ -219,8 +271,11 @@ def _gated_rows(entries: list[dict], gated: set[int]) -> int:
 
 def _flat_table(settings: dict) -> tuple[list[tuple], list[tuple]]:
     """The lists, top one first, as (first row, rows, parent list, its row), and their rows as (name, help, title, list,
-    screen, option): `list` is the list a row opens, NO_LIST for one that opens the screen `screen` (of the option
-    `option`, on the screen of its values). Refuses a table past MAX_LISTS or MAX_TABLE."""
+    screen, option, launcher): `list` is the list a row opens, NO_LIST for one that opens the screen `screen` (of the
+    option `option`, on the screen of its values); `launcher` the launcher's options that take the row off the page
+    (0: none). A row that opens a list has no title nor option: there its title is the help shown while the
+    launcher's options of its option's place (0: none) are all off ("help_off", "help_bits": the Interface list's help
+    without the Radial Menu). Refuses a table past MAX_LISTS or MAX_TABLE."""
     queue, lists, table = [(settings["entries"], NO_LIST, 0)], [], []
     for rows, parent, parent_row in queue:          # the queue grows from inside the loop
         index = len(lists)
@@ -228,9 +283,11 @@ def _flat_table(settings: dict) -> tuple[list[tuple], list[tuple]]:
         for at, row in enumerate(rows):
             if "entries" in row:
                 queue.append((row["entries"], index, at))
-                table.append((row["name"], row["help"], 0, len(queue) - 1, 0, 0))
+                table.append((row["name"], row["help"], row.get("help_off", 0), len(queue) - 1, 0,
+                              row.get("help_bits", 0), row.get("launcher", 0)))
             else:
-                table.append((row["name"], row["help"], row["title"], NO_LIST, row["screen"], row.get("option", 0)))
+                table.append((row["name"], row["help"], row["title"], NO_LIST, row["screen"], row.get("option", 0),
+                              row.get("launcher", 0)))
     if len(lists) > MAX_LISTS:
         raise ModSettingsError(f"mod_settings.json: {len(lists)} lists, the data block has room for {MAX_LISTS}")
     if len(table) > MAX_TABLE:
@@ -252,10 +309,10 @@ def settings_data(settings: dict | None = None, single_screen: bool = False) -> 
     """The block `mod_settings_data` (struct mod_settings_data in mod_settings.c): the page's line table, 8 of (u16
     file, u16 message), the first the line's and the rest the placeholder; the line's help, the placeholder and the file
     (u16 each); the pager's place (s16 x, y); MAX_LISTS of (u8 first row, rows, parent list, its row); MAX_TABLE of (u16
-    name, help, title, u8 list, screen, option, 0); then, 4-aligned, the name hashes of ten_rows.hashes() (u32 each:
-    the named panes, then each size's frame of ours in the small and the big list, 0 for the game's) and how far up a
-    small list goes by its first page's rows (u8 each: list_raises of the curated `ten_row_raise` in single-screen mode,
-    else 0), the top list's last rows shown only while the cheats are allowed (u8, "cheats_rows": 0 but in a 3DS
+    name, help, title, u8 list, screen, option, launcher); then, 4-aligned, the name hashes of ten_rows.hashes() (u32
+    each: the named panes, then each size's frame of ours in the small and the big list, 0 for the game's) and how far
+    up a small list goes by its first page's rows (u8 each: list_raises of the curated `ten_row_raise` in single-screen
+    mode, else 0), the top list's last rows shown only while the cheats are allowed (u8, "cheats_rows": 0 but in a 3DS
     title) and a pad. What is unused stays zero."""
     from core.interface.mod_settings import ten_rows
 
@@ -266,7 +323,7 @@ def settings_data(settings: dict | None = None, single_screen: bool = False) -> 
     data += struct.pack("<3H", settings["line"]["help"], PLACEHOLDER_MESSAGE, MENU_FILE)
     data += struct.pack("<2h", *settings["pager"])
     data += b"".join(struct.pack("<4B", *entry) for entry in lists).ljust(4 * MAX_LISTS, b"\0")
-    data += b"".join(struct.pack("<3H3BB", *entry, 0) for entry in table).ljust(10 * MAX_TABLE, b"\0")
+    data += b"".join(struct.pack("<3H4B", *entry) for entry in table).ljust(10 * MAX_TABLE, b"\0")
     data = data.ljust(-(-len(data) // 4) * 4, b"\0")
     hashes = struct.pack(f"<{len(ten_rows.hashes())}I", *ten_rows.hashes())
     if (len(data), len(data) + len(hashes)) != MOD_SETTINGS_PANE_HASHES:      # the leak detector's exemption
@@ -305,6 +362,7 @@ def patch_mod_settings(code: bytes, layout: Layout | None = None, settings: dict
         raise CodeSpaceError("the START menu's sites are not the update's words: already patched or another game")
     layout = layout or load_layout()
     out = bytearray(code)
+    save_base.place(out, layout)
     layout.place(out, STUB)
     layout.place(out, CODE)
     layout.place(out, DATA, settings_data(settings, single_screen))

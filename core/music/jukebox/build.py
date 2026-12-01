@@ -227,11 +227,12 @@ def supports(code: bytes) -> bool:
     return supports_jukebox(code) and supports_jukebox_save(code) and supports_jukebox_menu(code)
 
 
-def patch_executable(code: bytes, build: JukeboxBuild, layout: Layout | None = None) -> bytes:
+def patch_executable(code: bytes, build: JukeboxBuild, layout: Layout | None = None, launcher: bool = False) -> bytes:
     """`code` (the update's executable) with the jukebox: the engine and its data (patch.patch_jukebox, the build's
-    requests and menu), the card's hooks (save_patch), the menu's hooks and the page counter's place (menu_patch)."""
+    requests and menu), the card's hooks (save_patch), the menu's hooks and the page counter's place (menu_patch).
+    `launcher`: an Android build's, whose launcher's options can turn the jukebox off (patch.patch_jukebox)."""
     layout = layout or load_layout()
-    out = patch_jukebox(code, build.catalogue, build.requests, layout, menu=build.menu)
+    out = patch_jukebox(code, build.catalogue, build.requests, layout, menu=build.menu, launcher=launcher)
     out = patch_jukebox_save(out, layout)
     return patch_jukebox_menu(out, layout, counter=build.counter, counter_way=build.counter_way)
 

@@ -108,6 +108,10 @@ void hf_extras_set_card_mark(uint8_t *card);
  * changed. */
 int hf_extras_split_user(uint8_t *user, uint32_t size, uint32_t slot, const uint8_t *carry, uint32_t carry_size,
                          uint8_t *image, uint32_t image_size, uint32_t generation);
+/* The same where userN's hunter identity is at `identity_at` instead of HF_EXTRAS_USER_IDENTITY_AT (a game
+ * version whose own Guild Card is laid out otherwise: MH4G's, 0x48 earlier). */
+int hf_extras_split_user_at(uint8_t *user, uint32_t size, uint32_t slot, const uint8_t *carry, uint32_t carry_size,
+                            uint8_t *image, uint32_t image_size, uint32_t generation, uint32_t identity_at);
 int hf_extras_split_card(uint8_t *card, uint32_t size, uint32_t slot, const uint8_t *carry, uint32_t carry_size,
                          uint8_t *image, uint32_t image_size, uint32_t generation);
 
@@ -124,6 +128,8 @@ int hf_extras_split_card(uint8_t *card, uint32_t size, uint32_t slot, const uint
  * entry goes only among its own rows (ammo or items); an OR zone with a format byte is never mixed across formats.
  * The userN file's own identity is its hunter's; a card file joins with the hunter's `identity` (the userN file's). */
 int hf_extras_join_user(uint8_t *user, uint32_t size, uint32_t slot, uint8_t *image, uint32_t image_size);
+int hf_extras_join_user_at(uint8_t *user, uint32_t size, uint32_t slot, uint8_t *image, uint32_t image_size,
+                           uint32_t identity_at);
 int hf_extras_join_card(uint8_t *card, uint32_t size, const uint8_t *identity, uint32_t slot, uint8_t *image,
                         uint32_t image_size);
 

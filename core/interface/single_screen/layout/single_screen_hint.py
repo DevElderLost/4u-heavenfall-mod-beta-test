@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.game.data.paths import CURATED_DIR
 from core.interface.hud.build import LANGUAGES, GameFiles
@@ -94,7 +95,7 @@ class MapHint:
 
     def for_language(self, language: str) -> "MapHint":
         """The hint as `language`'s files get it: its own `right` when it has one."""
-        return replace(self, right=self.rights.get(language, self.right))
+        return replace(self, right=self.rights.get(game_layout.rules_language(language), self.right))
 
     @property
     def box(self) -> tuple[float, float]:
@@ -254,7 +255,7 @@ def scale_key_rows(layout: Layout, rows: KeyRow, language: str) -> None:
         x, y = row.position
         # a child at screen x X goes to 400 + s (X - 400) + shift (layout x grows to the left: screen x = 200 - x); the
         # row's own point is its top, which stays
-        row.position = (s * (x + SCREEN_WIDTH / 2) - SCREEN_WIDTH / 2 - shifts[language], y)
+        row.position = (s * (x + SCREEN_WIDTH / 2) - SCREEN_WIDTH / 2 - shifts[game_layout.rules_language(language)], y)
         row.scale = (s, s)
 
 
@@ -331,8 +332,8 @@ def map_hint_files(rom: GameFiles, files: Mapping[str, bytes] | None = None, hin
     rows = rows or key_row_settings()
     button = button or world_map_settings().open
     out = {}
-    for language in LANGUAGES:
-        path = f"{language}/data/core_lobby.arc"
+    for language in game_layout.languages():
+        path = game_layout.lang_arc(language, "core_lobby.arc")
         out[path] = hint_arc((files or {}).get(path) or rom.read(path), hint.for_language(language), button, rows,
                              language)
     return out

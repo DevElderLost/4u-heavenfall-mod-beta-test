@@ -2,7 +2,8 @@
 `mod_options_state`, and the unit mod_options.c of `mod_settings_code`).
 
 Each option has a list of values (curated mod_settings.json, `options`) and half a byte of the character's save zone
-(option_half; the zone counts only with the magic and the mod's version). A
+(option_half; an option of more than MAX_VALUES values also a half of the spare byte, wide_options; the zone counts
+only with the magic and the mod's version). A
 character with no choice, and the title screen, take the default the mod is installed with: the Settings field of the
 same name, what the player chose in the installer (it starts at gui_defaults.json's). An option with a `default` of its
 own in the curated file is the page's only: it has no Settings field, every edition's mod has it, and that value is its
@@ -52,6 +53,7 @@ from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import MOD_OPTIONS_DATA_SIZE, MOD_RAW_TABLE_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, load_layout
 from core.interface.mod_settings.mod_texts import message_indices
+from core.save.files import LAUNCHER_OFF_LAYERED, LAUNCHER_OFF_QOL
 
 SETTINGS_FILE = CURATED_DIR / "mod_settings.json"
 STUB, DATA, RAW_TABLE = "mod_options_stub", "mod_options_data", "mod_raw_table"
@@ -84,7 +86,8 @@ OPTION_IDS = {
     "cheat_aspect_18_9": 41, "cheat_damage_dealt": 42, "cheat_damage_taken": 43,
     # ... and the Charge Blade's guard point (cheats/guard_point/)
     "cheat_cb_guard_point": 44,
-    # Remove Traps (gameplay/trap_remove/; Heavenfall's only: Heavenfall Beta's presets leave it out)
+    # Remove Traps (gameplay/trap_remove/): a row of the Cheats group, where the edition does not build it in with no
+    # row (gui_presets.json built_in: Heavenfall's)
     "trap_remove": 45,
     # Autotarget (interface/autotarget/): the camera follows the Target Cam's monster
     "autotarget": 46,
@@ -92,6 +95,12 @@ OPTION_IDS = {
     "supply_no_delay": 47,
     # The item selector hidden until L, as with the touch screen's item bar (interface/mod_settings/mod_options_stub.s)
     "item_bar_hide": 48,
+    # The Cheats group's Long Sword spirit gauge as in MH Portable 3rd (cheats/spirit_gauge/)
+    "cheat_ls_spirit_gauge": 49,
+    # Kick (SELECT): at No, Select is the game's own while the game's START option is Menu (gameplay/select_kick/)
+    "select_kick": 50,
+    # The Cheats group's Advanced Quests that stop rotating, JamoMH's (cheats/quest_rotation/)
+    "cheat_quest_rotation": 51,
 }
 # The rows of a feature the installer chooses, which mean nothing without it: the row, the feature's Settings field
 # (or property)
@@ -103,9 +112,24 @@ FEATURE_ROWS = {"layered_looks": "layered_equipment",  # Layered Gear's switch (
                 # Autotarget, not where Heavenfall for Android's own lock-on follows (Settings.autotarget_row)
                 "autotarget": "autotarget_row"}
 CHEATS_ALLOWED = "cheats_allowed"   # the gate's variable (mod_options.c struct cheats_allowed)
-GATE_SIZE = 12                  # struct cheats_gate: two words of gated options, the retry's frames, a pad
+LAUNCHER_OPTIONS = "launcher_options"   # the launcher's options read (launcher_options.h struct launcher_options)
+MAILBOX = "mod_mailbox"   # Mod Settings in the app: the game's and the app's mailbox (mod_mailbox.h struct mod_mailbox)
+# The rows of a feature the launcher's options can turn off in an Android build: off, the row is not on the page, as in
+# a build without the feature (mod_settings.c entry_shown): the row -> its LAUNCHER_OFF_* (save/files.py)
+LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED}
+# The Radial Menu's row (a screen's row of mod_settings.json, by its name): the wheel is built with the quality-of-life
+# module, so the launcher's LAUNCHER_OFF_QOL takes it off with the module's options (patch_mod_options' `module`)
+WHEEL_ROW = "radial_menu"
+GATE_SIZE = 20                  # struct cheats_gate: two words of gated options, two of the module's, retry, `launcher`
 MAX_OPTIONS = 52                # the room (mod_options.c MOD_OPTIONS; mod_options_state.values): zone bytes 10-35
 MAX_VALUES = 15                 # a list of values (two pages): a value's place + 1 fits half a byte
+# A wide option, of more than MAX_VALUES values (the damage multipliers): its place + 1 keeps its high four bits in a
+# half of the zone's spare byte, after the options' bytes and before the item wheel's slots
+ZONE_SPARE_BYTE = 36
+WIDE_HALVES = (2 * ZONE_SPARE_BYTE, 2 * ZONE_SPARE_BYTE + 1)    # the wide options' second halves, in OPTION_IDS order
+MAX_WIDE_VALUES = 0xFE          # a wide option's place + 1 fits a byte
+NO_WIDE = 0xFF                  # struct wide_option's id where no option takes the half
+WIDE_SIZE = 2 * len(WIDE_HALVES)    # struct wide_option: the option's number, its second half
 PAYLOAD_WORDS = 2               # what a value writes or hands to a hook
 VALUE_POOL = 256                # the values of all the options together (mod_options.c MOD_POOL); the first is none
 ZONE_FIRST_BYTE = 10            # the options' first byte of the save zone (9: the ratio; the wheel's: 6-7, 37-47)
@@ -157,12 +181,21 @@ def option_half(number: int) -> int:
     return 2 * ZONE_FIRST_BYTE + number
 
 
+def wide_options(path: Path = SETTINGS_FILE) -> dict[str, int]:
+    """The options of more than MAX_VALUES values, each with the half of the zone's spare byte that keeps the high
+    four bits of its place + 1 (WIDE_HALVES, given in OPTION_IDS order, so that a build with or without one keeps the
+    others' halves)."""
+    wide = [option["key"] for option in load_options(path) if len(option["values"]) > MAX_VALUES]
+    return dict(zip(sorted(wide, key=OPTION_IDS.__getitem__), WIDE_HALVES))
+
+
 def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
     """The curated options: {"key", "name", "help", "title", "values": [{"name", "setting", "payload": [u32, u32]}]},
     and "default" for an option of the page only, in the order of the file (the title is the name, for a row without
     one of its own). Refuses an option the code has no number for, a repeated one, a list of values that is empty or
-    longer than MAX_VALUES, more values in all than the pool holds, a value with more than PAYLOAD_WORDS numbers or
-    both kinds of them, a default that is not one of its values' settings, and a text that is no menu text."""
+    longer than MAX_WIDE_VALUES, more options longer than MAX_VALUES than the zone's spare byte has halves for
+    (WIDE_HALVES), more values in all than the pool holds, a value with more than PAYLOAD_WORDS numbers or both kinds
+    of them, a default that is not one of its values' settings, and a text that is no menu text."""
     raw = json.loads(Path(path).read_text(encoding="utf-8")).get("options")
     entries = raw.get("value") if isinstance(raw, dict) else None
     if not isinstance(entries, list):
@@ -174,8 +207,8 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
             raise ModOptionsError(f"mod_settings.json: option {key!r} is unknown or repeated (OPTION_IDS)")
         seen.add(key)
         values = entry.get("values")
-        if not isinstance(values, list) or not 1 <= len(values) <= MAX_VALUES:
-            raise ModOptionsError(f"mod_settings.json: {key} must have 1 to {MAX_VALUES} values")
+        if not isinstance(values, list) or not 1 <= len(values) <= MAX_WIDE_VALUES:
+            raise ModOptionsError(f"mod_settings.json: {key} must have 1 to {MAX_WIDE_VALUES} values")
         title = entry.get("title", entry.get("name"))
         for text in (entry.get("name"), entry.get("help"), title, *(value.get("name") for value in values)):
             if text not in known:
@@ -194,6 +227,10 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
         options.append(option)
     if 1 + sum(len(option["values"]) for option in options) > VALUE_POOL:
         raise ModOptionsError(f"mod_settings.json: the options have more values than the pool holds ({VALUE_POOL - 1})")
+    wide = [option["key"] for option in options if len(option["values"]) > MAX_VALUES]
+    if len(wide) > len(WIDE_HALVES):
+        raise ModOptionsError(f"mod_settings.json: {', '.join(wide)} have more than {MAX_VALUES} values; the zone's "
+                              f"spare byte keeps the high bits of {len(WIDE_HALVES)} such options")
     return options
 
 
@@ -256,31 +293,50 @@ def cheats_retry(path: Path = SETTINGS_FILE) -> int:
     return frames
 
 
-def gate_data(gated: Collection[str] = (), path: Path = SETTINGS_FILE) -> bytes:
-    """struct cheats_gate (mod_options.c), the tail of `mod_options_data`: a bit per option of `gated`, the options that
-    are 0 while the launcher's flag has not allowed the cheats, and the frames between two reads of the flag (curated
-    `cheats_gate`); all zeros without one (every mod but a 3DS title's: the flag is never read)."""
-    if not gated:
-        return bytes(GATE_SIZE)
+def _mask(keys: Collection[str]) -> int:
     mask = 0
-    for key in gated:
+    for key in keys:
         mask |= 1 << OPTION_IDS[key]
-    return struct.pack("<2I2H", mask & 0xFFFFFFFF, mask >> 32, cheats_retry(path), 0)
+    return mask
+
+
+def gate_data(gated: Collection[str] = (), path: Path = SETTINGS_FILE, launcher: bool = False,
+              module: Collection[str] = ()) -> bytes:
+    """struct cheats_gate (mod_options.c), the tail of `mod_options_data`: a bit per option of `gated`, the options that
+    are 0 while the launcher's flag has not allowed the cheats, a bit per option of `module` (an Android build's: the
+    quality-of-life module's options, 0 while the launcher's options have the module off, LAUNCHER_OFF_QOL), the frames
+    between two reads of a launcher's file that got no answer (curated `cheats_gate`) and `launcher` (an Android build:
+    the launcher's options file is read too, launcher_frame); all zeros without either (every mod but a 3DS title's and
+    an Android build's: no file is read). Refuses `module` without `launcher`, and a `retry` the launcher's wait (a
+    byte, launcher_options.h) cannot hold."""
+    if module and not launcher:
+        raise ModOptionsError("the quality-of-life module's options are turned off by the launcher's options only")
+    if not gated and not launcher:
+        return bytes(GATE_SIZE)
+    retry = cheats_retry(path)
+    if launcher and retry > 0xFF:
+        raise ModOptionsError(f"mod_settings.json: cheats_gate's retry_frames {retry} is past the launcher's wait "
+                              "(255)")
+    mask, quality = _mask(gated), _mask(module)
+    return struct.pack("<4I2H", mask & 0xFFFFFFFF, mask >> 32, quality & 0xFFFFFFFF, quality >> 32, retry,
+                       int(launcher))
 
 
 def options_data(settings: Any, available: set[str] | frozenset[str] | list[str], path: Path = SETTINGS_FILE,
-                 gated: Collection[str] = ()) -> bytes:
+                 gated: Collection[str] = (), launcher: bool = False, module: Collection[str] = ()) -> bytes:
     """The block `mod_options_data` (struct mod_options_data in mod_options.c): the save zone's place, magic and
-    version, the value list's texts, per option (MAX_OPTIONS of them, in the order of OPTION_IDS) its count of values
-    (0: the mod does not have it), the default place, its first value in the pool and its half byte of the zone
-    (option_half), then the pool: each value's name and what it writes (PAYLOAD_WORDS words), the options' values one
-    after another from the second; the first is none (no name, zeros), which an option the mod lacks points at; last
-    the Cheats group's gate (gate_data of `gated`, options of `available`)."""
+    version, the value list's texts for a row and the row in use (its help line is the row's own description), per
+    option (MAX_OPTIONS of them, in the order of OPTION_IDS) its count of values (0: the mod does not have it), the
+    default place, its first value in the pool and its half byte of the zone (option_half), then the pool: each value's
+    name and what it writes (PAYLOAD_WORDS words), the options' values one after another from the second; the first is
+    none (no name, zeros), which an option the mod lacks points at; last the Cheats group's gate (gate_data of `gated`,
+    options of `available`, `launcher` and `module`, options of `available` too) and the wide options' second halves
+    (WIDE_HALVES: the option's number and its half, NO_WIDE for a half no option takes)."""
     from core.interface.mod_settings.mod_settings import load_zone
 
     zone, known = load_zone(path), message_indices()
-    data = struct.pack("<I4sH3H", zone["offset"], zone["magic"], zone["version"], known["option_help"],
-                       known["aspect_row"], known["aspect_marked"])
+    data = struct.pack("<I4s4H", zone["offset"], zone["magic"], zone["version"], known["aspect_row"],
+                       known["aspect_marked"], 0)
     by_id = {OPTION_IDS[option["key"]]: option for option in load_options(path) if option["key"] in available}
     names, payload = [0], [0] * PAYLOAD_WORDS
     for number in range(MAX_OPTIONS):
@@ -297,7 +353,12 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
     data += struct.pack(f"<{VALUE_POOL}H", *names) + struct.pack(f"<{PAYLOAD_WORDS * VALUE_POOL}I", *payload)
     if set(gated) - set(available):
         raise ModOptionsError(f"gated options the mod does not have: {sorted(set(gated) - set(available))}")
-    data += gate_data(gated, path)
+    if set(module) - set(available):
+        raise ModOptionsError(f"module options the mod does not have: {sorted(set(module) - set(available))}")
+    data += gate_data(gated, path, launcher, module)
+    wide = list(wide_options(path).items())
+    data += b"".join(struct.pack("<2B", OPTION_IDS[key], half) for key, half in wide)
+    data += struct.pack("<2B", NO_WIDE, 0) * (len(WIDE_HALVES) - len(wide))
     if len(data) != MOD_OPTIONS_DATA_SIZE:
         raise ModOptionsError(f"mod_options_data holds {MOD_OPTIONS_DATA_SIZE} bytes, the options make {len(data)}")
     return data
@@ -339,7 +400,7 @@ def supports_option(code: bytes, key: str) -> bool:
         return _static_ok(code, HONING_SITES)
     if key == "item_bar_hide":
         return _static_ok(code, (ITEM_BAR_MODE,))
-    if key == "trap_remove":    # imported only here: Heavenfall Beta carries no trap_remove module
+    if key == "trap_remove":
         from core.gameplay.trap_remove.trap_remove import supports_trap_remove
         return supports_trap_remove(code)
     from core.interface.system_keyboard.system_keyboard import supports_system_keyboard
@@ -373,6 +434,9 @@ def supports_option(code: bytes, key: str) -> bool:
     if key == "supply_no_delay":
         from core.gameplay.supply_box.supply_box import supports_supply_no_delay
         return supports_supply_no_delay(code)
+    if key == "select_kick":
+        from core.gameplay.select_kick.select_kick import supports_select_kick
+        return supports_select_kick(code)
     checks = {"touchless_target": supports_target_switch, "hold_a": supports_hold_a, "fast_text": supports_fast_text,
               "fast_gathering": supports_fast_gathering, "system_keyboard": supports_system_keyboard,
               "skip_death_camera": supports_death_camera_skip, "modern_camera": supports_modern_camera,
@@ -392,10 +456,13 @@ def _cheat_supports() -> dict[str, Any]:
     from core.cheats.guard_point.guard_point import CHEATS as GUARD_POINT, supports_guard_point
     from core.cheats.map_skills.map_skills import CHEATS as MAP_SKILLS, supports_map_skills
     from core.cheats.quest_timers.quest_timers import CHEATS as QUEST_TIMERS, supports_quest_timers
+    from core.cheats.quest_rotation.quest_rotation import CHEATS as QUEST_ROTATION, supports_quest_rotation
+    from core.cheats.spirit_gauge.spirit_gauge import CHEATS as SPIRIT_GAUGE, supports_spirit_gauge
     return {**dict.fromkeys((FLEX_OPTION, WHETSTONE_OPTION), supports_action_cancel),
             **dict.fromkeys(MAP_SKILLS, supports_map_skills), **dict.fromkeys(QUEST_TIMERS, supports_quest_timers),
             **dict.fromkeys(DAMAGE_MULTIPLIERS, supports_damage_multipliers),
-            **dict.fromkeys(GUARD_POINT, supports_guard_point),
+            **dict.fromkeys(GUARD_POINT, supports_guard_point), **dict.fromkeys(SPIRIT_GAUGE, supports_spirit_gauge),
+            **dict.fromkeys(QUEST_ROTATION, supports_quest_rotation),
             ASPECT_ROW: lambda code: supports_aspect_ratio(code, menu=False)}
 
 
@@ -406,28 +473,53 @@ def supports_mod_options(code: bytes) -> bool:
     return bl_target(code, FRAME_CALL) == FRAME_UPDATE and supports_mod_settings(code)
 
 
-def available_options(code: bytes, settings: Any, console: bool = False, cheats_gate: bool = False) -> list[str]:
+def available_options(code: bytes, settings: Any, console: bool = False, cheats_gate: bool = False,
+                      built_in: Collection[str] | None = None) -> list[str]:
     """The options the player's game can change during play, in the order of OPTION_IDS: the edition's
     (gui_presets.json, `in_game`) and the page's own (page_only_options), the ones a 3DS can use when `console`, those
-    of a feature the run has (FEATURE_ROWS) and those whose hooks the executable has. The Cheats group's only with the
+    of a feature the run has (FEATURE_ROWS) and those whose hooks the executable has, but those the edition builds in
+    with no row (`built_in`, default gui_presets.json's: built_in_options). The Cheats group's only with the
     settings' `cheats_enabled`, or with `cheats_gate` (a 3DS title: the group always there, behind the launcher's flag,
     patch_mod_options)."""
-    from core.app.presets import in_game_fields
+    from core.app.presets import built_in_fields, in_game_fields
     from core.app.settings import EMULATOR_ONLY
+    left_out = set(built_in_fields() if built_in is None else built_in)
     with_cheats = cheats_gate or getattr(settings, "cheats_enabled", False)
     cheats = cheat_options() if with_cheats else []     # the Cheats group: only with them
     wanted = [key for key in (*in_game_fields(), *page_only_options(), *cheats)
-              if not (console and key in EMULATOR_ONLY)
+              if not (console and key in EMULATOR_ONLY) and key not in left_out
               and (key not in FEATURE_ROWS or getattr(settings, FEATURE_ROWS[key]))]
     return sorted((key for key in wanted if supports_option(code, key)), key=OPTION_IDS.__getitem__)
 
 
+def built_in_options(code: bytes) -> list[str]:
+    """The options of the page that the edition builds in, always on and with no row (gui_presets.json `built_in`),
+    whose hooks the executable has: patch_mod_options' `built_in`."""
+    from core.app.presets import built_in_fields
+    return [key for key in built_in_fields() if supports_option(code, key)]
+
+
+def page_gates(available: Collection[str], wheel: bool = False, cheats_gate: bool = False, launcher: bool = False,
+               module: Collection[str] = ()) -> tuple[list[str], list[str], dict[str, int] | None]:
+    """What patch_mod_options' page leaves out until something allows it, for its `available`, `wheel`, `cheats_gate`,
+    `launcher` and `module`: (the gated cheats of `available`, the quality-of-life module's options of `available`
+    (an Android build's), load_settings' `launcher_rows`: None without `launcher`). The app's rows (app_rows.py) take
+    the same."""
+    gated = [key for key in available if key in cheat_options()] if cheats_gate else []
+    quality = [key for key in available if key in set(module)] if launcher else []
+    rows = {**LAUNCHER_ROWS, **dict.fromkeys(quality, LAUNCHER_OFF_QOL),
+            **({WHEEL_ROW: LAUNCHER_OFF_QOL} if wheel and module else {})} if launcher else None
+    return gated, quality, rows
+
+
 def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: Layout | None = None,
                       aspect: bool = False, wheel: bool = False, cheats_gate: bool = False,
-                      hud: Collection[str] = ()) -> bytes:
+                      launcher: bool = False, module: Collection[str] = (),
+                      hud: Collection[str] = (), built_in: Collection[str] = ()) -> bytes:
     """`code` (the update's executable) with the START menu's page for `available` options, each frame's read of them,
-    and the hooks of those that need one. The Settings field of an option is its installed default. `aspect`: the
-    aspect ratio's switch is on, so its row is in the page; `wheel`: the mod has the item wheel, so its Radial Menu
+    and the hooks of those that need one. The Settings field of an option is its installed default. `built_in`
+    (built_in_options): options the edition builds in with no row, whose hooks go straight to their blocks. `aspect`:
+    the aspect ratio's switch is on, so its row is in the page; `wheel`: the mod has the item wheel, so its Radial Menu
     row is (interface/radial_menu/radial_menu.py patches the wheel and its screens' data); `hud`: the elements of
     HUD Layout's list (interface/hud_elements/hud_elements.py patch_hud_elements, after this one, gives them their
     data and hooks). With the box's option a
@@ -437,18 +529,30 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     their hooks are there, but the page leaves the group out and their options are 0 until the launcher's flag file
     allows them, which the game reads once a launch through Heavenfall Beta's sidecars (save/beta_sidecar.c
     beta_cheats_flag: the run must also patch_beta_sidecar). Without it a mod is exactly as before: the group shows
-    and acts when `available` has its rows. Refuses an executable where a site is not the game's word."""
+    and acts when `available` has its rows.
+    `launcher` (an Android build): the game also reads
+    the launcher's options file once a launch through the sidecars (save/beta_sidecar.c beta_launcher_options: the run
+    must also patch_beta_sidecar) into the variable LAUNCHER_OPTIONS, which the features it can turn off read when
+    their own patch was given `launcher` too (music/jukebox/patch.py), and the page leaves out the rows of
+    LAUNCHER_ROWS while their feature is off. `module` (with `launcher`): the quality-of-life module's options (the
+    Beta's gui_presets.json install.modules), whose rows the page leaves out, and the Radial Menu's (WHEEL_ROW) with
+    `wheel`, and whose values are 0, the game's own, while the launcher's options have the module off
+    (LAUNCHER_OFF_QOL); those `available` lacks are skipped. With `launcher` the game also keeps the mailbox MAILBOX,
+    which the app's Mod Settings read and write (mod_mailbox.h; app_rows.py writes the rows file that names it).
+    Refuses an executable where a site is not the game's word."""
     from core.interface.mod_settings.mod_settings import load_settings, patch_mod_settings
     if not supports_mod_options(code):
         raise CodeSpaceError("the options' sites are not the update's words: already patched or another game")
     layout = layout or load_layout()
-    gated = [key for key in available if key in cheat_options()] if cheats_gate else []
-    table = load_settings(available=available, aspect=aspect, wheel=wheel, gated=gated, hud=hud)
+    gated, quality, rows = page_gates(available, wheel, cheats_gate, launcher, module)
+    table = load_settings(available=available, aspect=aspect, wheel=wheel, gated=gated, launcher_rows=rows, hud=hud)
     out = bytearray(patch_mod_settings(code, layout, table, bool(getattr(settings, "single_screen", False))))
     layout.place(out, STUB)
-    layout.place(out, DATA, options_data(settings, available, gated=gated))
+    layout.place(out, DATA, options_data(settings, available, gated=gated, launcher=launcher, module=quality))
     if gated:
         layout.reserve(out, CHEATS_ALLOWED)
+    if launcher:
+        layout.reserve(out, LAUNCHER_OPTIONS, MAILBOX)
     layout.place(out, RAW_TABLE, raw_table())
     layout.hook(out, FRAME_CALL, STUB, calls=FRAME_UPDATE)
     word = lambda value: value.to_bytes(4, "little")  # noqa: E731
@@ -496,9 +600,9 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
                        ("autotarget", patch_autotarget), ("skip_monster_intro", patch_intro_skip)):
         if key in available:
             out = bytearray(patch(bytes(out), layout, gated=True))
-    if "trap_remove" in available:  # imported only here: Heavenfall Beta carries no trap_remove module
+    if "trap_remove" in available or "trap_remove" in built_in:     # a cheat row, or built in with no gate
         from core.gameplay.trap_remove.trap_remove import patch_trap_remove
-        out = bytearray(patch_trap_remove(bytes(out), layout, gated=True))
+        out = bytearray(patch_trap_remove(bytes(out), layout, gated="trap_remove" in available))
     return patch_cheats_options(bytes(out), available, layout)
 
 
@@ -511,15 +615,19 @@ def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> b
     from core.cheats.guard_point.guard_point import patch_guard_point
     from core.cheats.map_skills.map_skills import patch_map_skills
     from core.cheats.quest_timers.quest_timers import patch_quest_timers
+    from core.cheats.quest_rotation.quest_rotation import patch_quest_rotation
+    from core.cheats.spirit_gauge.spirit_gauge import patch_spirit_gauge
     chosen = {key: OPTION_IDS[key] for key in available if key in OPTION_IDS}
     out = patch_map_skills(patch_quest_timers(code, chosen, layout), chosen, layout)
     out = patch_guard_point(patch_damage_multipliers(out, chosen, layout), chosen, layout)
+    out = patch_quest_rotation(patch_spirit_gauge(out, chosen, layout), chosen, layout)
     if FLEX_OPTION in chosen or WHETSTONE_OPTION in chosen:
         out = patch_action_cancel(out, layout, (chosen.get(FLEX_OPTION, NO_OPTION),
                                                 chosen.get(WHETSTONE_OPTION, NO_OPTION)))
     return out
 
 
-__all__ = ["OPTION_IDS", "available_options", "cheat_options", "cheats_retry", "default_value", "gate_data",
+__all__ = ["OPTION_IDS", "available_options", "built_in_options", "cheat_options", "cheats_retry", "default_value",
+           "gate_data",
            "load_options", "option_half", "options_data", "page_only_options", "patch_cheats_options",
            "patch_mod_options", "raw_table", "supports_mod_options", "supports_option"]

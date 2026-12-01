@@ -9,6 +9,7 @@ which makes the original call and uses the game's own button repeat (the GUI set
 Update's executable only.
 """
 
+from core.game.executable import session
 from core.game.executable.code_space import CodeSpaceError, Layout, bl_target, load_layout
 
 BLOCK = "hold_a"
@@ -22,6 +23,10 @@ RESULT_SCENE_CALLS = (0x65CAA4, 0x65CABC)   # in FUN_0065c5b8, which runs the sc
 CLAIM_SCENE = 0x5E5CB8        # FUN_005e5cb8(panel): the Wyporium's claim items panel, once per frame
 CLAIM_SCENE_CALLS = (0xA0A350, 0x9B74E4)    # in FUN_00a0a220 and in the function that redraws after a move
 CLAIM_TAKE = "hold_a_claim_take"           # the variable: the cell the last call's take emptied (hold_a.c)
+# The block's word hold_a_quest_shift: how much lower a version has the quest manager's item cells (the Field-Pouch
+# page's, the Felyne page's two tables and their count: hold_a.c Q_BAG, Q_FELYNES, Q_TABLES), measured on the result
+# scene FUN_00accd24 against MH4G's FUN_00aa8e30: 0xE2E6 against 0xDADE, 0xE386 against 0xDB7E, 0xF2AC against 0xEAA4
+QUEST_SHIFT = {"jpn_base": 0x808}
 
 # (block label, the game function the call is to, the calls it replaces, the gate of the START menu's options)
 HOOKS = (
@@ -46,6 +51,7 @@ def patch_hold_a(code: bytes, layout: Layout | None = None, gated: bool = False)
     layout = layout or load_layout()
     out = bytearray(code)
     layout.place(out, BLOCK)
+    session.note_version_data(layout.symbol(BLOCK, "hold_a_quest_shift"), QUEST_SHIFT)
     layout.reserve(out, CLAIM_TAKE)
     for label, callee, calls, gate in HOOKS:
         for at in calls:

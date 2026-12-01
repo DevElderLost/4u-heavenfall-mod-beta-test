@@ -12,10 +12,12 @@ the same ARCs) gets the screens' panes (menu_layout.py).
 """
 
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from core.game.files import game_layout
+from core.game.files.text import japanese
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.text.lmd import LMD_TYPE_HASH, parse_lmd, write_lmd
 from core.interface.hud.build import GameFiles
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
     from core.equipment.layered.felyne_looks import FelyneLooks
     from core.equipment.mhgen.looks import GenLooks
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 MAKESHOP_ARCS = ("core_lobby.arc", "core_arena.arc", "core_result.arc")
 MAKESHOP_FILE = 6        # E_makeshop among the lobby's message files (table at 0xF007E4)
 MESSAGE_BASE = 147       # the game's own messages in E_makeshop
@@ -98,9 +100,11 @@ def look_names(looks: Looks, lang: str, names: Mapping[str, Mapping[int, str]]) 
     """The menu line of every armor look in one language; "Nothing" (looks.NOTHING_KEY) is its word alone, being of
     every rank."""
     curated = load_curated()
-    overrides = {key: value[lang] for key, value in looks.names.items() if lang in value}
-    labels = armor_labels(looks.armor, names, tuple(curated["ranks"][lang]), curated["hunters"][lang], overrides,
-                          max_line=MAX_LINE)
+    key = game_layout.current().text_key(lang)     # the curated words of the files' language (MH4G: the chosen one)
+    overrides = {look: value[key] for look, value in looks.names.items() if key in value}
+    labels = armor_labels(looks.armor, names, tuple(game_layout.pick(curated["ranks"], lang)),
+                          game_layout.pick(curated["hunters"], lang), overrides, max_line=MAX_LINE,
+                          measure=japanese.measure(lang))
     labels = [overrides[look.key] if look.key == NOTHING_KEY else label for look, label in zip(looks.armor, labels)]
     return [label[:1].upper() + label[1:] for label in labels]
 
@@ -120,9 +124,9 @@ def weapon_name_messages(looks: Looks) -> list[int]:
 def weapon_label(key: str, look: WeaponLook, lang: str, names: Mapping[str, Mapping[int, str]]) -> str:
     """The line of a weapon look of class `key` in one language. `names`: weapon_names."""
     if look.weapon < 0:
-        return look.names.get(lang) or look.names["eng"]
+        return game_layout.text(look.names, lang)
     name = names[key][look.weapon]
-    return fit_label(name, str(look.number), MAX_LINE) if look.number else name
+    return fit_label(name, str(look.number), MAX_LINE, measure=japanese.measure(lang)) if look.number else name
 
 
 def gen_set_base(looks: Looks) -> int:
@@ -134,8 +138,9 @@ def gen_set_base(looks: Looks) -> int:
 def gen_set_labels(gen: "GenLooks", lang: str) -> list[str]:
     """The menu line of every Generations set in one language, named as the MH4U looks (armor_labels)."""
     curated = load_curated()
-    labels = armor_labels([s.look for s in gen.sets], gen.piece_names(lang), tuple(curated["ranks"][lang]),
-                          curated["hunters"][lang], max_line=MAX_LINE)
+    labels = armor_labels([s.look for s in gen.sets], gen.piece_names(game_layout.current().text_key(lang)),
+                          tuple(game_layout.pick(curated["ranks"], lang)), game_layout.pick(curated["hunters"], lang),
+                          max_line=MAX_LINE, measure=japanese.measure(lang))
     return [label[:1].upper() + label[1:] for label in labels]
 
 
@@ -164,23 +169,24 @@ def felyne_row_labels(felynes: "FelyneLooks", lang: str,
         armor = [part for part in ("head", "body") if part in row.pieces] or ["weapon"]
         return common_name(names[part][row.pieces[part]] for part in armor)
 
-    return numbered_labels([own(row) if row.pieces else row.names.get(lang) or row.names["eng"]
-                            for row in felyne_rows(felynes)])
+    return numbered_labels([own(row) if row.pieces else game_layout.text(row.names, lang)
+                            for row in felyne_rows(felynes)], japanese.measure(lang))
 
 
 def gen_weapon_labels(looks: list[WeaponLook], lang: str) -> list[str]:
     """The lines of one class's Generations weapon looks: MHGen's names (numbered_labels)."""
-    return numbered_labels([look.names.get(lang) or look.names["eng"] for look in looks])
+    return numbered_labels([game_layout.text(look.names, lang) for look in looks], japanese.measure(lang))
 
 
-def numbered_labels(names: list[str]) -> list[str]:
-    """`names` cut to MAX_LINE (abbreviate), from the second line alike on numbered as relic weapons are."""
+def numbered_labels(names: list[str], measure: Callable[[str], int] = len) -> list[str]:
+    """`names` cut to MAX_LINE (abbreviate; `measure`: its), from the second line alike on numbered as relic weapons
+    are."""
     seen: dict[str, int] = defaultdict(int)
     labels = []
     for name in names:
-        label = abbreviate(name, MAX_LINE)
+        label = abbreviate(name, MAX_LINE, measure)
         seen[label] += 1
-        labels.append(label if seen[label] == 1 else fit_label(name, str(seen[label]), MAX_LINE))
+        labels.append(label if seen[label] == 1 else fit_label(name, str(seen[label]), MAX_LINE, measure=measure))
     return labels
 
 
@@ -194,7 +200,7 @@ def layered_messages(looks: Looks, lang: str, names: Mapping[str, Mapping[int, s
     ui = load_curated()["ui"]
     custom = [weapon_label(key, look, lang, weapons) for key in STATE_WEAPONS for look in looks.weapons[key]
               if look.weapon < 0 or look.number]
-    ui_messages = [COUNTER if key == "counter" else ui[key][lang] for key in UI_KEYS]
+    ui_messages = [COUNTER if key == "counter" else game_layout.pick(ui[key], lang) for key in UI_KEYS]
     messages = ui_messages + look_names(looks, lang, names) + custom
     if gen is not None:
         messages += gen_set_labels(gen, lang)
@@ -207,7 +213,7 @@ def layered_messages(looks: Looks, lang: str, names: Mapping[str, Mapping[int, s
 def add_messages(arc: bytes, lang: str, messages: list[str | None]) -> bytes:
     """`arc` with `messages` appended to its E_makeshop (COUNTER: a message of the string slot)."""
     parsed = parse_arc(arc)
-    name = f"{lang}\\msg\\lobby\\E_makeshop_{lang}"
+    name = game_layout.entry(lang, f"msg\\lobby\\E_makeshop_{lang}")
     entry = next((e for e in parsed.entries if e.name == name and e.type_hash == LMD_TYPE_HASH), None)
     if entry is None:
         raise LayeredTextError(f"no {name} in the ARC")
@@ -234,21 +240,27 @@ def layered_text_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     files = files or {}
     looks = looks or load_looks()
     remove_room = max(len(text) for text in load_curated()["ui"]["remove"].values())
-    for lang in LANGUAGES:
-        common = files.get(f"{lang}/data/core_common.arc") or rom.read(f"{lang}/data/core_common.arc")
-        title = files.get(f"{lang}/data/core_title.arc") or rom.read(f"{lang}/data/core_title.arc")
+    for lang in game_layout.languages():
+        common_path = game_layout.lang_arc(lang, "core_common.arc")
+        title_path = game_layout.lang_arc(lang, "core_title.arc")
+        common = files.get(common_path) or rom.read(common_path)
+        title = files.get(title_path) or rom.read(title_path)
+        # MH4G keeps the status sheet (the try-on mark's) in core_quest alone (menu_layout.QUEST_LAYOUT, B266)
+        quest_path = game_layout.lang_arc(lang, "core_quest.arc")
+        quest = None if game_layout.current().western else (files.get(quest_path) or rom.read(quest_path))
         messages = layered_messages(looks, lang, piece_names(common, lang), weapon_names(common, lang), gen, felynes,
                                     felyne_piece_names(common, lang) if felynes is not None and felynes.game else None)
         for arc_name in MAKESHOP_ARCS:
-            path = f"{lang}/data/{arc_name}"
+            path = game_layout.lang_arc(lang, arc_name)
             raw = files.get(path) or rom.read(path)
-            arc = add_forge_screen(add_messages(raw, lang, messages), lang, common, title)
+            arc = add_forge_screen(add_messages(raw, lang, messages), lang, common, title, quest_arc=quest)
             yield path, add_box_row(arc, lang, MAX_LINE, remove_room)
 
 
 def layered_text_paths(mod_dir: Path) -> list[Path]:
     """Every file the option can leave in a mod folder."""
-    return [Path(mod_dir) / "romfs" / lang / "data" / name for lang in LANGUAGES for name in MAKESHOP_ARCS]
+    return [Path(mod_dir) / "romfs" / game_layout.lang_arc(lang, name)
+            for lang in game_layout.languages() for name in MAKESHOP_ARCS]
 
 
 def remove_layered_text_files(mod_dir: Path) -> None:

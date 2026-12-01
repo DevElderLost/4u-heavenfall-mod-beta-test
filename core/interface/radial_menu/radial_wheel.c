@@ -19,13 +19,15 @@
  *     the stick (radial_stick_hold, radial_choices.h): with the START menu open the update still runs, the buttons
  *     cleared and both sticks copied, so the hunter walks and the camera would turn;
  *   - firing: a use needs the stick under `rearm` since the wheel opened or last fired (a stick already out does
- *     nothing until it comes back), then `dwell` consecutive frames in one sector at `fire` or more; the character's
+ *     nothing until it comes back), then `dwell` frames in one sector at `fire` or more; the character's
  *     trigger says when it goes. Tilt: at once, once, and the wheel disarms. Flick: that sector is aimed and a clock of
  *     `flick_limit` starts; the item goes when the stick falls under `rearm` before the clock ends, and the push is
  *     cancelled if the clock ends first (nothing more until the stick is back at rest). Release: the same with no
  *     clock. An aimed push moved into another sector for `dwell` frames at `fire` aims that one, so the item used is
  *     the one pointed at when the stick is let go (aim_again). The stick counts as let go after `release` frames under
- *     `rearm` (one crossing the middle to the opposite slot is not); the flick's clock stops meanwhile. L let go with
+ *     `rearm` (one crossing the middle to the opposite slot is not); the flick's clock stops meanwhile. `dwell` and
+ *     `release` are frames at 30 per second, counted in the game's time (the hunter's frame delta: time_reached), so
+ *     they last as long at 60 frames per second (the Android app's default) as at 30. L let go with
  *     the stick still out cancels an aim; with the stick already back, the item goes. ZR: the stick only
  *     points; a press of ZR uses the slot in its direction from the magnitude at which the picture shows that slot in
  *     gold, once a press. The sector gives a slot (radial_data.sector_to_slot) and the slot an item (the save zone);
@@ -83,6 +85,8 @@
 typedef unsigned int u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
+
+#include "../../game/executable/save_layout.h"     /* SAVE_DATA: the save data's start in the save object */
 typedef int s32;
 
 #define GAME __attribute__((long_call))
@@ -90,11 +94,18 @@ typedef int s32;
 
 #include "radial_choices.h"
 #include "radial_craft.h"
+#include "../mod_settings/launcher_options.h"
+
+/* 1 in an Android build (radial_menu.py patch_radial_wheel's `launcher`), whose launcher's options can turn the
+   quality-of-life module off; 0 in every other, which never reads launcher_options. The wheel is built with the
+   module: off with it, the wheel is off as the character's on / off byte at off makes it (choices_read): the game's L
+   and stick (Mod Settings hides the module's rows, mod_options.c gated_off). */
+__attribute__((used, section(".rodata.radial_launcher"))) const volatile u8 radial_launcher = 0;
 
 struct radial_data {            /* the curated numbers (radial_menu.py wheel_data) */
     u32 fire;                   /* the magnitude that counts as chosen */
     u32 rearm;                  /* the magnitude the stick must be under to arm again */
-    u32 dwell;                  /* frames in one sector before a fire */
+    u32 dwell;                  /* frames at 30 per second in one sector before a fire (time_reached) */
     u32 zone_at;                /* the zone's offset in the save data */
     u32 magic;
     u8 version;
@@ -107,7 +118,8 @@ struct radial_data {            /* the curated numbers (radial_menu.py wheel_dat
     u8 sizes;                   /* how many sizes there are (1 to MAX_SIZES) */
     u8 trigger;                 /* the default trigger: 0 Tilt, 1 Flick, 2 Release, 3 ZR */
     u8 autocraft;               /* the default of Auto-Combine */
-    u8 release;                 /* frames under `rearm` before Flick and Release count the stick as let go */
+    u8 release;                 /* frames at 30 per second under `rearm` before Flick and Release count the stick
+                                   as let go (time_reached) */
     u32 flick_limit;           /* a float: a flick's window in the game's time; copied, never computed */
     u8 text;                    /* the default text size: an index of the curated draw_text_sizes */
     u8 texts;                   /* how many text sizes there are (1 to MAX_TEXTS) */
@@ -120,7 +132,7 @@ struct state {                  /* radial_state */
     u32 pending;                /* the pw of a request whose result is awaited, or 0 */
     u8 armed;                   /* the stick has been under `rearm` since the wheel opened or fired */
     u8 was_open;
-    u8 dwell;                   /* frames the stick has held `held` */
+    u8 spare;
     u8 held;                    /* that sector, or 0xFF */
     u32 queued;                 /* the pw an item waits for its sheathe in, or 0 */
     u32 queue_left;             /* a float: its time left, counted down by FUN_00b0709c */
@@ -131,8 +143,9 @@ struct state {                  /* radial_state */
     u8 aimed;                   /* the aimed sector */
     u32 aim_left;               /* a float: the flick's time left, counted down by FUN_00b0709c */
     u8 fired;                   /* Tilt: the sector used while the stick has stayed out since, or NO_SECTOR */
-    u8 resting;                 /* frames an aimed stick has been under `rearm` (the release's margin) */
-    u8 pad[2];
+    u8 pad[3];
+    float dwell;                /* the game's time (60ths of a second) the stick has held `held` */
+    float resting;              /* the game's time an aimed stick has been under `rearm` (the release's margin) */
 };
 
 struct debug {                  /* radial_debug, read from a save state (tools/inspect/citra_state.py) */
@@ -170,7 +183,7 @@ struct zr {                     /* radial_zr: the trigger ZR's hold on the butto
 };
 
 _Static_assert(sizeof(struct radial_data) == 0x40,"blocks.py RADIAL_DATA_SIZE, radial_menu.py wheel_data");
-_Static_assert(sizeof(struct state) == 36, "blocks.py radial_state");
+_Static_assert(sizeof(struct state) == 44, "blocks.py radial_state");
 _Static_assert(sizeof(struct debug) == 64, "blocks.py radial_debug");
 _Static_assert(sizeof(struct zr) == 8, "blocks.py radial_zr");
 
@@ -196,6 +209,8 @@ GAME u32 timer_step(u32 hunter, u32 *timer);                            /* FUN_0
 #define H(base, off) (*(u16 *)((base) + (off)))
 #define W(base, off) (*(u32 *)((base) + (off)))
 
+#define PLAYER_DELTA 0x14               /* hunter: the frame's time, a float in 60ths of a second (2.0 at 30 frames a
+                                           second, 1.0 at 60), which FUN_00b0709c takes from a timer */
 #define PLAYER_STATUS 0xE30             /* hunter -> p */
 #define PLAYER_WORK 0xA29C              /* hunter -> pw */
 #define P_WEAPON 0x31                   /* weapon type; 1 is Sword and Shield */
@@ -216,7 +231,6 @@ GAME u32 timer_step(u32 hunter, u32 *timer);                            /* FUN_0
 #define PW_FORBID 0x594                 /* 1 forbids items */
 #define PAD_ANGLE 0x32E
 #define PAD_MAGNITUDE 0x33A
-#define SAVE_DATA 0x5C                  /* the save data's start in the save object */
 
 #define ITEM_MODE 0x800u
 #define USE_COMMAND 0x800u
@@ -326,7 +340,8 @@ static int choices_read(struct choices *out)
     u32 trigger = flags >> FIELD_TRIGGER & TRIGGER_MASK, text = saved ? B(zone, ZONE_TEXT) & HALF_MASK : 0;
     out->position = position && position <= POSITIONS ? position - 1 : radial_data.position;
     out->size = size && size <= radial_data.sizes ? size - 1 : radial_data.size;
-    out->enabled = enabled ? enabled == 1 : radial_data.enabled;
+    out->enabled = radial_launcher && launcher_turned_off(LAUNCHER_OFF_QOL) ? 0
+                 : enabled ? enabled == 1 : radial_data.enabled;
     out->autocraft = autocraft ? autocraft == 1 : radial_data.autocraft;
     out->trigger = trigger && trigger <= TRIGGERS ? trigger - 1 : radial_data.trigger;
     for (u32 slot = 0; slot < WHEEL_SLOTS; slot++) {
@@ -392,16 +407,31 @@ ARM void radial_choose(u32 which, u32 value)
         B(zone, ZONE_TEXT) = (B(zone, ZONE_TEXT) & ~HALF_MASK) | ((value < radial_data.texts ? value : radial_data.text) + 1);
 }
 
+/* Adds the hunter's frame time to `*time` (60ths of a second); 1 once it has reached `frames` frames at 30 per second
+   less half a 60th: a frame whose measured time falls a little short still counts, so `frames` frames at 30 per
+   second reach it and twice as many at 60. ARM: the block is Thumb, its float code stays ARM */
+ARM static int time_reached(float *time, u32 hunter, u32 frames)
+{
+    *time += *(const float *)(hunter + PLAYER_DELTA);
+    return *time >= (float)frames * 2.0f - 0.5f;
+}
+
+/* Whether some time has been counted in `*time` (ARM, as above) */
+ARM static int time_counted(const float *time)
+{
+    return *time > 0.0f;
+}
+
 /* The state the wheel has while closed: nothing armed or counted. */
 static void at_rest(void)
 {
     radial_state.was_open = 0;
     radial_state.armed = 0;
-    radial_state.dwell = 0;
+    radial_state.dwell = 0.0f;
     radial_state.held = NO_SECTOR;
     radial_state.aim = AIM_NONE;
     radial_state.fired = NO_SECTOR;
-    radial_state.resting = 0;
+    radial_state.resting = 0.0f;
     radial_debug.open = 0;
 }
 
@@ -625,21 +655,21 @@ static void zr_frame(u32 p, const struct choices *choices)
 
 /* Flick and Release with a sector aimed: the stick held `dwell` frames in another sector at `fire` or more aims that
  * one instead, so the item used is the one pointed at when the stick is let go; the spring's way back (other sectors
- * for fewer frames, or under `fire`) aims nothing. A flick's window keeps counting from its first aim. The sector the
- * stick's release would use */
-static u32 aim_again(u32 sector, u32 magnitude)
+ * for fewer frames, or under `fire`) aims nothing. A flick's window keeps counting from its first aim. `delta`: this
+ * hunter's frame time. The sector the stick's release would use */
+static u32 aim_again(u32 hunter, u32 sector, u32 magnitude)
 {
     if (magnitude < radial_data.fire || sector == radial_state.aimed) {
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
         radial_state.held = NO_SECTOR;
         return radial_state.aimed;
     }
     if (radial_state.held != sector) {
         radial_state.held = sector;
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
     }
-    if (++radial_state.dwell >= radial_data.dwell) {
-        radial_state.dwell = 0;
+    if (time_reached(&radial_state.dwell, hunter, radial_data.dwell)) {
+        radial_state.dwell = 0.0f;
         radial_state.held = NO_SECTOR;
         radial_state.aimed = sector;
     }
@@ -667,7 +697,7 @@ __attribute__((noinline)) static u32 wheel_frame(u32 hunter, const struct choice
     }
     if (!(W(p, P_ACTIONS) & ITEM_MODE) || (choices && !choices->enabled)) {
         /* L let go while a let-go stick rests out its margin: the stick came back first, the aimed item goes */
-        if (radial_state.aim == AIM_AIMED && radial_state.resting && !(choices && !choices->enabled))
+        if (radial_state.aim == AIM_AIMED && time_counted(&radial_state.resting) && !(choices && !choices->enabled))
             fire(hunter, p, pw, radial_state.aimed, choices);
         at_rest();
         return NO_SECTOR;
@@ -675,11 +705,11 @@ __attribute__((noinline)) static u32 wheel_frame(u32 hunter, const struct choice
     if (!radial_state.was_open) {
         radial_state.was_open = 1;
         radial_state.armed = 0;
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
         radial_state.held = NO_SECTOR;
         radial_state.aim = AIM_NONE;
         radial_state.fired = NO_SECTOR;
-        radial_state.resting = 0;
+        radial_state.resting = 0.0f;
     }
     u32 pad = pad_control;
     u32 angle = pad ? H(pad, PAD_ANGLE) : 0, magnitude = pad ? H(pad, PAD_MAGNITUDE) : 0;
@@ -702,24 +732,24 @@ __attribute__((noinline)) static u32 wheel_frame(u32 hunter, const struct choice
         radial_state.aim = AIM_NONE;
     int out = magnitude >= radial_data.rearm;
     if (out)
-        radial_state.resting = 0;
+        radial_state.resting = 0.0f;
     if (out && radial_state.aim == AIM_AIMED && trigger == TRIGGER_FLICK &&
         timer_step(hunter, &radial_state.aim_left)) {   /* the clock counts the time the stick is out */
         radial_state.aim = AIM_SPENT;
         radial_debug.cancels++;
     }
     if (!out) {
-        /* An aimed stick under `rearm` for fewer than `release` frames may be crossing the middle to the opposite slot:
+        /* An aimed stick under `rearm` for less than `release` frames may be crossing the middle to the opposite slot:
            not let go yet, the aim and its gold kept */
-        if (radial_state.aim == AIM_AIMED && ++radial_state.resting < radial_data.release) {
-            radial_state.dwell = 0;
+        if (radial_state.aim == AIM_AIMED && !time_reached(&radial_state.resting, hunter, radial_data.release)) {
+            radial_state.dwell = 0.0f;
             radial_state.held = NO_SECTOR;
             return radial_state.aimed;
         }
-        radial_state.resting = 0;
+        radial_state.resting = 0.0f;
         u32 aimed = radial_state.aim == AIM_AIMED ? radial_state.aimed : NO_SECTOR;
         radial_state.armed = 1;
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
         radial_state.held = NO_SECTOR;
         radial_state.aim = AIM_NONE;
         radial_state.fired = NO_SECTOR;
@@ -728,20 +758,20 @@ __attribute__((noinline)) static u32 wheel_frame(u32 hunter, const struct choice
         return NO_SECTOR;
     }
     if (radial_state.aim == AIM_AIMED)
-        return aim_again(sector, magnitude);
+        return aim_again(hunter, sector, magnitude);
     if (!radial_state.armed || magnitude < radial_data.fire) {
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
         radial_state.held = NO_SECTOR;
         return radial_state.fired;
     }
     if (radial_state.held != sector) {
         radial_state.held = sector;
-        radial_state.dwell = 0;
+        radial_state.dwell = 0.0f;
     }
-    if (++radial_state.dwell < radial_data.dwell)
+    if (!time_reached(&radial_state.dwell, hunter, radial_data.dwell))
         return sector;
     radial_state.armed = 0;
-    radial_state.dwell = 0;
+    radial_state.dwell = 0.0f;
     radial_state.held = NO_SECTOR;
     if (trigger == TRIGGER_TILT) {
         radial_state.fired = sector;

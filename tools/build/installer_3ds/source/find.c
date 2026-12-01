@@ -27,7 +27,7 @@ int find_dump(const FileApi *api, const char *const *dirs, size_t ndirs, uint64_
               int *seen_other) {
     int encrypted = 0;
     size_t d;
-    if (seen_other) *seen_other = 0;
+    if (seen_other) *seen_other = FIND_SEEN_NONE;
     for (d = 0; d < ndirs; d++) {
         DIR *dir = opendir(dirs[d]);
         struct dirent *e;
@@ -41,13 +41,16 @@ int find_dump(const FileApi *api, const char *const *dirs, size_t ndirs, uint64_
             if (api->open(api->ctx, path, &h, &size)) continue;
             rc = size >= DUMP_IDENTIFY_BYTES ? dump_identify(api->read, api->ctx, h, &id, NULL) : TITLE_E_FORMAT;
             api->close(api->ctx, h);
+            if (rc == TITLE_E_GAME && id == DUMP_ID_MH4G && seen_other && !*seen_other && (!want_id || is_mh4u(want_id)))
+                *seen_other = FIND_SEEN_MH4G;   /* named unless the other region's MH4U is there */
             if ((rc == TITLE_OK || rc == TITLE_E_ENCRYPTED) && !wanted(id, want_id)) {
-                if (rc == TITLE_OK && seen_other && is_mh4u(id) && is_mh4u(want_id)) *seen_other = 1;
+                if (rc == TITLE_OK && seen_other && is_mh4u(id) && is_mh4u(want_id)) *seen_other = FIND_SEEN_REGION;
                 continue;
             }
             if (rc == TITLE_E_ENCRYPTED) encrypted = 1;
             if (rc == TITLE_OK) {
                 closedir(dir);
+                if (seen_other) *seen_other = FIND_SEEN_NONE;   /* said only when none was usable */
                 if (strlen(path) >= cap) return TITLE_E_FORMAT;
                 strcpy(out, path);
                 return TITLE_OK;

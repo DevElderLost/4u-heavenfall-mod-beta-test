@@ -203,11 +203,14 @@ def hide_skin_patch(arc: Arc, records: dict[int, str]) -> None:
 # ----- the additive shells ------------------------------------------------------------------------------------------
 
 
-def additive_meshes(mod: bytes, mrl: bytes, records: dict[int, str]) -> list[int]:
+def additive_meshes(mod: bytes, mrl: bytes, records: dict[int, str], keep: Collection[int] = ()) -> list[int]:
     """The numbers of the meshes of `mod` drawn with an additive material of `mrl` (any class, convert.is_additive of
-    its blend state; `records`: the shader package's), masked or not: a converted piece keeps no glow."""
+    its blend state; `records`: the shader package's), masked or not: a converted piece keeps no glow. `keep`: material
+    classes whose additive meshes are
+    left out of the list (the painted glows of "Painted glows kept")."""
+    classes = convert.material_classes(mrl) if keep else {}
     additive = {name_hash for name_hash, (_, blend) in convert.material_blends(mrl, records).items()
-                if convert.is_additive(blend)}
+                if convert.is_additive(blend) and classes.get(name_hash) not in keep}
     return [mesh for mesh, name_hash in enumerate(_mesh_materials(mod)) if name_hash in additive]
 
 
@@ -276,10 +279,11 @@ def material_list(arc: Arc, mod: ArcEntry) -> ArcEntry | None:
     return next((e for e in mrls if e.name == mod.name), mrls[0] if mrls else None)
 
 
-def hide_additive(arc: Arc, records: dict[int, str]) -> int:
+def hide_additive(arc: Arc, records: dict[int, str], keep: Collection[int] = ()) -> int:
     """Hide the additive meshes (additive_meshes) of each model in archive `arc`, read in its own material list
     (`records`: MH4U's shader package's; hide_apart): an additive pass over a converted piece is a white veil and a halo
-    at any strength of its colours, masked or not.
+    at any strength of its colours, masked or not,
+    but for the material classes of `keep` (the painted glows of a curated weapon, "Painted glows kept").
     Returns how many meshes. ValueError when a mesh that stays reads a vertex or a strip place of one that is hidden
     (hiding would damage it): that happens in no piece of MH XX's gear."""
     hidden = 0
@@ -287,7 +291,7 @@ def hide_additive(arc: Arc, records: dict[int, str]) -> int:
         mrl = material_list(arc, entry) if entry.type_hash == convert.MOD else None
         if mrl is None:
             continue
-        shells = additive_meshes(entry.data, mrl.data, records)
+        shells = additive_meshes(entry.data, mrl.data, records, keep)
         if shells:
             entry.data = hide_apart(entry.data, shells, "additive")
             hidden += len(shells)

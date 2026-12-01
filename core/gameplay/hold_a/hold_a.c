@@ -15,10 +15,15 @@
  *       them see a new press.
  *   hold_a_rewards(scene, ...)       0x65CAA4 and 0x65CABC in FUN_0065c5b8, instead of the calls to FUN_00accd24 (the
  *       quest result scene, scene = *0xEF32B4: +4 the page, +5 the page's step, the cursor column +0x1CA and row
- *       +0x1CB of an 8 x 6 grid of {u16 item, s16 count} at +0x4A (page 1) or +0x10A). On the item pages' "Take Items"
- *       and "Send to Item Box" steps (+5 = 2 and 3) the A repeat tick is put into the pad's pressed word (+0x348) for
- *       the call and taken out after it; when the cell the cursor was on is empty afterwards (the whole stack was
- *       taken) and the step is the same, the cursor goes to the next cell with an item, in row order, wrapping.
+ *       +0x1CB). The item pages' cells, {u16 item, s16 count}: pages 1 and 2 an 8 x 6 grid at scene +0x4A / +0x10A;
+ *       page 3 (Field-Pouch Items) one row of 8 at the quest manager's +0xE2E6 (the game reads the column alone);
+ *       page 4 (Felyne Palicoes) two tables of 8 x 2 at the manager's +0xE386 + table * 0x40, one after the other (cell =
+ *       column + row * 8, rows 0-1 the first table, 2-3 the second), of which the game's cursor reaches 2 x n rows
+ *       (n = the manager's +0xF2AC, 1 when the scene's +0x17ED is 1 with two). On their "Take Items" and "Send to
+ *       Item Box" steps (+5 = 2 and 3) the A repeat tick is put into the pad's pressed word (+0x348) for the call and
+ *       taken out after it; when the cell the cursor was on is empty afterwards (the whole stack was taken) and the
+ *       step is the same, the cursor goes to the next cell with an item the cursor can reach, in row order, wrapping,
+ *       and +9 asks the page to be drawn again (FUN_00acc8ac at the end of the next call).
  *   hold_a_claim(panel)              0xA0A350 and 0x9B74E4, instead of the calls to FUN_005e5cb8 (the Wyporium's "Claim
  *       Items" panel, panel = *0xED2E40: +0x5C the step, 1 "Take Items" and 2 "Send to Item Box", the cursor column
  *       +0x5D (byte) and row +0x6E (halfword), the cells' index +0x6C = row * columns + column, columns +0x94, cells +0x88,
@@ -67,8 +72,16 @@ typedef signed char s8;
 #define S_CURSOR_ROW 0x1CB
 #define S_CELLS_1    0x4A
 #define S_CELLS_2    0x10A
+#define S_ONE_TABLE  0x17ED     /* 1: the Felyne page shows one table when there are two */
 #define S_COLUMNS    8
 #define S_CELLS      48
+#define PAGE_BAG     3          /* Field-Pouch Items */
+#define PAGE_FELYNES 4
+#define Q_BAG        (0xE2E6 - hold_a_quest_shift)     /* the quest manager: page 3's cells */
+#define BAG_CELLS    8
+#define Q_FELYNES    (0xE386 - hold_a_quest_shift)     /* page 4's two tables, 0x40 bytes apart */
+#define Q_TABLES     (0xF2AC - hold_a_quest_shift)     /* u8: how many Felyne tables */
+#define TABLE_CELLS  16
 #define STEP_TAKE    2
 #define STEP_SEND    3
 
@@ -83,8 +96,13 @@ typedef signed char s8;
 
 extern u8 *const pad_control;           /* the variable holding the pad object */
 extern u8 *const game_control;          /* the variable holding sGameControl */
+extern u8 *const quest_manager_4u;      /* the variable holding the quest manager */
 /* 0, or the cell the last hold_a_claim's take emptied + 1 (bits 0-15) and its step (bits 16-23) */
 extern u32 hold_a_claim_take;
+
+/* How much lower the quest manager's cells lie in this version than in the update's: 0, and 0x808 in MH4G (the patch
+ * notes it for that version: gameplay/hold_a/hold_a.py). volatile: kept as a word to patch. */
+const volatile u32 hold_a_quest_shift = 0;
 
 /* Game functions */
 void hunter_item_mode(u8 *hunter);                          /* FUN_00b28f54 */
@@ -140,15 +158,44 @@ __attribute__((used, section(".text.entry"))) void hold_a_field(u8 *hunter)
     hunter_item_mode(hunter);
 }
 
+/* The cells of the result scene's item page `page`, and in `count` how many of them the game's cursor reaches; 0 for
+ * a page without item cells */
+static u8 *reward_cells(u8 *scene, u32 page, s32 *count)
+{
+    u8 *qm = quest_manager_4u;
+    *count = 0;
+    if (page == 1 || page == 2) {
+        *count = S_CELLS;
+        return scene + (page == 1 ? S_CELLS_1 : S_CELLS_2);
+    }
+    if (!qm)
+        return 0;
+    if (page == PAGE_BAG) {
+        *count = BAG_CELLS;
+        return qm + Q_BAG;
+    }
+    if (page == PAGE_FELYNES) {
+        u32 tables = U8(qm, Q_TABLES);
+        if (U8(scene, S_ONE_TABLE) == 1 && tables == 2)
+            tables = 1;                         /* the game's own rule for the rows its cursor reaches */
+        if (tables > 2)
+            tables = 2;
+        *count = (s32)tables * TABLE_CELLS;
+        return qm + Q_FELYNES;
+    }
+    return 0;
+}
+
 __attribute__((used, section(".text.entry"))) u32 hold_a_rewards(u8 *scene, u32 b, u32 c)
 {
     u8 *pad = pad_control;
     u32 page = scene ? U8(scene, S_PAGE) : 0, step = scene ? U8(scene, S_STEP) : 0, injected = 0;
-    u8 *cells = scene ? scene + (page == 1 ? S_CELLS_1 : S_CELLS_2) : 0;
-    s32 at = -1;
-    if ((page == 1 || page == 2) && (step == STEP_TAKE || step == STEP_SEND)) {
-        s32 column = (s8)U8(scene, S_CURSOR_COL), row = (s8)U8(scene, S_CURSOR_ROW);
-        if (column >= 0 && column < S_COLUMNS && row >= 0 && column + row * S_COLUMNS < S_CELLS
+    s32 count = 0, at = -1;
+    u8 *cells = scene && (step == STEP_TAKE || step == STEP_SEND) ? reward_cells(scene, page, &count) : 0;
+    if (cells && count > 0) {
+        /* page 3's row is not the game's: its cell is the column */
+        s32 column = (s8)U8(scene, S_CURSOR_COL), row = page == PAGE_BAG ? 0 : (s8)U8(scene, S_CURSOR_ROW);
+        if (column >= 0 && column < S_COLUMNS && row >= 0 && column + row * S_COLUMNS < count
             && U16(cells, (column + row * S_COLUMNS) * 4))
             at = column + row * S_COLUMNS;
         if (a_repeats(pad)) {
@@ -160,10 +207,11 @@ __attribute__((used, section(".text.entry"))) u32 hold_a_rewards(u8 *scene, u32 
     if (injected)
         U32(pad, PAD_PRESSED) &= ~GUI_A;
     if (at >= 0 && U8(scene, S_PAGE) == page && U8(scene, S_STEP) == step && !U16(cells, at * 4)) {
-        s32 next = next_item(cells, S_CELLS, at);
+        s32 next = next_item(cells, count, at);
         if (next >= 0) {
             U8(scene, S_CURSOR_COL) = next % S_COLUMNS;
-            U8(scene, S_CURSOR_ROW) = next / S_COLUMNS;
+            if (page != PAGE_BAG)
+                U8(scene, S_CURSOR_ROW) = next / S_COLUMNS;
             U8(scene, S_REDRAW) = 1;
         }
     }

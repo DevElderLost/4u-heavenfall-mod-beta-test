@@ -35,6 +35,7 @@ from collections.abc import Mapping
 from functools import cache
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import RADIAL_DRAW_DATA_SIZE
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
@@ -42,7 +43,7 @@ from core.game.files.gui.lyt import HEADER, LYT_TYPE_HASH, MAGIC, RECORD_SIZES, 
     parse_lyt
 from core.game.files.gui.png import read_png
 from core.game.files.gui.tex import LA4, TEX_TYPE_HASH, new_tex
-from core.interface.hud.build import LANGUAGES, QUEST_ARC, GameFiles
+from core.interface.hud.build import QUEST_ARC, GameFiles
 from core.interface.hud.scale import SCREEN_HALF_HEIGHT, SCREEN_HALF_WIDTH
 from core.interface.mod_settings.ten_rows import ARC as COMMON_ARC
 from core.interface.mod_settings.ten_rows import BIG_FRAME, BIG_GROUP, BIG_STRIPS
@@ -677,12 +678,12 @@ def patch_arc(raw: bytes, lang: str, settings: Mapping | None = None, templates:
     already has them is returned as it is."""
     arc = parse_arc(raw)
     names = {entry.name for entry in arc.entries}
-    entry_name = f"{lang}\\{LAYOUT_PATH}"
+    entry_name = game_layout.entry(lang, LAYOUT_PATH)
     if entry_name in names:
         return raw
     source = arc if templates is None else parse_arc(templates)
-    selector = next((e for e in source.entries if e.type_hash == LYT_TYPE_HASH and e.name == f"{lang}\\{SELECTOR}"),
-                    None)
+    selector_name = game_layout.entry(lang, SELECTOR)
+    selector = next((e for e in source.entries if e.type_hash == LYT_TYPE_HASH and e.name == selector_name), None)
     if selector is None:
         raise RadialDrawError(f"{QUEST_ARC} of {lang} has no {SELECTOR}")
     tex_flags = next((e.flags for e in arc.entries if e.type_hash == TEX_TYPE_HASH), selector.flags)
@@ -699,15 +700,15 @@ def wheel_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     step's scaled copy: the wheel has one size whatever the HUD's."""
     files, settings = files or {}, settings or load_draw_settings()
     out = {}
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{QUEST_ARC}"
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, QUEST_ARC)
         game = rom.read(path)
         out[path] = patch_arc(files.get(path) or game, lang, settings, templates=game)
     return out
 
 
 def _selector(quest: bytes, lang: str) -> bytes:
-    name = f"{lang}\\{SELECTOR}"
+    name = game_layout.entry(lang, SELECTOR)
     entry = next((e for e in parse_arc(quest).entries if e.type_hash == LYT_TYPE_HASH and e.name == name), None)
     if entry is None:
         raise RadialDrawError(f"{QUEST_ARC} of {lang} has no {SELECTOR}")
@@ -721,7 +722,7 @@ def patch_common_arc(raw: bytes, lang: str, quest: bytes, settings: Mapping | No
     first; one placed after ui020 is moved. An ARC
     that already has them is returned as it is."""
     arc = parse_arc(raw)
-    name = f"{lang}\\{MENU_LAYOUT}"
+    name = game_layout.entry(lang, MENU_LAYOUT)
     entry = next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == name), None)
     if entry is None:
         raise RadialDrawError(f"{COMMON_ARC} of {lang} has no {MENU_LAYOUT}")
@@ -744,10 +745,10 @@ def menu_wheel_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     from the game's own ui205 of that language: the menu's wheel has its own curated sizes."""
     files, settings = files or {}, settings or load_draw_settings()
     out = {}
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{COMMON_ARC}"
-        out[path] = patch_common_arc(files.get(path) or rom.read(path), lang, rom.read(f"{lang}/data/{QUEST_ARC}"),
-                                     settings)
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, COMMON_ARC)
+        out[path] = patch_common_arc(files.get(path) or rom.read(path), lang,
+                                     rom.read(game_layout.lang_arc(lang, QUEST_ARC)), settings)
     return out
 
 

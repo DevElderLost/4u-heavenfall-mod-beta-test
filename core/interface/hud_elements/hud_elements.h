@@ -43,21 +43,24 @@ struct hud_data {                   /* the block hud_elements_data (hud_elements
     unsigned char quest_mode;       /* sGameControl + 0x2B in a quest */
     unsigned char hold_frames;      /* a direction held this long moves every frame, */
     unsigned char ramp_frames;      /* faster over this many frames, */
-    unsigned char max_speed;        /* up to this many pixels a frame */
+    unsigned char max_speed;        /* up to this many pixels a frame (frames at 30 per second, in the game's time) */
     unsigned short help;            /* the editor's description: a message of the menu's file, the size in its slot */
     struct hud_element_data element[HUD_ELEMENTS];
 };
 
-struct hud_state {                  /* the variable hud_elements_state, 84 bytes */
+struct hud_state {                  /* the variable hud_elements_state, 116 bytes */
     unsigned char owner[8];         /* the hunter these choices are of (the card's + 0x10) */
     unsigned char owned;            /* 1: `owner` is set */
     unsigned char editing;          /* the element the editor has open + 1, 0 none (a boot's zeros: none) */
     unsigned char pad[2];
     struct hud_choice snapshot;     /* its choice when the editor opened: B puts it back */
-    unsigned char held[4];          /* frames the D-pad's up, down, left and right have been held */
+    unsigned char spare[4];
     unsigned char pad2[2];
     struct hud_choice choice[HUD_ELEMENTS];
     unsigned short digits[6];       /* the size's text for the description's slot */
+    float held[4];                  /* the game's time (60ths of a second) the D-pad's up, down, left and right have
+                                       been held, this frame's included */
+    float carry[4];                 /* each direction's part of a pixel its moves have not reached yet */
 };
 
 extern const struct hud_data hud_elements_data;

@@ -6,7 +6,9 @@
  * the description stays with the size and the keys. The element is drawn by its own feature from the choice this
  * screen edits (hud_elements.c hud_minimap_frame, horn_songs.c horn_frame), so every change shows the next frame:
  *   - the D-pad moves it one pixel; a direction held past `hold_frames` moves it every frame, faster over
- *     `ramp_frames` up to `max_speed` pixels. Only the D-pad's own bits of the pad's raw word count: the menu's words
+ *     `ramp_frames` up to `max_speed` pixels. Those are frames at 30 per second, counted in the game's time (the main
+ *     object's frame time) and a frame's move scaled by its share, so it moves as fast at 60 frames per second (the
+ *     Android app's default) as at 30. Only the D-pad's own bits of the pad's raw word count: the menu's words
  *     also carry the Circle Pad's directions (the radial editor's rule), which walks the hunter;
  *   - L and R take the size before or after the one shown, of the curated sizes;
  *   - Y gives back the installed size and place; A keeps what is shown; B and every other way out (the menu closed,
@@ -21,6 +23,7 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 
 extern u32 pad_control;                 /* the variable holding the pad object */
+extern char *game_main;                 /* the main object: + MAIN_DELTA the frame's time */
 extern void *sound_control;
 void sound_play(void *control, int sound);      /* FUN_0031294c */
 void text_slot(int slot, const void *text, int length);         /* FUN_005a99a8 */
@@ -109,28 +112,46 @@ static int next_size(int element, int up)
     return 0;
 }
 
-/* How far a direction held for `frames` frames moves this frame */
-static int step(u32 frames)
+#define MAIN_DELTA 0x5C         /* the main object: the frame's time, a float in 60ths of a second (2.0 at 30 frames a
+                                   second, 1.0 at 60) */
+
+/* The speed of a direction held `frames` frames at 30 per second (a fraction counts as the frames it has begun),
+   past the press's frame: pixels a frame at 30 per second */
+static int speed(float frames)
 {
-    if (frames == 1)
-        return 1;
-    if (frames <= D->hold_frames)
+    if (frames <= (float)D->hold_frames)
         return 0;
-    u32 past = frames - D->hold_frames, ramp = D->ramp_frames ? D->ramp_frames : 1;
+    float past = frames - (float)D->hold_frames, ramp = D->ramp_frames ? (float)D->ramp_frames : 1.0f;
     if (past >= ramp)
         return D->max_speed;
-    return 1 + (int)((float)(D->max_speed - 1) * (float)past / (float)ramp);   /* no integer division linked */
+    return 1 + (int)((float)(D->max_speed - 1) * past / ramp);
 }
 
+/* How far a direction moves this frame: a pixel on the press's frame, then `speed` times the frame's share of a
+   30th of a second, the part of a pixel kept for the next frame */
 static int held(int direction, u32 raw, u32 bit)
 {
     if (!(raw & bit)) {
-        S->held[direction] = 0;
+        S->held[direction] = 0.0f;
+        S->carry[direction] = 0.0f;
         return 0;
     }
-    if (S->held[direction] < 0xFF)
-        S->held[direction]++;
-    return step(S->held[direction]);
+    float delta = game_main ? *(const float *)(game_main + MAIN_DELTA) : 2.0f;
+    int pressed = S->held[direction] <= 0.0f;
+    float limit = 2.0f * (float)(D->hold_frames + D->ramp_frames + 1);
+    if (S->held[direction] < limit)
+        S->held[direction] += delta;
+    if (pressed)
+        return 1;
+    int now = speed(S->held[direction] * 0.5f);
+    if (!now) {
+        S->carry[direction] = 0.0f;
+        return 0;
+    }
+    float move = (float)now * delta * 0.5f + S->carry[direction];
+    int whole = (int)move;
+    S->carry[direction] = move - (float)whole;
+    return whole;
 }
 
 static void put_back(void)
@@ -150,7 +171,7 @@ int hud_editor_open(int element, int title)
     S->snapshot = S->choice[element];
     S->editing = (u8)(element + 1);
     for (int i = 0; i < 4; i++)
-        S->held[i] = 0;
+        S->held[i] = S->carry[i] = 0.0f;
     mod_list_open();
     mod_list_shown(0);
     show_help(element);

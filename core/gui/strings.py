@@ -187,8 +187,8 @@ EXTRACT_ERRORS = {
 # Why a game file was refused for the game it was picked for (install/build.py GAME_PROBLEMS, by the same keys: the
 # English texts are the same, a test checks it). The install page translates them inside the problems it lists.
 GAME_PROBLEMS = {
-    "wrong_mh4u": T("no es Monster Hunter 4 Ultimate europeo ni americano",
-                    "this is not the European or American Monster Hunter 4 Ultimate"),
+    "wrong_mh4u": T("no es Monster Hunter 4 Ultimate europeo ni americano, ni Monster Hunter 4G",
+                    "this is not the European or American Monster Hunter 4 Ultimate, nor Monster Hunter 4G"),
     "wrong_mhgen": T("no es Monster Hunter Generations europeo ni americano",
                      "this is not the European or American Monster Hunter Generations"),
     "is_update": T("es la actualización del juego, no el juego: elige el juego mismo (el cartucho o la copia de la "
@@ -238,8 +238,14 @@ INSTALL_ERRORS = [
     # A game whose executable is no version the mod knows (game/executable/versions.py identify), and a patch the
     # player's version cannot take (game/executable/player_code.py REFUSAL)
     (r"(?P<game>Monster Hunter 4 Ultimate|Monster Hunter Generations): this executable is not a version the mod "
-     r"knows \(title (?P<title>[^,]+), sha256 (?P<sha256>[0-9a-f]+)\); use the European or American game, "
-     r"unmodified",
+     r"knows \(title (?P<title>[^,]+), sha256 (?P<sha256>[0-9a-f]+)\); use the European or American game, or "
+     r"Monster Hunter 4G 1\.2 \(Rev 1\), unmodified",
+     T("{game}: su ejecutable no es una versión que el mod conozca (título {title}, sha256 {sha256}); usa el juego "
+       "europeo o el americano, o Monster Hunter 4G 1.2 (Rev 1), sin modificar",
+       "{game}: this executable is not a version the mod knows (title {title}, sha256 {sha256}); use the European "
+       "or American game, or Monster Hunter 4G 1.2 (Rev 1), unmodified")),
+    (r"(?P<game>Monster Hunter Generations): this executable is not a version the mod knows \(title (?P<title>[^,]+), "
+     r"sha256 (?P<sha256>[0-9a-f]+)\); use the European or American game, unmodified",
      T("{game}: su ejecutable no es una versión que el mod conozca (título {title}, sha256 {sha256}); usa el juego "
        "europeo o el americano, sin modificar",
        "{game}: this executable is not a version the mod knows (title {title}, sha256 {sha256}); use the European "

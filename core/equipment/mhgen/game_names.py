@@ -27,9 +27,10 @@ from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 NAMES_FILE = CURATED_DIR / "mhxx_names.json"
 
 # kind -> the resident text table whose messages hold it

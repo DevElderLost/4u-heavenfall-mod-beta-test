@@ -19,10 +19,12 @@ import json
 import os
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import cache
 
+from core.game.files import game_layout
+from core.game.files.text import japanese
 from core.game.data.paths import CURATED_DIR, GENERATED_DIR
 from core.equipment.layered.forge_rule import ALWAYS, ForgeRules, conditions_list
 from core.equipment.tables.layout import PALICO_TABLES, WEAPON_CLASSES
@@ -50,7 +52,7 @@ NO_ARMOR = 0xFFFE
 NOTHING_KEY = "nothing"
 # The Felyne pieces the game's code goes by the id of, per part: a whole suit, a model group hidden, a colour, joints.
 CASE_PIECES = {"head": (0x8B,), "body": (0x42, 0x43, 0x9F, 0xA7, 0xA9, 0xAB, 0xAC), "weapon": (0x48, 0xAC)}
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")  # the RomFS language folders
+LANGUAGES = game_layout.TEXT_LANGUAGES
 # Words that join a set name to the piece's noun ("Casco de Ludroth", "Mail of Rage", "Grèves en lingot").
 CONNECTORS = frozenset({"de", "del", "della", "dello", "di", "du", "des", "en", "of", "la", "le", "da", "in", "der",
                         "die", "das", "von", "el", "il", "lo"})
@@ -77,6 +79,7 @@ class WeaponPiece:
     model: int
     rarity: int
     family: str          # group of the weapon's line
+    relic: bool = False  # no recipe line: a relic weapon
 
 
 @dataclass(frozen=True)
@@ -92,6 +95,8 @@ class ArmorLook:
     whole: bool          # offered as a whole set (two parts or more)
     members: tuple = field(default=(), compare=False, hash=False)      # every piece wearing it: (part, id)
     forge: tuple | None = field(default=None, compare=False, hash=False)    # when the forge offers it (forge_rule)
+    bit: int | None = field(default=None, compare=False, hash=False)   # its owned bit, when not its model's
+    #                                                                    (layered_rules.armor_bits; mh4g_looks.py)
 
 
 @dataclass(frozen=True)
@@ -101,7 +106,7 @@ class WeaponLook:
     weapon: int          # the weapon whose name it shows (name list index); -1 = a curated name
     rank: int
     group: str
-    number: int = 0      # from 2 on: the look shares its weapon's name with earlier ones (relic weapons)
+    number: int = 0      # 1 to N: a relic sharing its weapon's name with other looks (relic weapons)
     names: dict = field(default_factory=dict, compare=False, hash=False)  # curated names by language
     members: tuple = field(default=(), compare=False, hash=False)      # every weapon wearing it (ids of its class)
     forge: tuple | None = field(default=None, compare=False, hash=False)    # when the forge offers it (forge_rule)
@@ -189,8 +194,16 @@ def _look_halves(look: ArmorLook, names: Mapping[str, Mapping[int, str]]) -> lis
     return list(dict.fromkeys(halves))
 
 
-def abbreviate(name: str, room: int) -> str:
-    """`name` in `room` characters, its longest words cut as the game does ("Parabraccia" -> "Parabr.")."""
+def abbreviate(name: str, room: int, measure: Callable[[str], int] = len) -> str:
+    """`name` in `room` characters, its longest words cut as the game does ("Parabraccia" -> "Parabr."). `measure`: a
+    text's length (a Japanese text's is in cells, japanese.cells); a Japanese name, which has no words to cut, loses its
+    end."""
+    if measure(name) <= room:
+        return name
+    if any(japanese.wide(char) for char in name):
+        while name and measure(name) > room:
+            name = name[:-1]
+        return name.rstrip()
     words = name.split(" ")
     while len(" ".join(words)) > room:
         long = [i for i, word in enumerate(words) if len(word) > 5 and not word.endswith(".")]
@@ -202,24 +215,25 @@ def abbreviate(name: str, room: int) -> str:
     return " ".join(words)
 
 
-def fit_label(base: str, tail: str, max_line: int | None, halves: list[str] | None = None, room: int = 0) -> str:
+def fit_label(base: str, tail: str, max_line: int | None, halves: list[str] | None = None, room: int = 0,
+              measure: Callable[[str], int] = len) -> str:
     """"base tail" in `max_line` characters: a merged base keeps its first half, then words are cut, to leave
-    `room` characters for the tail (at least its own: looks of one base get the same cut)."""
-    room = max(room, len(tail))
-    if max_line is None or len(base) + 1 + room <= max_line:
+    `room` characters for the tail (at least its own: looks of one base get the same cut). `measure`: abbreviate's."""
+    room = max(room, measure(tail))
+    if max_line is None or measure(base) + 1 + room <= max_line:
         return f"{base} {tail}"
     if halves and len(halves) > 1:
         base = halves[0]
-    return f"{abbreviate(base, max_line - room - 1)} {tail}"
+    return f"{abbreviate(base, max_line - room - 1, measure)} {tail}"
 
 
 def armor_labels(looks: list[ArmorLook], names: Mapping[str, Mapping[int, str]], ranks: tuple[str, str, str],
                  hunters: Mapping[str, str], overrides: Mapping[str, str] | None = None,
-                 max_line: int | None = None) -> list[str]:
+                 max_line: int | None = None, measure: Callable[[str], int] = len) -> list[str]:
     """The name shown for each look in one language: base name and rank ("Rathalos LR"), plus the hunter type
     when a blademaster and a gunner look would share it ("Rathalos LR Blade"), plus a number when looks
-    still share it ("Kirin LR 2"); at most `max_line` characters (fit_label). `names`: part -> piece index ->
-    name; `overrides`: look key -> base name."""
+    still share it ("Kirin LR 2"); at most `max_line` characters (fit_label; `measure`: its). `names`: part -> piece
+    index -> name; `overrides`: look key -> base name."""
     overrides = overrides or {}
     bases = []
     for look in looks:
@@ -233,14 +247,15 @@ def armor_labels(looks: list[ArmorLook], names: Mapping[str, Mapping[int, str]],
              else ranks[look.rank - 1] for label, look in zip(plain, looks)]
     rooms: dict[str, int] = defaultdict(int)
     for (base, _), tail in zip(bases, tails):
-        rooms[base] = max(rooms[base], len(tail))
-    labels = [fit_label(base, tail, max_line, halves, rooms[base]) for (base, halves), tail in zip(bases, tails)]
+        rooms[base] = max(rooms[base], measure(tail))
+    labels = [fit_label(base, tail, max_line, halves, rooms[base], measure)
+              for (base, halves), tail in zip(bases, tails)]
     seen: dict[str, int] = defaultdict(int)
     numbers = []
     for label in labels:
         seen[label] += 1
         numbers.append(seen[label])
-    return [label if number == 1 else fit_label(base, f"{tail} {number}", max_line, halves, rooms[base])
+    return [label if number == 1 else fit_label(base, f"{tail} {number}", max_line, halves, rooms[base], measure)
             for label, number, (base, halves), tail in zip(labels, numbers, bases, tails)]
 
 
@@ -347,17 +362,20 @@ def build_weapon_looks(pieces: Iterable[WeaponPiece], model_files: Mapping[str, 
                        colours: Mapping[str, Mapping[int, int]] | None = None) -> dict[str, list[WeaponLook]]:
     """Weapon class -> its looks (distinct model ids), families from the lowest rarity, in a family by the
     first weapon wearing each model. Weapons sharing a name (relic weapons: one name, several models, each
-    without a recipe line) join the family of the first, follow it and are numbered from 2. `model_files`:
-    class -> model numbers with a file. `colours`: class -> a model no weapon wears -> a model of the relic whose
-    colour it is (relic_colours): one more look of that relic, after its last, numbered next, with no piece."""
+    without a recipe line) join the family of the first and follow it (`numbered`). `model_files`: class -> model
+    numbers with a file. `colours`: class -> a model no weapon wears -> a model of the relic whose colour it is
+    (relic_colours): one more look of that relic, after its last, numbered next, with no piece."""
     firsts: dict[str, dict[int, WeaponPiece]] = defaultdict(dict)
     members: dict[tuple[str, int], list[int]] = defaultdict(list)
+    crafted: set[tuple[str, int]] = set()            # (class, model) a weapon with a recipe line wears
     for piece in pieces:
         if not piece.model:
             continue
         if model_files is not None and piece.model not in model_files.get(piece.weapon, ()):
             continue
         members[piece.weapon, piece.model].append(piece.index)
+        if not piece.relic:
+            crafted.add((piece.weapon, piece.model))
         current = firsts[piece.weapon].get(piece.model)
         if current is None or (piece.rarity, piece.index) < (current.rarity, current.index):
             firsts[piece.weapon][piece.model] = piece
@@ -374,13 +392,8 @@ def build_weapon_looks(pieces: Iterable[WeaponPiece], model_files: Mapping[str, 
 
         chosen.sort(key=lambda p, firsts=name_first, families=family_order: (
             families[p.family], p.family, firsts[p.name].rarity, firsts[p.name].index, p.rarity, p.index))
-        seen: dict[str, int] = defaultdict(int)
-        result[key] = []
-        for p in chosen:
-            seen[p.name] += 1
-            result[key].append(WeaponLook(f"{key}-{p.model}", p.model, p.index, rank_of(p.rarity), p.family,
-                                          seen[p.name] if seen[p.name] > 1 else 0,
-                                          members=tuple(sorted(members[key, p.model]))))
+        result[key] = [WeaponLook(f"{key}-{p.model}", p.model, p.index, rank_of(p.rarity), p.family,
+                                  members=tuple(sorted(members[key, p.model]))) for p in chosen]
         names = {p.model: p.name for p in chosen}
         for model, relic in sorted((colours or {}).get(key, {}).items()):
             if model_files is not None and model not in model_files.get(key, ()):
@@ -391,11 +404,30 @@ def build_weapon_looks(pieces: Iterable[WeaponPiece], model_files: Mapping[str, 
             name = names[relic]
             last = max(i for i, look in enumerate(result[key]) if names.get(look.model) == name)
             sibling = result[key][last]
-            seen[name] += 1
             names[model] = name
             result[key].insert(last + 1, WeaponLook(f"{key}-{model}", model, sibling.weapon, sibling.rank,
-                                                    sibling.group, seen[name]))
+                                                    sibling.group))
+        result[key] = numbered(result[key], names, {model for cls, model in crafted if cls == key})
     return result
+
+
+def numbered(looks: list[WeaponLook], names: Mapping[int, str], crafted: Collection[int]) -> list[WeaponLook]:
+    """`looks` (one class, in order) with their numbers: among looks sharing a weapon name (`names`: model -> it),
+    the one a weapon with a recipe line wears (a model of `crafted`) is the original and has none, and the relics
+    are numbered 1 to N in order (a relic colour is a relic); a second original, after them. A name of one look has
+    none."""
+    groups: dict[str, list[int]] = defaultdict(list)
+    for i, look in enumerate(looks):
+        groups[names[look.model]].append(i)
+    numbers = [0] * len(looks)
+    for found in groups.values():
+        if len(found) < 2:
+            continue
+        relics = [i for i in found if looks[i].model not in crafted]
+        originals = [i for i in found if looks[i].model in crafted]
+        for n, i in enumerate(relics + originals[1:], start=1):
+            numbers[i] = n
+    return [replace(look, number=n) if n != look.number else look for look, n in zip(looks, numbers)]
 
 
 def relic_colours() -> dict[str, dict[int, int]]:
@@ -407,11 +439,12 @@ def relic_colours() -> dict[str, dict[int, int]]:
 
 # ----- from the game -----------------------------------------------------------------------------------------
 
-def game_pieces(tables, data) -> tuple[list[ArmorPiece], list[WeaponPiece]]:
-    """Every real armor piece and weapon of the (clean) equipment tables, with English names and families."""
+def game_pieces(tables, data, names: Mapping | None = None) -> tuple[list[ArmorPiece], list[WeaponPiece]]:
+    """Every real armor piece and weapon of the (clean) equipment tables, with English names and families. `names`:
+    the pieces' names by part and class (catalog.build_catalog's; default MH4U's, equipment_names.json)."""
     from core.randomizer.equipment.catalog import build_catalog
     from core.randomizer.equipment.models import weapon_families
-    catalog = build_catalog(tables)
+    catalog = build_catalog(tables, names)
     armor = [ArmorPiece(part, p.index, p.name, p.original["model_m"], p.original["model_f"], p.rarity,
                         p.record.data[4] & (BLADEMASTER | GUNNER), p.create is not None, p.record.data[4] & 3)
              for part, group in catalog.armor.items() for p in group.values()]
@@ -419,8 +452,14 @@ def game_pieces(tables, data) -> tuple[list[ArmorPiece], list[WeaponPiece]]:
     for key in catalog.weapons:
         for family, members in weapon_families(catalog, key, data).items():
             name = f"{family[0]}:{family[1]}"
-            weapons += [WeaponPiece(key, p.index, p.name, _weapon_model(key, p), p.rarity, name) for p in members]
+            weapons += [WeaponPiece(key, p.index, p.name, _weapon_model(key, p), p.rarity, name,
+                                    relic=not _has_recipe(p)) for p in members]
     return armor, weapons
+
+
+def _has_recipe(piece) -> bool:
+    """A weapon with a recipe line: a create recipe, else an upgrade that makes it (a relic weapon has neither)."""
+    return any(line is not None and line.materials for line in (piece.create, piece.upgrade))
 
 
 def _weapon_model(key: str, piece) -> int:
@@ -433,9 +472,12 @@ def looks_to_json(armor: list[ArmorLook], weapons: dict[str, list[WeaponLook]]) 
     """One record per look; the models are in the key ("<male>-<female>"), the parts in `pieces`, the forge's
     conditions (forge_rule) in `forge`."""
     return {
-        "armor": [{"key": look.key, "rank": look.rank, "hunter": look.hunter, "group": look.group,
+        "armor": [{"key": look.key, **({"male": look.male, "female": look.female}
+                                       if look.key != f"{look.male}-{look.female}" else {}),
+                   "rank": look.rank, "hunter": look.hunter, "group": look.group,
                    "pieces": {part: list(look.pieces[part]) for part in look.parts},
-                   **({"forge": list(look.forge)} if look.forge else {})} for look in armor],
+                   **({"forge": list(look.forge)} if look.forge else {}),
+                   **({"bit": look.bit} if look.bit is not None else {})} for look in armor],
         "weapons": {key: [{"model": look.model, "weapon": look.weapon, "rank": look.rank, "group": look.group,
                            **({"number": look.number} if look.number else {}),
                            **({"forge": list(look.forge)} if look.forge is not None else {})}
@@ -497,11 +539,14 @@ class Looks:
 
 
 def _armor_from_json(record: dict) -> ArmorLook:
-    male, female = map(int, record["key"].split("-"))
+    """A record of the generated file (or of the curated `extra_armor`, or mh4g_looks'): the models are its `male` and
+    `female`, else its key's ("<male>-<female>"); `bit`, when it has one, its owned bit."""
+    male, female = (record["male"], record["female"]) if "male" in record else map(int, record["key"].split("-"))
     parts = tuple(part for part in NAME_PARTS if part in record["pieces"])
     return ArmorLook(record["key"], male, female, parts,
                      {part: tuple(record["pieces"][part]) for part in parts}, record["rank"], record["hunter"],
-                     record["group"], len(parts) >= 2, forge=tuple(record["forge"]) if "forge" in record else None)
+                     record["group"], len(parts) >= 2, forge=tuple(record["forge"]) if "forge" in record else None,
+                     bit=record.get("bit"))
 
 
 @cache
@@ -517,8 +562,12 @@ def load_alike() -> dict:
     """generated/layered_alike.json (tools/build/build_layered_alike.py, equipment/layered/alike.py): the armor looks
     hidden from a sex, `hidden`: look key -> "male" / "female" -> {"kept": the look kept for it, ...}; the weapon looks
     hidden, `weapons`: class -> {"hidden": look key -> {"kept", ...}}; the Felyne rows, `felyne` {"hidden": felyne_key
-    -> {"kept", ...}}."""
-    return _read(ALIKE_PATH) if ALIKE_PATH.is_file() else {"hidden": {}, "close": [], "weapons": {}, "felyne": {}}
+    -> {"kept", ...}}. With the curated decisions on top (curated `alike.decisions`, repeats.apply_decisions)."""
+    from core.equipment.layered import mh4g_looks                     # they import this module
+    from core.equipment.layered.repeats import apply_decisions
+    generated = _read(ALIKE_PATH) if ALIKE_PATH.is_file() else {"hidden": {}, "close": [], "weapons": {}, "felyne": {}}
+    alike = apply_decisions(generated, load_curated().get("alike", {}).get("decisions", {}))
+    return mh4g_looks.alike(alike) if mh4g_looks.on_mh4g() else alike
 
 
 def felyne_key(number: int) -> str:
@@ -527,12 +576,22 @@ def felyne_key(number: int) -> str:
 
 
 def generated_felyne_rows() -> list[dict]:
-    """The records of build_felyne_rows, from the generated file."""
-    return _read(GENERATED_PATH)["felyne"]
+    """The records of build_felyne_rows, from the generated file; on MH4G its own (mh4g_looks.felyne_rows)."""
+    from core.equipment.layered import mh4g_looks                     # it imports this module
+    rows = _read(GENERATED_PATH)["felyne"]
+    return mh4g_looks.felyne_rows(rows) if mh4g_looks.on_mh4g() else rows
+
+
+def _weapon_from_json(key: str, record: dict, groups: Mapping[str, str]) -> WeaponLook:
+    return WeaponLook(f"{key}-{record['model']}", record["model"], record["weapon"], record["rank"],
+                      groups.get(f"{key}-{record['model']}", record["group"]), record.get("number", 0),
+                      forge=tuple(record["forge"]) if "forge" in record else None)
 
 
 def load_looks(curated: bool = True) -> Looks:
-    """The look lists: the generated file, with the curated names, groups and extra looks."""
+    """The look lists: the generated file, with the curated names, groups and extra looks; on MH4G without the looks
+    whose models it lacks and with those of its own equipment (mh4g_looks.py)."""
+    from core.equipment.layered import mh4g_looks                     # it imports this module
     raw = _read(GENERATED_PATH)
     extra = load_curated() if curated else {}
     groups = extra.get("groups", {})
@@ -540,13 +599,12 @@ def load_looks(curated: bool = True) -> Looks:
     armor += [_armor_from_json({**record, "pieces": {part: [] for part in record["parts"]}})
               for record in extra.get("extra_armor", [])]  # curated looks are named by "names"
     armor = [replace(look, group=groups[look.key]) if look.key in groups else look for look in armor]
-    if groups or extra.get("extra_armor"):
+    weapons = {key: [_weapon_from_json(key, r, groups) for r in raw["weapons"][key]] for key in STATE_WEAPONS}
+    mh4g = mh4g_looks.on_mh4g()
+    if mh4g:
+        armor, weapons = mh4g_looks.catalog(armor, weapons)
+    if groups or extra.get("extra_armor") or mh4g:
         armor = order_armor(armor)
-    weapons = {key: [WeaponLook(f"{key}-{r['model']}", r["model"], r["weapon"], r["rank"],
-                                groups.get(f"{key}-{r['model']}", r["group"]), r.get("number", 0),
-                                forge=tuple(r["forge"]) if "forge" in r else None)
-                     for r in raw["weapons"][key]]
-               for key in STATE_WEAPONS}
     for key, records in extra.get("extra_weapons", {}).items():
         weapons[key] += [WeaponLook(r["key"], r["model"], -1, r["rank"], r.get("group", r["key"]), names=r["names"])
                          for r in records]

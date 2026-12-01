@@ -22,7 +22,7 @@ TITLES_DIR = Path("luma") / "titles"
 
 def mod_titles() -> list[str]:
     """Every title a mod folder may be named after (upper case, as Luma writes them)."""
-    return [titles.mod_title(region) for region in (titles.EUR, titles.USA)]
+    return [titles.mod_title(region) for region in (titles.EUR, titles.USA, titles.JPN)]
 
 
 def luma_dir(title_id: str) -> Path:

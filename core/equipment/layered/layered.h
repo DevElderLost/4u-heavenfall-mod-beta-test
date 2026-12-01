@@ -36,7 +36,7 @@ extern u32 equipment_control;
 extern u32 preview_hunter;
 extern u8 lobby_hunter_loader[];
 
-#define SAVE_DATA 0x5C
+#include "../../game/executable/save_layout.h"   /* SAVE_DATA, SAVE_OWN_CARDS, CARD_ID: the save object's places, by version */
 #define MAKESHOP 6               /* E_makeshop among the lobby's message files */
 #define COMMON 0x100             /* a common message file (layered_text_kind) */
 #define LAYERED_STATE 3          /* the Smithy's state the screens run in */
@@ -113,7 +113,8 @@ enum { GAME_MH4U, GAME_GEN, GAME_ALL, GAME_VALUES };           /* layered_ui.gam
 struct dye_window {
     u8 target, row, col, picking;   /* the target: 0 the whole set, else the armor row's button; the cursor's row and
                                        column; non-zero while the scale's point moves (A on the scale) */
-    u8 x, y, held, pad;          /* the scale's point; the frames a direction has been held since it was pressed */
+    u8 x, y, held, pad;          /* the scale's point; the time (whole 60ths of a second: frame_ticks) a direction
+                                    has been held since it was pressed */
     u16 colour, pad2;            /* what the cursor's cell gives, as a dye */
     u16 before[5];               /* layered_preview.state.dye when the window opened */
 };
@@ -134,8 +135,9 @@ struct ui {                      /* the variable layered_ui: a screen's whole st
         struct dye_window dye;   /* while the colour window is on (F_DYE), which draws neither string */
     };
     u8 unlocked;                 /* the highest rank open (RANK_LOW, RANK_HIGH, RANK_G): set when a screen opens */
-    u8 hover;                    /* the frames the cursor has rested on a weapon's row, up to the preview's wait */
-    u16 held;                    /* the frames up or down has been held since it was pressed */
+    u8 hover;                    /* the time (whole 60ths of a second: frame_ticks) the cursor has rested on a
+                                    weapon's row, up to the preview's wait */
+    u16 held;                    /* the time (60ths of a second) up or down has been held since it was pressed */
     u8 relics, owned_only;       /* relics: non-zero from the entry's Relics line on, its screens list the relics alone;
                                     owned_only: the owned plate is on (a screen opens with it off) */
     u8 from_box, box_state;      /* from_box: the screens were opened from the item box: they equip only (the looks
@@ -256,6 +258,11 @@ GAME void facility_menu_open(u32 obj, u32 menu, u32 row, u32 bright);  /* FUN_00
 /* 1 while the looks are shown: Mod Settings' row says Yes (a mod without the row: always); in a quest, what its preload
    took. Nothing else of the looks changes with it. */
 int layered_shown(void);
+/* 1 while an Android build's launcher has Layered Gear off (layered_switch.c; launcher_options.h): every entry point
+   acts as a build without the module. Always 0 in every other build. */
+RESIDENT int layered_gone(void);
+/* 1 while an Android build's launcher has "by rank" off (layered_switch.c): every rank's looks open. 0 in every other. */
+RESIDENT int layered_rank_all(void);
 /* The quest's preload begins: the switch's value holds for the quest (its models are the ones loaded). */
 void layered_switch_latch(void);
 /* Each town frame (layered_town_frame): back from a quest the row's value is live again, and a change dresses the local

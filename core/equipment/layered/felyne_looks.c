@@ -73,7 +73,7 @@ extern struct select layered_select;
 #define STATUS_SETTLE_B 0xF0
 #define SETTLE_TIME 0x40800000u  /* 4.0f */
 #define SELECT_SLOTS 3
-#define SLOT_SIZE 0x15204        /* layered_selector.c: a slot's buffer */
+#define SLOT_SIZE SAVE_COPY_SIZE /* layered_selector.c: a slot's buffer */
 #define SAVE_AT 0x125C0
 #define SAVE_MAGIC 0x4C
 
@@ -123,6 +123,8 @@ __asm__(
     "   CALL_SITE felyne_preload_body, felyne_model_pair_body, \"ldr r4, [r4, #0x468]\", 1, felyne_compact_model\n"
     "   CALL_SITE felyne_quest_body_again, felyne_model_body, \"mov r4, r5\", 1, felyne_quest_actor_model\n"
     "   CALL_SITE felyne_quest_sound, felyne_model_weapon, \"ldr r4, [r7, #0x40]\", 2, felyne_sound_model\n"
+    /* MH4G's FUN_0030e8c0 keeps the actor in r6 (layered_equipment.py VERSION_CALLS) */
+    "   CALL_SITE felyne_quest_sound_r6, felyne_model_weapon, \"ldr r4, [r6, #0x40]\", 2, felyne_sound_model\n"
     "   CALL_SITE felyne_suit_quest, felyne_suit, \"mov r4, r4\", 0, felyne_suit_quest_actor\n"
     "   CALL_SITE felyne_suit_frame, felyne_suit, \"mov r4, r5\", 0, felyne_suit_quest_actor\n"
     "   CALL_SITE felyne_helm_case, felyne_head_case, \"mov r4, r4\", 0, felyne_helm_case_quest\n"
@@ -256,12 +258,13 @@ static int selected(const u8 *record)
     return 0;
 }
 
-/* A lobby actor's look, by the rule at the top of this file. */
+/* A lobby actor's look, by the rule at the top of this file; none while the launcher has Layered Gear off (layered_gone:
+   no cat wears one, the hunter select screen's and the other players' included). */
 static u32 actor_look(const u8 *actor, u32 part)
 {
     const u8 *status = *(const u8 *const *)(actor + ACTOR_STATUS);
     const u8 *record = status ? *(const u8 *const *)(status + STATUS_RECORD) : 0;
-    if (!record)
+    if (!record || layered_gone())
         return 0;
     if (selected(record))
         return worn_of(record, part);
@@ -283,7 +286,7 @@ static u32 quest_look(u32 owner, u32 slot, u32 part)
 {
     const u8 *game = game_control;
     const u8 *record = 0;
-    if (!game)
+    if (!game || layered_gone())
         return 0;
     if (game[GAME_PLAYERS] < 2)
         record = slot == 0 ? felyne_main_record(save_control) : slot == 1 ? felyne_second_record() : 0;
@@ -311,9 +314,10 @@ ARM u32 felyne_actor_model(u32 real, const u8 *actor, u32 part)
     return replaced(real, actor_look(actor, part));
 }
 
+/* The hunter select screen's cats (felyne_select_*): their slot's looks, none while the launcher has Layered Gear off. */
 ARM u32 felyne_look_or_real(u32 real, const u8 *record, u32 part)
 {
-    return replaced(real, worn_of(record, part));
+    return replaced(real, layered_gone() ? 0 : worn_of(record, part));
 }
 
 ARM u32 felyne_record_model(u32 real, const u8 *record, u32 part)

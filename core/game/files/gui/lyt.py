@@ -96,6 +96,14 @@ def name_hash(name: str) -> int:
     return zlib.crc32(name.encode("ascii")) ^ 0xFFFFFFFF if name else 0
 
 
+def _crc_hash(name: str) -> int:
+    """`name_hash` of a name that may hold characters a layout's names never do (those hash to nothing)."""
+    try:
+        return name_hash(name)
+    except UnicodeEncodeError:
+        return -1
+
+
 def _vec2(table: dict[PaneKind, int]):
     """Property for a 2-float field whose offset per kind is in `table`."""
     def getter(self) -> tuple[float, float] | None:
@@ -269,6 +277,7 @@ class Layout:
         self.textures = [self._string(struct.unpack_from("<I", self.data, self.texture_table + 8 * i + 4)[0])
                          for i in range(textures)]
         self.panes = self._parse_panes(self.pane_table)
+        self._repair_names()
         self._names = {p.name for p in self.panes}
         expected ={PaneKind.GROUP: groups, PaneKind.SPRITE: sprites, PaneKind.TEXT: texts,
                     PaneKind.BOUNDARY: boundaries, PaneKind.WINDOW: windows}
@@ -291,6 +300,33 @@ class Layout:
         if offset >= len(self.data) or end < 0:
             raise LytFormatError(f"string offset {offset:#x} outside the file")
         return self.data[offset:end].decode("ascii", "replace")
+
+    def _repair_names(self) -> None:
+        """Point a pane whose name string is not the one its stored hash is of at the string that is (a layout of the
+        MH4G English translation, ui031, has 278 name pointers 484, 524 or 544 bytes past their strings: the game finds
+        panes by their hash, so it never reads them, but the tools find them by name). The string is looked for in
+        the file's own bytes; a hash no string has leaves its pane as it is."""
+        bad = []
+        for pane in self.panes:
+            if pane.name and _crc_hash(pane.name) != struct.unpack_from("<I", self.data, pane.offset)[0]:
+                bad.append(pane)
+        if not bad:
+            return
+        starts: dict[int, int] = {}      # hash -> offset of a string of the file with it
+        data = self.data
+        at = self.pane_table
+        while at < len(data):
+            end = data.find(b"\x00", at)
+            if end < 0:
+                break
+            if end > at and data[at] > 0x1F and data[at:end].isascii():
+                starts.setdefault(_crc_hash(data[at:end].decode("ascii")), at)
+            at = end + 1
+        for pane in bad:
+            found = starts.get(struct.unpack_from("<I", data, pane.offset)[0])
+            if found is not None:
+                struct.pack_into("<I", data, pane.offset + 4, found)
+                pane.name = self._string(found)
 
     def _parse_panes(self, offset: int) -> list[Pane]:
         panes: list[Pane] = []

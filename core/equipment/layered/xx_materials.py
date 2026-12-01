@@ -36,11 +36,12 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cache
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.equipment.layered.prices import pick_two, rank_order, units_for
 from core.game.data.paths import CURATED_DIR
 
@@ -49,7 +50,7 @@ RECORDS_PATH = CURATED_DIR / "xx_item_records.json"       # the item table recor
 RELEASED_PATH = CURATED_DIR / "xx_released_slots.json"    # the slots a public release defined: never to vanish
 RANKS = ("low", "high", "G")
 LIST_KINDS = ("carve", "cut", "second cut", "shiny", "capture", "break", "reward")
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 
 
 class MaterialsError(ValueError):
@@ -276,9 +277,9 @@ def _foreign_scraps(raw: Mapping, taken: set[int]) -> tuple[tuple[ForeignScrap, 
             raise MaterialsError(f"xx_materials: foreign scrap slot {item['slot']} is used twice")
         taken.add(item["slot"])
         for field_name in ("names", "descriptions"):
-            if set(item[field_name]) != set(LANGUAGES):
+            if set(item[field_name]) - {game_layout.JPN} != set(LANGUAGES):
                 raise MaterialsError(f"xx_materials: foreign scrap {item['names'].get('eng')}: {field_name} are "
-                                     f"given in {', '.join(LANGUAGES)}")
+                                     f"given in {', '.join(LANGUAGES)} (and may be in {game_layout.JPN})")
         scraps.append(ForeignScrap(item["slot"], item["names"], item["descriptions"], item["rarity"], item["sell"],
                                    item["buy"], item["carry"], item["shape"], item["colour"]))
     expedition = dict(raw.get("expedition", {}))
@@ -493,32 +494,28 @@ def pick(monster: XxMonster, lists: Lists, categories: Mapping[int, str], rarity
     return out
 
 
-MONSTER_RULE = "monster:"      # a recipe item's curated replacement by a monster's material (xx_prices._replaced)
 
 
-def needed_picks(xx_monsters: Mapping, replace_items: Mapping[str, str], monsters: Mapping[str, XxMonster],
-                 of_set: Callable[[str], str | None] = lambda group: None) -> dict[tuple[str, int], int]:
-    """(monster, rank 1-3) -> how many of his picks there a look asks (2: all, 1: the first only), from
+def needed_picks(xx_monsters: Mapping, monsters: Mapping[str, XxMonster],
+                 of_set: Callable[[str], str | None] = lambda group: None, left_out: Collection[str] = ()
+                 ) -> dict[tuple[str, int], int]:
+    """(monster, rank 1-3) -> how many of his picks there a look asks (2: all), from
     generated/layered_xx_monsters.json (`xx_monsters`): a look of no monster MH4U has (its recipe's `xx_monster`) asks
-    all, a recipe item replaced by his material ("monster:M" in `replace_items`) the first, a ported monster's look
-    (his XX materials in a run without him; a deviant's set, `of_set`) all."""
+    all, a ported monster's look (his XX materials in a run without him; a deviant's set, `of_set`) all. A look of no
+    monster asks none (B231: a recipe item the curated "monster:M" replaces is a generic material there,
+    prices.ranked_up). A look of `left_out` (the run leaves it out: repeats.left_out) asks nothing."""
     out: dict[tuple[str, int], int] = {}
 
     def need(name: str, rank: int, count: int) -> None:
         out[name, rank] = max(out.get((name, rank), 0), count)
 
     for kind in ("armor", "weapons"):
-        for look in xx_monsters.get(kind, {}).values():
-            if look["monster"] in monsters and monsters[look["monster"]].ported:
+        for key, look in xx_monsters.get(kind, {}).items():
+            if key not in left_out and look["monster"] in monsters and monsters[look["monster"]].ported:
                 need(of_set(look.get("name", "")) or look["monster"], look["rank"], 2)
-        for look in xx_monsters.get("recipes", {}).get(kind, {}).values():
-            if look.get("xx_monster"):
+        for key, look in xx_monsters.get("recipes", {}).get(kind, {}).items():
+            if key not in left_out and look.get("xx_monster"):
                 need(look["xx_monster"], look["rank"], 2)
-                continue
-            for name, _ in look["materials"]:
-                rule = replace_items.get(name, "")
-                if rule.startswith(MONSTER_RULE) and rule[len(MONSTER_RULE):] in monsters:
-                    need(rule[len(MONSTER_RULE):], look["rank"], 1)
     return out
 
 

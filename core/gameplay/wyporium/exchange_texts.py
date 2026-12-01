@@ -12,16 +12,18 @@ import json
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.equipment.new_gear.new_texts import name_width
 from core.game.data.paths import CURATED_DIR
 from core.game.files.arc import parse_arc, write_arc
+from core.game.files.text import japanese
 from core.game.files.text.lmd import LMD_TYPE_HASH, parse_lmd, write_lmd
 from core.gameplay.wyporium.wyporium_data import load_rare_exchange
 from core.interface.hud.build import GameFiles
 
 SCREEN_PATH = CURATED_DIR / "rare_exchange_screen.json"
 NAMES_PATH = CURATED_DIR / "monster_names.json"
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 QUEST_LANGUAGES = {"eng": "en", "fre": "fr", "ger": "de", "ita": "it", "spa": "es"}   # monster_names.json's keys
 # The messages added to D_shop, in order (the first is the menu line's name): rare_exchange_screen.json 'texts'.
 TEXT_KEYS = ("name", "menu_help", "hand_over", "handed", "help_pool", "prompt")
@@ -62,69 +64,87 @@ def owners_message(owners: tuple[str, ...], exchange: Mapping | None = None) -> 
 
 
 def _monster_names() -> dict[str, Mapping[str, str]]:
+    """English name -> monster_names.json's record, with its monster id (`id`)."""
     names = json.loads(NAMES_PATH.read_text(encoding="utf-8"))["names"]
     out: dict[str, Mapping[str, str]] = {}
-    for record in names.values():
-        out.setdefault(record["en"], record)
+    for key, record in names.items():
+        out.setdefault(record["en"], {**record, "id": int(key)})
     return out
 
 
-def owner_name(owner: str, lang: str, curated: Mapping | None = None) -> str:
+def owner_name(owner: str, lang: str, curated: Mapping | None = None,
+               monsters: Mapping[int, str] | None = None) -> str:
     """An owner of generated/rare_exchange.json in `lang`: the game's own name of the monster
     (curated/monster_names.json, taken from the retail quests' texts); a ported monster's proper name is the same in
-    every language."""
+    every language. In Japanese (MH4G) the name is the game's own of the monster's id (`monsters`:
+    japanese.monster_names), or the curated `jpn_names` one of its English name (a variant the game's names do not
+    tell apart, a monster MH4G lacks)."""
     screen = load_screen(curated)
+    english = screen["proper_names"].get(owner) or screen["owner_names"].get(owner, owner)
+    if japanese.japanese(lang):
+        if english in screen["jpn_names"]:
+            return screen["jpn_names"][english]
+        record = _monster_names().get(english)
+        if record is None or monsters is None or record["id"] not in monsters:
+            raise ExchangeTextError(f"no Japanese name for the owner {owner!r}: add it to rare_exchange_screen.json's "
+                                    "jpn_names")
+        return monsters[record["id"]]
     if owner in screen["proper_names"]:
         return screen["proper_names"][owner]
-    record = _monster_names().get(screen["owner_names"].get(owner, owner))
+    record = _monster_names().get(english)
     if record is None:
         raise ExchangeTextError(f"no name for the owner {owner!r}: add it to rare_exchange_screen.json")
-    return record[QUEST_LANGUAGES[lang]]
+    return record[QUEST_LANGUAGES[game_layout.rules_language(lang)]]
 
 
-def owner_lines(owners: tuple[str, ...], lang: str, curated: Mapping | None = None) -> tuple[str, str]:
+def owner_lines(owners: tuple[str, ...], lang: str, curated: Mapping | None = None,
+                monsters: Mapping[int, str] | None = None) -> tuple[str, str]:
     """The two lines under the materials box's first: the owners' names separated by commas, as many as fit one line of
     `line_px` pixels, then the next line; what does not fit ends with 'more'. The second line is BLANK when the first
-    holds them all."""
+    holds them all. A Japanese text separates them with its own comma and ends with its own 'more' (`owners`' `jpn`);
+    `monsters`: owner_name's."""
     screen = load_screen(curated)
     limit = screen["owners"]
+    words = {**limit, **limit["jpn"]} if japanese.japanese(lang) else limit
+    comma, between, more = words["comma"], words["comma"] + words["space"], words["more"]
 
     def fits(text: str) -> bool:
         return name_width(text) * limit["line_font"] / 1000 <= limit["line_px"]
 
     rest: list[str] = []
     for owner in owners:
-        name = owner_name(owner, lang, screen)
+        name = owner_name(owner, lang, screen, monsters)
         if name not in rest:
             rest.append(name)
 
     def take(room: int) -> list[str]:
         """The names that go on a line (at least one), removed from `rest`."""
         line = [rest.pop(0)]
-        while rest and fits(", ".join([*line, rest[0]]) + room * ","):
+        while rest and fits(between.join([*line, rest[0]]) + room * comma):
             line.append(rest.pop(0))
         return line
 
     first = take(1)
     if not rest:
-        return ", ".join(first), BLANK
+        return between.join(first), BLANK
     second = take(0)
     if not rest:
-        return ", ".join(first) + ",", ", ".join(second)
-    while len(second) > 1 and not fits(", ".join(second) + limit["more"]):
+        return between.join(first) + comma, between.join(second)
+    while len(second) > 1 and not fits(between.join(second) + more):
         second.pop()
-    return ", ".join(first) + ",", ", ".join(second) + limit["more"]
+    return between.join(first) + comma, between.join(second) + more
 
 
 # ----- the files -----------------------------------------------------------------------------------------------------
 
-def exchange_messages(lang: str, curated: Mapping | None = None, exchange: Mapping | None = None) -> list[str]:
+def exchange_messages(lang: str, curated: Mapping | None = None, exchange: Mapping | None = None,
+                      monsters: Mapping[int, str] | None = None) -> list[str]:
     """Every message added to D_shop in one language, in message-id order: MESSAGES' (a '{}' is a number node), then the
-    owners' two lines of each distinct list of owners."""
+    owners' two lines of each distinct list of owners (`monsters`: owner_name's)."""
     texts = load_screen(curated)["texts"]
-    out = [texts[key][lang] for key in TEXT_KEYS]
+    out = [game_layout.pick(texts[key], lang) for key in TEXT_KEYS]
     for owners in owner_sets(exchange):
-        out.extend(owner_lines(owners, lang, curated))
+        out.extend(owner_lines(owners, lang, curated, monsters))
     return out
 
 
@@ -132,7 +152,7 @@ def add_messages(arc: bytes, lang: str, messages: list[str]) -> bytes:
     """`arc` with `messages` appended to its D_shop ('{}' in a message: a number node); unchanged when the ARC has no
     such file."""
     parsed = parse_arc(arc)
-    name = f"{lang}\\msg\\lobby\\D_shop_{lang}"
+    name = game_layout.entry(lang, f"msg\\lobby\\D_shop_{lang}")
     entry = next((e for e in parsed.entries if e.name == name and e.type_hash == LMD_TYPE_HASH), None)
     if entry is None:
         return arc
@@ -152,19 +172,21 @@ def exchange_text_files(rom: GameFiles, files: Mapping[str, bytes] | None = None
                         curated: Mapping | None = None) -> Iterator[tuple[str, bytes]]:
     """(RomFS path, new ARC) of every copy of D_shop, for the 5 languages. An ARC already in `files` (the HUD, the
     icons, layered gear's texts) gets the messages on top of that version; the others start from the base game's
-    (`rom`)."""
+    (`rom`). A Japanese text names the owners as the game's `emName` does."""
     files = files or {}
-    for lang in LANGUAGES:
-        messages = exchange_messages(lang, curated)
+    for lang in game_layout.languages():
+        monsters = japanese.monster_names(rom.read, lang) if japanese.japanese(lang) else None
+        messages = exchange_messages(lang, curated, monsters=monsters)
         for arc_name in SHOP_ARCS:
-            path = f"{lang}/data/{arc_name}"
+            path = game_layout.lang_arc(lang, arc_name)
             raw = files.get(path) or rom.read(path)
             yield path, add_messages(raw, lang, messages)
 
 
 def exchange_text_paths(mod_dir: Path) -> list[Path]:
     """Every file the option can leave in a mod folder."""
-    return [Path(mod_dir) / "romfs" / lang / "data" / name for lang in LANGUAGES for name in SHOP_ARCS]
+    return [Path(mod_dir) / "romfs" / game_layout.lang_arc(lang, name)
+            for lang in game_layout.languages() for name in SHOP_ARCS]
 
 
 def remove_exchange_text_files(mod_dir: Path) -> None:

@@ -16,10 +16,10 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from core.interface.hud.build import LANGUAGES
+from core.game.files import game_layout
 from core.interface.single_screen.layout.single_screen import ARCS, LOADING_ARCS, SETTINGS_FILE, WEAPON_ARCS
 from core.interface.game_gui import engine
-from core.interface.game_gui.config import Arrangement, load_arrangement
+from core.interface.game_gui.config import Arrangement, adapt, load_arrangement
 from core.interface.game_gui.fixes import fix_arc
 
 MODE = "single_screen"
@@ -91,7 +91,8 @@ class Build:
 def arc_paths() -> tuple[str, ...]:
     """The RomFS paths of the ARCs that may hold an arranged layout, per language: the ones today's mechanism places,
     the weapon archives (the weapon guide's pages) and the loading screens with the paper characters."""
-    return tuple(f"{language}/data/{name}" for language in LANGUAGES for name in ARCS + WEAPON_ARCS + LOADING_ARCS)
+    return tuple(game_layout.lang_arc(language, name) for language in game_layout.languages()
+                 for name in ARCS + WEAPON_ARCS + LOADING_ARCS)
 
 
 def arranged_layouts(arrangement: Arrangement) -> set[str]:
@@ -119,7 +120,7 @@ def single_screen_build(read: Callable[[str], bytes], files: Mapping[str, bytes]
     arrangement's. `edge`: the interface's size against the game's on a picture of another shape. Raises ValueError for
     a layout placed twice, a fix or block whose layout no ARC holds, or a layout without its screen."""
     files = files or {}
-    arrangement = load_arrangement() if arrangement is None else arrangement
+    arrangement = adapt(load_arrangement() if arrangement is None else arrangement, game_layout.current().name)
     layouts = arranged_layouts(arrangement)
     if not layouts:
         return Build()

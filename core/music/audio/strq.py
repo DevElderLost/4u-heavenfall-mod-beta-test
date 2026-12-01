@@ -7,6 +7,7 @@ import re
 import struct
 from typing import Callable
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.music.audio.madp import MADP_TYPE_HASH, parse_madp
 
@@ -16,7 +17,7 @@ REQUEST_SIZE = 0x64
 NO_STREAM = 0xFFFFFFFF
 LEVEL_WORD = 9          # a request's volume offset: f32, dB on its track
 MAX_VOLUME = 12.05      # dB, set_volume's cap (400 %, music/audio/volumes.py)
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 # Queue name -> per-language ARCs ({lang}/data/NAME.arc) holding it. Event ARCs (data/dNNNN.arc, data/eNNNN.arc)
 # also carry copies of the lobby and event queues for their cutscenes; they are not listed.
 LANGUAGE_ARCS = {
@@ -108,11 +109,12 @@ def queue_name(romfs: str) -> str:
 def queue_archives(queue: str) -> list[str]:
     """RomFS paths of the ARCs the game reads queue `queue` ('sound\\bgm\\battle\\bgm_bat') from."""
     name = queue.rsplit("\\", 1)[-1]
-    arcs = [f"{lang}/data/{arc}.arc" for arc in LANGUAGE_ARCS.get(name, ()) for lang in LANGUAGES]
+    arcs = [game_layout.lang_arc(lang, f"{arc}.arc") for arc in LANGUAGE_ARCS.get(name, ())
+            for lang in game_layout.languages()]
     stage = re.fullmatch(r"bgm_st_(\d\d)|str_([mv]\d\d)", name)
     if stage and stage[1] not in NO_FIELD_QUEUE:
         maps = ("m" + stage[1],) if stage[1] else (stage[2],)
-        arcs = [f"loc/data/{m}.arc" for m in maps + SHARED_MAP_QUEUES.get(name, ())] + arcs
+        arcs = [game_layout.loc_arc(f"{m}.arc") for m in maps + SHARED_MAP_QUEUES.get(name, ())] + arcs
     if not arcs:
         raise KeyError(f"no known ARC holds {queue}")
     return arcs

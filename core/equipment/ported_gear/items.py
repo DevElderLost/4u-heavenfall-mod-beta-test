@@ -10,9 +10,11 @@ from dataclasses import dataclass
 
 from typing import TYPE_CHECKING
 
+from core.game.files import game_layout
+from core.game.files.text.japanese import JPN
 from core.equipment.tables.item_data import FIRST_NEW_ID, MAX_NEW_ITEMS
 from core.equipment.new_gear.new_items import ItemRecord
-from core.equipment.mhgen.gear_data import GameSet, GenGame, GenItem, MonsterGear
+from core.equipment.mhgen.gear_data import GameSet, GenGame, GenItem, MonsterGear, japanese_texts
 from core.equipment.mhgen.gear_recipes import GenRecipe
 from core.equipment.new_gear.new_texts import CommonTexts, NewTextError, fit_description, tidy_names
 from core.equipment.ported_gear.curated import (
@@ -22,8 +24,9 @@ from core.equipment.ported_gear.curated import (
 if TYPE_CHECKING:
     from core.equipment.layered.xx_materials import Materials
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 MATERIALS = "xx_materials"     # the key the rare materials of XX's monsters have in `ids` and `english`
+ITEM_TABLE, ITEM_STRINGS = "itemData", 2    # XX's item texts: a name and a description per item
 
 
 NewItem = tuple[ItemRecord, dict[str, str], dict[str, str], str]   # record, names, descriptions, key
@@ -47,7 +50,9 @@ def mh4u_item_ids(names: Mapping[int, str]) -> dict[str, int]:
 class ItemBook:
     """The items of the monsters `records` (curated.MonsterRecord) in the run. `game`: MH Generations (the items that
     are its own); `mh4u`: MH4U's item names by id. `materials`: the rare materials of XX's monsters, read from XX
-    (xx_materials.Materials; their keys in `ids` and `english` are (MATERIALS, English name))."""
+    (xx_materials.Materials; their keys in `ids` and `english` are (MATERIALS, English name)). In a run that writes
+    MH4G's Japanese text, a material's `jpn` name and description are XX's own, read from `game`'s XX
+    (never copied into the repository)."""
 
     def __init__(self, records: Sequence[MonsterRecord], game: GenGame | GameSet | None, mh4u: Mapping[int, str],
                  rarities: Mapping[int, int] | None = None, materials: Materials | None = None):
@@ -78,6 +83,7 @@ class ItemBook:
                     self.groups[slot] = (record.key, spec.rank)
                 self.ids[record.key, spec.key] = ids[spec.key]
                 slot += 1
+        xx_japanese = self._xx_japanese(games.of("xx")) if materials else None
         for item in materials.defined if materials else ():
             slot = materials.id(item) - FIRST_NEW_ID
             if slot in taken or not MAX_ITEM_SLOTS <= slot < MAX_NEW_ITEMS:
@@ -88,6 +94,9 @@ class ItemBook:
             else:
                 row = self._read(MATERIALS, ItemSpec(item.name, item.rank, mhgen=item.mhgen, name=item.name),
                                  games.of("xx"), "xx")
+            at = ITEM_STRINGS * item.mhgen
+            if xx_japanese is not None and at + 1 < len(xx_japanese):
+                row = (row[0], {**row[1], JPN: xx_japanese[at]}, {**row[2], JPN: xx_japanese[at + 1]}, row[3])
             self.english[MATERIALS, item.name] = row[1]["eng"]
             self.new[slot] = (row[0], tidy_names(row[1], "item"), row[2], row[3])
             self.ids[MATERIALS, item.name] = FIRST_NEW_ID + slot
@@ -102,6 +111,13 @@ class ItemBook:
             self.english[MATERIALS, name] = name
             self.new[slot] = (record, tidy_names(scrap.names, "item"), dict(scrap.descriptions), name)
             self.ids[MATERIALS, name] = FIRST_NEW_ID + slot
+
+    @staticmethod
+    def _xx_japanese(game: GenGame | None) -> list[str] | None:
+        """XX's own Japanese item texts (ITEM_STRINGS per item) when the run writes MH4G's Japanese text, else None."""
+        if game is None or not game_layout.current().untranslated:
+            return None
+        return japanese_texts(game.romfs, ITEM_TABLE)
 
     @staticmethod
     def _curated(record: Mapping, name: str) -> NewItem:
@@ -297,5 +313,7 @@ def item_texts(book: ItemBook) -> CommonTexts:
 
 
 def fitted(texts: Mapping[str, str], lines: int) -> dict[str, str]:
-    """Descriptions that fit the game's lines: a text too long loses its last words until it does."""
-    return {lang: _fit(texts.get(lang) or texts["eng"], lines) for lang in LANGUAGES}
+    """Descriptions that fit the game's lines: a text too long loses its last words until it does. A `jpn` text is
+    kept (japanese_texts.md)."""
+    keys = (*LANGUAGES, JPN) if JPN in texts else LANGUAGES
+    return {lang: _fit(texts.get(lang) or texts["eng"], lines) for lang in keys}

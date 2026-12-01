@@ -1,5 +1,5 @@
 # Builds Heavenfall Beta for Windows (HeavenfallBeta-windows.zip) and the 3DS launcher (HeavenfallBeta-3ds.cia and .3dsx, with the console patch sets and their shared file), checks the patch sets for Heavenfall for Android, and attaches them all to the GitHub release of the tag.
-# Push a tag to release (docs/develop/development.md, "Publishing a release"):  git tag v0.3.0 && git push origin v0.3.0
+# Push a tag to release (docs/develop/development.md, "Publishing a release"):  git tag v0.3.1 && git push origin v0.3.1
 # Run by hand (Actions > Release > Run workflow) to only build: the zip is then an artifact of the run.
 # The builds run with a read-only token that is not kept on disk; only the job `attach`, which runs no package or build
 # tool, can write the release, and it does so only after every build and check succeeded.
@@ -181,8 +181,8 @@ jobs:
           if-no-files-found: error
 
   android:
-    # The patch sets for Heavenfall for Android (format 4, android/*.hfpatch) and the release's own copy of its API answer
-    # that lists them with the shared file. The sets are made on a PC (they need the player's game); here they are only
+    # The patch sets for Heavenfall for Android (format 4, and format 5 for the variants' sets, android/*.hfpatch) and
+    # the release's own copy of its API answer that lists them with the shared file. The sets are made on a PC (they need the player's game); here they are only
     # checked against this checkout and packed.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -199,8 +199,9 @@ jobs:
             echo "tag ${GITHUB_REF_NAME#v} is not the program version $version"; exit 1
           fi
           [ -n "$(ls android/*.hfpatch 2>/dev/null)" ] || { echo "no patch set in android/"; exit 1; }
-          # a console set (format 3) among them is refused here, as an Android set (format 4) in the console folder is refused by
-          # the console job: the header is read by tools/release/console_sets.py --kind android
+          # a console set (format 3) among them is refused here, as an Android set (format 4 or 5) in the console folder is
+          # refused by the console job; each variant's set must name the default set of the folder as its base: the
+          # headers are read by tools/release/console_sets.py --kind android
           mkdir -p "$RUNNER_TEMP/shared" dist
           python3 tools/release/console_sets.py --kind android --sets android --version "$version" \
             --shared-out "$RUNNER_TEMP/shared/HeavenfallBeta-3ds-shared.hfpack"

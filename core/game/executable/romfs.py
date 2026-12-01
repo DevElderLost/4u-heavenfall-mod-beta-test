@@ -9,7 +9,10 @@ import os
 import struct
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Protocol
 
 from core.game.executable.containers import INVALID_ROMFS, MEDIA_UNIT, NO_ROMFS, ExtractError, open_container
 from core.game.executable.extract import read_exactly, read_ncch
@@ -29,6 +32,61 @@ _kept_lock = threading.Lock()
 def clear_kept() -> None:
     with _kept_lock:
         _kept.clear()
+
+
+class Overlay(Protocol):
+    """Files a run reads in another form than the game file holds them (the MH4G translation, mh4g_english/
+    translation.py): `paths` (normalised: "data/core_common.arc") and `read(path, read_base)`, which gives the file's
+    bytes, asking `read_base()` for the game file's own bytes only when it needs them."""
+
+    paths: frozenset[str]
+
+    def read(self, path: str, read_base: Callable[[], bytes]) -> bytes: ...
+
+
+_overlays: dict[tuple, Overlay] = {}        # identity of a game file -> its overlay
+_overlay_lock = threading.Lock()
+
+
+def file_identity(path: Path) -> tuple:
+    """What tells a game file: its absolute path, size and time (a RomFS's `identity`)."""
+    status = os.stat(path)
+    return os.path.abspath(path), status.st_size, status.st_mtime_ns
+
+
+def register_overlay(game: Path, overlay: Overlay) -> None:
+    """From now on every RomFS of the game file `game` (made before or after) reads the overlay's paths through it:
+    `read` and `head` give its bytes and size; `entries` still lists the game file's own entries (it serves the
+    builders that copy the game's RomFS whole). Not seen by another process."""
+    with _overlay_lock:
+        _overlays[file_identity(game)] = overlay
+
+
+def unregister_overlay(game: Path) -> None:
+    with _overlay_lock:
+        _overlays.pop(file_identity(game), None)
+
+
+def overlay_of(game: Path) -> Overlay | None:
+    """The overlay registered over the game file `game`, if any."""
+    return _overlays.get(file_identity(game))
+
+
+@contextmanager
+def overlaid(game: Path, overlay: Overlay | None):
+    """`register_overlay` for the length of a `with` (nothing when `overlay` is None)."""
+    if overlay is None:
+        yield
+        return
+    register_overlay(game, overlay)
+    try:
+        yield
+    finally:
+        unregister_overlay(game)
+
+
+def _normal(path: str) -> str:
+    return "/".join(p for p in path.replace("\\", "/").split("/") if p)
 
 
 class RomFS:
@@ -107,7 +165,7 @@ class RomFS:
             for name, offset in self._walk_entries(0, ""):
                 index.setdefault(name, offset)
             self._tables["index"] = index
-        return index.get("/".join(p for p in path.replace("\\", "/").split("/") if p))
+        return index.get(_normal(path))
 
     def _walk_entries(self, dir_offset: int, prefix: str):
         for name, is_dir, offset in self._children(dir_offset):
@@ -119,7 +177,15 @@ class RomFS:
     def exists(self, path: str) -> bool:
         return self._find(path) is not None
 
-    def read(self, path: str) -> bytes:
+    def _overlay(self, path: str) -> Overlay | None:
+        """The overlay of this game file that holds `path`, if one is registered."""
+        if not _overlays:
+            return None
+        overlay = _overlays.get(self.identity)
+        return overlay if overlay is not None and _normal(path) in overlay.paths else None
+
+    def read_base(self, path: str) -> bytes:
+        """The game file's own bytes of `path`, whatever overlay is registered."""
         entry = self._find(path)
         if entry is None:
             raise FileNotFoundError(f"{path} is not in the RomFS of {self.path.name}")
@@ -128,8 +194,20 @@ class RomFS:
             f.seek(self.level3 + self.data_offset + data_offset)
             return read_exactly(f, data_size, f"{path} in the RomFS")
 
+    def read(self, path: str) -> bytes:
+        overlay = self._overlay(path)
+        if overlay is None:
+            return self.read_base(path)
+        if not self.exists(path):
+            raise FileNotFoundError(f"{path} is not in the RomFS of {self.path.name}")
+        return overlay.read(_normal(path), lambda: self.read_base(path))
+
     def head(self, path: str, length: int) -> tuple[int, bytes]:
-        """(the file's size, its first `length` bytes), without reading the rest of the file."""
+        """(the file's size, its first `length` bytes), without reading the rest of the file (an overlay's file is made
+        whole first)."""
+        if self._overlay(path) is not None:
+            data = self.read(path)
+            return len(data), data[:length]
         entry = self._find(path)
         if entry is None:
             raise FileNotFoundError(f"{path} is not in the RomFS of {self.path.name}")
@@ -139,7 +217,8 @@ class RomFS:
             return data_size, read_exactly(f, min(length, data_size), f"{path} in the RomFS")
 
     def entries(self):
-        """(path, absolute offset in the file open_container returns, size) of every file."""
+        """(path, absolute offset in the file open_container returns, size) of every file: the game file's own, an
+        overlay's not applied."""
         for name, entry in self._walk_entries(0, ""):
             data_offset, data_size = struct.unpack_from("<QQ", self.files, entry + 0x08)
             yield name, self.level3 + self.data_offset + data_offset, data_size

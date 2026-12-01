@@ -19,7 +19,7 @@ enum { FELYNE_HEAD, FELYNE_BODY, FELYNE_WEAPON, FELYNE_PARTS };
 #define FELYNE_NUMBER_BITS 10
 #define FELYNE_NUMBER_MASK 0x3FFu
 
-#define FELYNE_KNOWN_BYTES 42    /* felyne_looks.py KNOWN_BYTES: a bit per model number */
+#define FELYNE_KNOWN_BYTES 44    /* felyne_looks.py KNOWN_BYTES: a bit per model number */
 #define FELYNE_CASES 10          /* felyne_looks.py CASES */
 struct felyne_case {             /* a number of the game whose piece its code goes by the id of */
     u16 number;                  /* 0: an empty place */
@@ -35,7 +35,7 @@ struct felyne_data {             /* the block felyne_looks_data (felyne_looks.py
     u8 suits[FELYNE_KNOWN_BYTES];  /* a bit per body number: a whole suit of MH XX, its head the helm of its number */
     u8 pad3[2];
 };
-_Static_assert(sizeof(struct felyne_data) == 228, "felyne_looks.py HEADER");
+_Static_assert(sizeof(struct felyne_data) == 236, "felyne_looks.py HEADER");
 extern const struct felyne_data felyne_looks_data;
 
 struct felyne_ui {              /* the variable felyne_ui */

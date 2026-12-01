@@ -18,6 +18,7 @@ from core.game.data.paths import CURATED_DIR
 
 ARRANGEMENT_DIR = CURATED_DIR / "game_gui"
 ENGLISH_NAMES = "names_en.json"
+VERSIONS = "versions.json"
 SCREENS = ("top", "bottom")
 MODES = ("single_screen", "normal")
 PRIORITY_RANGE = (0, 255)            # the 8 bits of a root group's draw priority (bits 19-26 of group + 0x18)
@@ -479,6 +480,47 @@ def load_arrangement(folder: Path = ARRANGEMENT_DIR) -> Arrangement:
     blocks = {key: replace(block, name_en=english["blocks"].get(key, "")) for key, block in blocks.items()}
     screens = [replace(screen, name_en=english["screens"].get(screen.id, "")) for screen in screens]
     return Arrangement(blocks, screens, settings, fixes)
+
+
+def load_versions(folder: Path = ARRANGEMENT_DIR) -> dict[str, dict]:
+    """versions.json: game layout name -> {"absent_groups": {group: why}, "parts": {block id: its panes}}; empty when
+    the file does not exist."""
+    path = Path(folder) / VERSIONS
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    data.pop("description", None)
+    for game, record in data.items():
+        if not isinstance(record, dict) or set(record) - {"absent_groups", "parts"}:
+            _fail(f"{VERSIONS}, {game}", "must be {absent_groups, parts}")
+        absent, parts = record.get("absent_groups", {}), record.get("parts", {})
+        if not (isinstance(absent, dict)
+                and all(isinstance(k, str) and isinstance(v, str) and v for k, v in absent.items())):
+            _fail(f"{VERSIONS}, {game}, absent_groups", "must map each root group to the reason it is absent")
+        if not (isinstance(parts, dict) and all(isinstance(k, str) and isinstance(v, list) and v
+                                                and all(isinstance(n, str) for n in v) for k, v in parts.items())):
+            _fail(f"{VERSIONS}, {game}, parts", "must map each part block to the list of its panes")
+    return data
+
+
+def adapt(arrangement: Arrangement, game: str, versions: dict[str, dict] | None = None) -> Arrangement:
+    """The arrangement for the game layout `game` (`versions` or versions.json): each block without the groups the
+    game's layouts lack (`absent_groups`; a block left with none is out, with its place in every screen) and a part
+    block's panes as the game names them (`parts`). MH4U's, or a game with no record, comes back as it is."""
+    record = (load_versions() if versions is None else versions).get(game)
+    if not record:
+        return arrangement
+    absent, parts = record.get("absent_groups", {}), record.get("parts", {})
+    unknown = sorted(set(parts) - set(arrangement.blocks))
+    if unknown:
+        _fail(f"{VERSIONS}, {game}, parts", f"unknown blocks {unknown}")
+    blocks = {}
+    for key, block in arrangement.blocks.items():
+        groups = tuple(g for g in block.groups if g not in absent)
+        if not groups:
+            continue
+        blocks[key] = replace(block, groups=groups, part=tuple(parts.get(key, block.part)))
+    screens = [replace(screen, blocks={b: p for b, p in screen.blocks.items() if b in blocks})
+               for screen in arrangement.screens]
+    return replace(arrangement, blocks=blocks, screens=screens)
 
 
 def _line(value) -> str:

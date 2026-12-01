@@ -1,0 +1,18 @@
+{
+  "_doc": "The hooks of a version whose function differs from the update's (core/game/executable/version_hooks.py). Each site gives the canonical address of the word a patcher hooks (the update's executable), what it is, and for each version that has the function elsewhere and changed (a hole of its map: the word there is the trap word) its own address and its original word there; the rebase checks that word and writes the branch to the version's own stub. \"names\" are the coverage names of the site's constants, \"variant\" in the version's map instead of \"hole\": the feature does not need the update's word there.",
+  "sites": [
+    {"site": "0xC10430", "what": "FUN_00c1017c, after the stage map: ldr r7, =extra layout paths (MH4G's FUN_00be8e94: ldr r8)",
+     "names": ["interface.hud.code_patch.LOADER_HOOK"],
+     "versions": {"jpn_base": ["0xBE90D8", "0xE59F8074"]}},
+    {"site": "0xC10434", "what": "FUN_00c1017c: mov r4, #0 right after it (MH4G's FUN_00be8e94)",
+     "names": ["interface.quest_layouts.quest_layouts.LOAD_HOOK"],
+     "versions": {"jpn_base": ["0xBE90DC", "0xE3A04000"]}},
+    {"site": "0x69F854", "what": "FUN_0069f61c, the quest pouch: bl FUN_00c118f4 (MH4G's FUN_0067be2c, which keeps the item in r9)",
+     "names": ["interface.item_marks.item_marks.SITES[3]", "interface.item_marks.item_marks.POUCH_SITE"],
+     "versions": {"jpn_base": ["0x67C090", "0xEB15B774"]}}
+  ],
+  "symbols": {
+    "_doc": "GAME_SYMBOLS only the update's variant of a feature names: the version's own blocks never do (coverage \"variant\").",
+    "jpn_base": ["load_file", "empty_name"]
+  }
+}

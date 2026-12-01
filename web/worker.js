@@ -1,5 +1,6 @@
 // The page's worker: the engine runs here so the page keeps responding. Messages are handled one at a time, in order.
-//   in:   start {build}; check {file, language}; checkXx {file, language}; build {file, xx, personal, language}
+//   in:   start {build}; check {file, language}; checkXx {file, language};
+//         build {file, xx, personal, language, gameLanguage}
 //   out:  started {seconds}; checked {result}; checkedXx {result}; stage {stage};
 //         built {result, blob, seconds, memory, read: {pieces, bytes} of the game files}; failed {message}
 import { Engine, GAME_FOLDER, XX_FOLDER } from "./engine.js";
@@ -27,11 +28,12 @@ function checkXx({ file, language }) {
   self.postMessage({ type: "checkedXx", result: engine.checkXx(mounted(file, XX_FOLDER), language) });
 }
 
-// `xx`: MH XX's File, or null
-function build({ file, xx, personal, language }) {
+// `xx`: MH XX's File, or null; `gameLanguage`: Monster Hunter 4G's text language, or null
+function build({ file, xx, personal, language, gameLanguage = null }) {
   const began = performance.now();
   const stage = (name) => self.postMessage({ type: "stage", stage: name });
-  const { result, bytes } = engine.build(mounted(file), personal, language, stage, xx && mounted(xx, XX_FOLDER));
+  const { result, bytes } = engine.build(mounted(file), personal, language, stage, xx && mounted(xx, XX_FOLDER),
+                                         gameLanguage);
   const blob = bytes && new Blob([bytes], { type: "application/zip" });
   self.postMessage({ type: "built", result, blob, seconds: (performance.now() - began) / 1000,
                      memory: engine.memory(), read: { ...engine.read } });

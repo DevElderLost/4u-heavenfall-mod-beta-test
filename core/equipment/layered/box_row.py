@@ -21,6 +21,7 @@ are the game's).
 import struct
 from collections.abc import Iterator
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout, Pane, name_hash, parse_lyt
 
@@ -152,7 +153,7 @@ def add_box_row(arc: bytes, lang: str, room: int, remove_room: int | None = None
     """`arc` with the line's panes and the Remove Layered Gear row in its ui406 of `lang` (unchanged if it has no such
     layout)."""
     parsed = parse_arc(arc)
-    name = f"{lang}\\{LAYOUT}"
+    name = game_layout.entry(lang, LAYOUT)
     entry = next((e for e in parsed.entries if e.name == name and e.type_hash == LYT_TYPE_HASH), None)
     if entry is None:
         return arc

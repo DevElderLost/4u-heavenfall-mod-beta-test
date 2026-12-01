@@ -15,6 +15,7 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from core.game.files import game_layout
 from core.equipment.tables.item_data import FIRST_NEW_ID
 from core.equipment.new_gear.new_texts import tidy_names
 from core.game.data.paths import CURATED_DIR, GENERATED_DIR
@@ -27,7 +28,7 @@ RANKS = ("low", "high", "G")
 PARTS = ("head", "body", "arms", "waist", "legs")
 HUNTERS = ("blademaster", "gunner")
 FELYNE_KINDS = ("weapon", "head", "body")
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 MAX_ITEM_SLOTS = 367            # the ported monsters' slots end below xx_materials.json's first id, 0x791 + 367
 SCRAP_SHAPE = 49                # MH Generations' icon shape of a scrap
 MAX_SCRAP_PERCENT = 30

@@ -8,7 +8,8 @@
 @ (the Palico menus' frames block, which runs the minimap's, the "[X] Map" hint's, the world map's, the prompt block and
 @ the raw pad read), then, every frame:
 @  1. the groups are found afresh, never kept: the GUI manager's list (*(*(gui + 0x100) + 0x154), 0x600 pointers) is
-@     scanned once, and each hash of card_hashes (the hint, the group that says the card is open, three groups that stop
+@     scanned once (gui_first_named, single_screen_scan.c: a filter of the hashes first B230),
+@     and each hash of card_hashes (the hint, the group that says the card is open, three groups that stop
 @     the hint, then up to 16 groups of the card; 0 unused) gets the first group whose name hash (group + 0) is it. A
 @     null gui, manager or list: none found;
 @  2. ACTIVE (r7) is 1 when the game control's byte +0x2B is 2 (the lobby), the open group (ui502_bg) is found and the
@@ -66,30 +67,11 @@ wipe:
     ldr     r0, [r0, #0x154]
     cmp     r0, #0
     beq     scanned
-    ldr     r6, =card_hashes
-    mov     r2, #SLOTS
-scan:
-    ldr     r3, [r0], #4
-    cmp     r3, #0
-    beq     next
-    ldr     ip, [r3]
-    cmp     ip, #0
-    beq     next                      @ a group without a name matches no unused hash
-    mov     r1, #0
-match:
-    ldr     lr, [r6, r1]
-    cmp     lr, ip
-    bne     other
-    ldr     lr, [sp, r1]
-    cmp     lr, #0
-    streq   r3, [sp, r1]              @ the first group of the name
-other:
-    add     r1, r1, #4
-    cmp     r1, #ROOM
-    bne     match
-next:
-    subs    r2, r2, #1
-    bne     scan
+    mov     r2, r0                    @ gui_first_named(hashes, count, list, found): the first group of each name
+    ldr     r0, =card_hashes          @ (single_screen_scan.c)
+    mov     r1, #ROOM / 4
+    mov     r3, sp
+    bl      gui_first_named
 scanned:
     mov     r7, #0                    @ 2. ACTIVE
     ldr     r0, =game_control

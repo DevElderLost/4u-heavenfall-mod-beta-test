@@ -11,15 +11,24 @@ were measured:
 With skip_caravan_tutorial as well, the character also has what the Caravaneer's talk and his two first
 deliveries leave (gameplay/new_game_skip/new_game_tutorial.s, in the extension): quests 11-24, 101 and 102 cleared,
 their story flags and the first Palico, equipped. The cat is equipped only then, never with skip_intro alone.
+
+In an Android build (`launcher`) the app's switch turns the skip on (launcher_options.h LAUNCHER_ON_SKIP_INTRO): the
+creation calls mod_settings_code's mod_new_game (interface/mod_settings/mod_options.c), which runs the routine only
+then, else the game's call alone.
 """
 
 import struct
 
+from core.game.executable import save_base, session
+from core.game.executable.canonical import TRAP
 from core.game.executable.code_space import BASE_ADDRESS, Layout, bl_target, load_layout
 
 # FUN_00b7961c (character creation), state 5: the last call, FUN_00c25b50(save, profile).
 HOOK = 0xB79B2C
 NEW_PROFILE = 0xC25B50
+# An Android build's: the switch's call (in the block of Mod Settings' options) and the variable it reads
+LAUNCHER_ENTRY = ("mod_settings_code", "mod_new_game")
+LAUNCHER_OPTIONS = "launcher_options"
 # First bytes of the game functions the routine calls (blocks.GAME_SYMBOLS): the update's executable.
 SIGNATURES = {
     0xC25B50: "70402de95c4090e2",  # FUN_00c25b50, new profile
@@ -131,9 +140,10 @@ def tutorial_pokes() -> tuple[tuple[int, bytes], ...]:
 
 
 def caravan_tutorial_data() -> bytes:
-    """The data block new_game_tutorial reads (gameplay/new_game_skip/new_game_tutorial.s): the pokes (u32 offset, u32
-    length, bytes padded to 4), 0xFFFFFFFF, the quests cleared and the story flags set (u16 lists ending in 0xFFFF)."""
-    data = b""
+    """The data block new_game_tutorial reads (gameplay/new_game_skip/new_game_tutorial.s): where the save data starts
+    in the save object (u32, save_base.py), the pokes (u32 offset, u32 length, bytes padded to 4), 0xFFFFFFFF, the
+    quests cleared and the story flags set (u16 lists ending in 0xFFFF)."""
+    data = struct.pack("<I", save_base.SAVE_DATA)
     for offset, content in tutorial_pokes():
         data += struct.pack("<II", offset, len(content)) + content.ljust(-(-len(content) // 4) * 4, b"\0")
     data += struct.pack("<I", END_OF_POKES)
@@ -145,22 +155,29 @@ def caravan_tutorial_data() -> bytes:
 
 
 def supports_new_game_skip(code: bytes) -> bool:
-    """`code` is the update's executable: the hooked call and the functions the routine calls are there."""
+    """`code` is the canonical image: the hooked call and the functions the routine calls are there. A function of a
+    version whose map keeps it only as an entry (its bytes are the trap word: MH4G's, which add 0x58 to the save
+    object where the update's add 0x5C) is the version's own, which the map paired by its callers."""
     if len(code) < HOOK - BASE_ADDRESS + 4 or bl_target(code, HOOK) != NEW_PROFILE:
         return False
+    trap = struct.pack("<I", TRAP)
     return all(code[va - BASE_ADDRESS:va - BASE_ADDRESS + 8] == bytes.fromhex(signature)
-               for va, signature in SIGNATURES.items())
+               or code[va - BASE_ADDRESS:va - BASE_ADDRESS + 4] == trap for va, signature in SIGNATURES.items())
 
 
 def patch_new_game_skip(code: bytes, layout: Layout | None = None, caravan_tutorial: bool = False,
-                        prologue_only: bool = False) -> bytes:
+                        prologue_only: bool = False, launcher: bool = False) -> bytes:
     """`code` (the update's) with the routine in its free space and the character creation calling it.
     `caravan_tutorial` (option skip_caravan_tutorial): the creation calls new_game_tutorial instead, which runs the
     routine and then leaves the caravan tutorial done and the first Palico equipped (blocks in the extension).
     `prologue_only`: the skip stops at the arrival in Val Habar (new_game_data), where the Caravaneer's first talk and
-    the registration play; the caravan tutorial's skip needs the whole one."""
+    the registration play; the caravan tutorial's skip needs the whole one. `launcher` (an Android build, whose run
+    gives patch_mod_options `launcher` too): the creation calls mod_new_game, which skips only while the launcher's
+    options turn the skip on; not with `caravan_tutorial`."""
     if caravan_tutorial and prologue_only:
         raise NewGameSkipError("the caravan tutorial's skip needs the skip of the arrival and the registration")
+    if caravan_tutorial and launcher:
+        raise NewGameSkipError("the launcher's switch runs the intro's skip alone, not the caravan tutorial's")
     if not supports_new_game_skip(code):
         raise NewGameSkipError("unexpected bytes in the character creation: skipping the intro needs the update's "
                                "executable")
@@ -168,10 +185,16 @@ def patch_new_game_skip(code: bytes, layout: Layout | None = None, caravan_tutor
     out = bytearray(code)
     layout.place(out, "new_game_skip")
     layout.place(out, "new_game_data", new_game_data(prologue_only))
+    # the `add r5, r4, #0x5C` that finds the save data, with the version's own immediate
+    session.note_version_data(layout.symbol("new_game_skip", "save_data"), save_base.add_words(5, 4))
     entry = "new_game_skip"
     if caravan_tutorial:
         layout.place(out, "new_game_tutorial")
         layout.place(out, "new_game_tutorial_data", caravan_tutorial_data())
+        save_base.note(layout.address("new_game_tutorial_data"))
         entry = "new_game_tutorial"
+    if launcher:
+        entry = layout.symbol(*LAUNCHER_ENTRY)
+        layout.reserve(out, LAUNCHER_OPTIONS)
     layout.hook(out, HOOK, entry, calls=NEW_PROFILE)
     return bytes(out)

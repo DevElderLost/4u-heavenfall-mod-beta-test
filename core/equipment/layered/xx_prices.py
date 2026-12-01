@@ -171,18 +171,28 @@ def named_monster(name: str, known: Iterable[str]) -> str | None:
 
 
 def recipe_owners(recipes: Mapping, items: Mapping[str, int], names: Mapping[str, str], families: Families,
-                  xx: Mapping, known: Iterable[str]) -> dict:
+                  xx: Mapping, known: Iterable[str], by_hand: Mapping[str, Mapping[str, str]] | None = None) -> dict:
     """The looks of `recipes` (the monsters file's "recipes") that get a monster: {kind: {look key: {"monster", "rank",
     "name"}}}, the monsters file's own records' shape. A look the curated `xx["monster"]` names "none" is nobody's; one
     whose name holds the whole name of a monster of `known` (MH4U's large monsters and the ported ones:
     `named_monster`) is his; else its recipe in MH4U's items (`items`: mh4u_items; an item MH4U lacks counts in the
     units, for no family) is voted like XX's weapons: the family whose exclusive items hold `weapon_share` of the
-    units, the second at most `weapon_lead` of its units, and inside it the member prices.member_of says."""
+    units, the second at most `weapon_lead` of its units, and inside it the member prices.member_of says. A look
+    the curated `monster` of layered_prices.json sets (`by_hand`: kind -> look key -> a monster of `known`, or
+    "none") is that monster's first (XX's Poisoned Capri: Gypceros, whose Rubbery Hide Nerscylla drops too)."""
     known = list(known)
+    by_hand = by_hand or {}
     share, lead = xx["rules"]["weapon_share"], xx["rules"]["weapon_lead"]
     out: dict[str, dict] = {"armor": {}, "weapons": {}}
     for kind, records in out.items():
         for key, look in recipes.get(kind, {}).items():
+            hand = by_hand.get(kind, {}).get(key)
+            if hand is not None:
+                if hand != "none" and hand not in known:
+                    raise ValueError(f"layered_prices monster.{kind}.{key}: {hand!r} is no large monster of MH4U")
+                if hand != "none":
+                    records[key] = {"monster": hand, "rank": look["rank"], "name": look["name"]}
+                continue
             if look["name"] in xx["monster"]:
                 continue                       # curated: a set of a monster MH4U lacks
             named = named_monster(look["name"], known)

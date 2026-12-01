@@ -31,7 +31,8 @@ typedef struct {
 
 /* ---- what the app found (the app's DUMP_* and XX_* have these values) ---- */
 
-enum { HF_DUMP_NONE = 0, HF_DUMP_FOUND = 1, HF_DUMP_ENCRYPTED = 2, HF_DUMP_OTHER_REGION = 3 };
+/* HF_DUMP_MH4G: no MH4U, but Monster Hunter 4G, which Heavenfall Beta takes on an emulator only */
+enum { HF_DUMP_NONE = 0, HF_DUMP_FOUND = 1, HF_DUMP_ENCRYPTED = 2, HF_DUMP_OTHER_REGION = 3, HF_DUMP_MH4G = 4 };
 enum { HF_XXD_NONE = 0, HF_XXD_FOUND = 1, HF_XXD_ENCRYPTED = 2, HF_XXD_OTHER_VERSION = 3 };
 
 /* The start's look for the latest release (a thread of its own). */
@@ -211,6 +212,7 @@ typedef enum {
     HF_FAIL_DUMP_MISSING, HF_FAIL_DUMP_ENCRYPTED, HF_FAIL_DUMP, HF_FAIL_MEMORY, HF_FAIL_SD, HF_FAIL_SET, HF_FAIL_SYSTEM,   /* AM (not HF_FAIL_AM: settitle.h has that name) */
     HF_FAIL_GAME_CHECK,   /* the game data was installed, but the system cannot open it as the game will */
     HF_FAIL_SAVE_BACKUP,  /* the save not backed up before the install: nothing was changed */
+    HF_FAIL_DUMP_MH4G,    /* no MH4U dump, but Monster Hunter 4G's: emulator only */
     HF_FAIL_OTHER
 } HfFailKind;
 

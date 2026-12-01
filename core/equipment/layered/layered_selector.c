@@ -18,6 +18,7 @@
  *
  * Hooks (ARM, below; the patcher points the game at them):
  *   layered_menu_count     0xA52920  "ldrb r0, [r1, r0]": the lines of a menu
+ *   layered_smithy_cursor  0x9AD748, 0x9AD78C, 0x9AD7D8  "bl FUN_009bc954": the Smithy menu's cursor (an Android build)
  *   layered_menu_lines     0xA52C54  "ldr r0, =0xDF2814": the (file, message) table of the menus
  *   layered_text_kind      0xA52C70  "cmp r1, #3": Z for common message files (ours: 0x100 | file)
  *   layered_menu_drawn     0xA52D98  "ldrb r0, [r6, #0x1AC]": the menu drawn, at the end of its drawing (the page
@@ -41,6 +42,7 @@
  */
 
 #include "layered.h"
+#include "../../interface/mod_settings/launcher_options.h"
 
 GAME u32 armor_model(u32 equipment, const u8 *record, u32 gender, u32 fallback);  /* FUN_002f4258 */
 GAME u32 weapon_model(u32 equipment, const u8 *record);                /* FUN_002f0fd4 */
@@ -56,7 +58,7 @@ GAME void save_copy_out(u32 save, u8 *buffer, u32 size);               /* FUN_00
 #define EQUIPMENT equipment_control             /* the equipment data object of the getters */
 #define LOADER ((u32)lobby_hunter_loader)       /* the lobby's hunter model loader */
 #define PREVIEW_HUNTER preview_hunter           /* the Smithy's preview hunter, once created */
-#define PRELOAD_PLAYER 0x45C     /* the quest preloader (FUN_00bc14cc): the player index, */
+#define PRELOAD_PLAYER layered_preload_player     /* the quest preloader (FUN_00bc14cc): the player index, */
 #define PRELOAD_INFO 0x460       /* its info: +0x32 weapon record, +0x4E the 5 armor records */
 #define INFO_ARMOR 0x4E
 #define SAVE_AT 0x125C0          /* layered_state in the save data (equipment/layered/layered_equipment.py SAVE_AT) */
@@ -66,7 +68,7 @@ GAME void save_copy_out(u32 save, u8 *buffer, u32 size);               /* FUN_00
 #define GAME_INFO 0xA8           /* the game control -> the player info of the character in play, or being created */
 #define SELECT_SLOTS 3
 #define SELECT_INFO 0x190        /* the hunter select screen's player info of each slot */
-#define SLOT_SIZE 0x15204        /* a slot's buffer: the save data of its file, as read */
+#define SLOT_SIZE SAVE_COPY_SIZE /* a slot's buffer: the save data of its file, as read */
 #define LEVEL_CLASSES 1
 _Static_assert(CLASSES_MENU == LEVEL_CLASSES, "layered_menu_drawn");
 
@@ -83,16 +85,54 @@ extern struct select layered_select;
 
 /* ----- the hooks --------------------------------------------------------------------------------------- */
 
+/* The game's menus that hold a line of the module as their last (bit n: menu n): the Smithy's (layered_equipment.py
+   MENU_GATE_LABEL) and the Rare Materials Exchange's (gameplay/wyporium/rare_exchange.py). Written by the patchers of an
+   Android build only; 0 in every other, whose menus always have their lines. */
+__attribute__((used, section(".rodata.layered_menu_gate"))) const volatile u32 layered_menu_gate = 0;
+/* Those of them whose line is the Rare Materials Exchange's, which its own switch turns off too
+   (LAUNCHER_OFF_EXCHANGE; rare_exchange.py): written with layered_menu_gate, 0 in every other build. */
+__attribute__((used, section(".rodata.layered_menu_exchange"))) const volatile u32 layered_menu_exchange = 0;
+
+/* A game menu's lines (FUN_00a528e0's count, MENU_COUNTS): the patched table's, one fewer for a menu of
+   layered_menu_gate while the launcher has Layered Gear off (layered_gone), or the Exchange for one of
+   layered_menu_exchange, which is the game's own count. */
+ARM u32 layered_game_menu_lines(u32 menu, const u8 *counts)
+{
+    u32 lines = counts[menu];
+    int gone;
+    if (!lines || !(layered_menu_gate >> menu & 1))
+        return lines;
+    gone = layered_gone() ||
+           ((layered_menu_exchange >> menu & 1) && launcher_turned_off(LAUNCHER_OFF_EXCHANGE));
+    return gone ? lines - 1 : lines;
+}
+
+GAME u32 menu_cursor_init(u32 obj, void *cursor, u32 count, u32 rows, u32 disabled, u32 a_sound, u32 v_sound,
+                          u32 h_sound);                                /* FUN_009bc954 */
+
+/* The Smithy menu's cursor, FUN_009ad59c's three calls of FUN_009bc954 (layered_equipment.py SMITHY_CURSORS; an Android
+   build's only): the patched count, which takes the line, or the game's while the launcher has Layered Gear off. */
+ARM u32 layered_smithy_cursor(u32 obj, void *cursor, u32 count, u32 rows, u32 disabled, u32 a_sound, u32 v_sound,
+                              u32 h_sound)
+{
+    u32 gone = layered_gone() ? 1 : 0;
+    return menu_cursor_init(obj, cursor, count - gone, rows - gone, disabled, a_sound, v_sound, h_sound);
+}
+
 __asm__(
     "   .section .text.layered_hooks, \"ax\", %progbits\n"
     "   .arm\n"
     "   .global layered_menu_count, layered_menu_lines, layered_text_kind, layered_menu_drawn, layered_smithy_pick\n"
     "   .global layered_smithy_open, layered_smithy_update, layered_smithy_desc\n"
-    /* r0 = menu, r1 = the game's line counts -> r0 = the menu's lines */
+    /* r0 = menu, r1 = the game's line counts -> r0 = the menu's lines (a game menu's: layered_game_menu_lines);
+       r1-r3 and r12 kept, not the flags (the game sets them again before it reads them) */
     "layered_menu_count:\n"
     "   cmp     r0, #" STR(LAYERED_MENU) "\n"
-    "   ldrlob  r0, [r1, r0]\n"     /* divided syntax, gcc's for this file */
-    "   bxlo    lr\n"
+    "   bhs     count_layered\n"
+    "   push    {r1-r4, r12, lr}\n"
+    "   bl      layered_game_menu_lines\n"
+    "   pop     {r1-r4, r12, pc}\n"
+    "count_layered:\n"
     "   ldr     r0, =layered_ui\n"
     "   ldrb    r0, [r0, #" STR(UI_COUNT) "]\n"
     "   bx      lr\n"
@@ -179,7 +219,7 @@ __asm__(
     /* Model getter calls: the getter's arguments in r0-r3 stay; the hunter's status (and the part) are noted in
        layered_preview, then the call goes on to layered_armor_model / layered_weapon_model. */
     "   .global layered_armor_lobby, layered_armor_quest, layered_weapon_quest, layered_weapon_loader\n"
-    "   .global layered_weapon_r5, layered_weapon_r6, layered_weapon_r9, layered_weapon_status_r7\n"
+    "   .global layered_weapon_r5, layered_weapon_r6, layered_weapon_r8, layered_weapon_r9, layered_weapon_status_r7\n"
     "   .global layered_armor_preload, layered_weapon_preload, layered_armor_motion_r5, layered_armor_motion_r6\n"
     "   .global layered_weapon_motion_r5, layered_weapon_motion_r6, layered_weapon_gimmick, layered_select_hunter\n"
     "layered_select_hunter:\n"          /* FUN_00bdfba0: r0 hunter, r1 info, r7 the slot's buffer, r9 the slot */
@@ -252,6 +292,10 @@ __asm__(
     "   ldr     r0, [r4, #0xE28]\n"
     "   cmp     r0, #0\n"
     "   ldrne   r0, [r0, #" STR(HUNTER_STATUS) "]\n"
+    "   b       weapon_noted\n"
+    "layered_weapon_r8:\n"              /* MH4G's FUN_0030c5b0: the hunter in r8 (layered_equipment.py VERSION_CALLS) */
+    "   push    {r0}\n"
+    "   ldr     r0, [r8, #" STR(HUNTER_STATUS) "]\n"
     "   b       weapon_noted\n"
     "layered_weapon_r9:\n"
     "   push    {r0}\n"
@@ -382,12 +426,13 @@ static int creation_hunter(const u8 *st)
 /* The looks a hunter (its status) wears: the screen's preview, a hunter select screen's slot's, the Guild Card's (the
    card shown: layered_card.c), the local hunter's, another player's (a hall hunter: the entry of its member; a quest
    hunter: the quest's snapshot, both built in `out`), or none (the character creation's included). The switch (layered_switch.c) takes the local hunter's and
-   the others' off; the preview shows what it tries on whatever it says. */
+   the others' off; the preview shows what it tries on whatever it says. With Layered Gear off from the launcher
+   (layered_gone) nobody wears any, the hunter select screen's slots included, as in a build without it. */
 static const struct layered_state *looks_of(const u8 *st, struct layered_state *out)
 {
     struct preview *p = &layered_preview;
     const struct layered_state *slot_looks;
-    if (!st)
+    if (!st || layered_gone())
         return 0;
     if (p->active && PREVIEW_HUNTER && st == *(const u8 **)(PREVIEW_HUNTER + HUNTER_STATUS))
         return &p->state;
@@ -548,6 +593,10 @@ ARM u32 layered_weapon_model(u32 equipment, const u8 *record)
 /* The quest preloader's looks: the player's info is the local one when playing alone, else its index decides: the
    local player's, or another's from the quest's snapshot (built in `out`). The switch's value is taken for the quest
    here: what the preload loads is what the quest's hunters wear. */
+/* The preloader's byte of that index: 0x45C, and 0x45B in MH4G (FUN_00b9cf48), which the patch notes for that
+ * version (layered_equipment.py PRELOAD_PLAYER_BY_VERSION). volatile: kept as a word to patch. */
+const volatile u32 layered_preload_player = 0x45C;
+
 static const struct layered_state *preload_looks(const u8 *loader, struct layered_state *out)
 {
     const u8 *game = GAME_STATE;

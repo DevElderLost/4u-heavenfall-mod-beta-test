@@ -651,7 +651,7 @@ static void field_take(u8 *plain, u8 *image, const struct shape *s, const struct
 }
 
 static int split(u32 kind, u8 *plain, u32 size, u32 slot, const u8 *carry, u32 carry_size, u8 *image,
-                 u32 image_size, u32 generation)
+                 u32 image_size, u32 generation, u32 identity_at)
 {
     struct shape s;
     struct field f;
@@ -667,7 +667,7 @@ static int split(u32 kind, u8 *plain, u32 size, u32 slot, const u8 *carry, u32 c
     if (overlap(plain, size, image, s.image_size) ||
         (carry != 0 && carry != image && overlap(carry, carry_size, image, s.image_size)))
         return HF_EXTRAS_E_ARG;
-    identity = plain + (kind == HF_EXTRAS_USER ? HF_EXTRAS_USER_IDENTITY_AT : HF_EXTRAS_CARD_IDENTITY_AT);
+    identity = plain + (kind == HF_EXTRAS_USER ? identity_at : HF_EXTRAS_CARD_IDENTITY_AT);
     crc_table(&c);
     if (carry != 0) {
         if (image_kind(carry, carry_size, &c) != (int)kind)
@@ -724,16 +724,23 @@ static int split(u32 kind, u8 *plain, u32 size, u32 slot, const u8 *carry, u32 c
     return (int)(taken + left);
 }
 
+int hf_extras_split_user_at(u8 *user, u32 size, u32 slot, const u8 *carry, u32 carry_size, u8 *image, u32 image_size,
+                            u32 generation, u32 identity_at)
+{
+    return split(HF_EXTRAS_USER, user, size, slot, carry, carry_size, image, image_size, generation, identity_at);
+}
+
 int hf_extras_split_user(u8 *user, u32 size, u32 slot, const u8 *carry, u32 carry_size, u8 *image, u32 image_size,
                          u32 generation)
 {
-    return split(HF_EXTRAS_USER, user, size, slot, carry, carry_size, image, image_size, generation);
+    return hf_extras_split_user_at(user, size, slot, carry, carry_size, image, image_size, generation,
+                                   HF_EXTRAS_USER_IDENTITY_AT);
 }
 
 int hf_extras_split_card(u8 *card, u32 size, u32 slot, const u8 *carry, u32 carry_size, u8 *image, u32 image_size,
                          u32 generation)
 {
-    return split(HF_EXTRAS_CARD, card, size, slot, carry, carry_size, image, image_size, generation);
+    return split(HF_EXTRAS_CARD, card, size, slot, carry, carry_size, image, image_size, generation, 0);
 }
 
 /* ---- join ------------------------------------------------------------------------------------------------------------ */
@@ -1039,11 +1046,16 @@ static int join(u32 kind, u8 *plain, u32 size, const u8 *identity, u32 slot, u8 
     return (int)reflag(image, &s, count, &c);
 }
 
-int hf_extras_join_user(u8 *user, u32 size, u32 slot, u8 *image, u32 image_size)
+int hf_extras_join_user_at(u8 *user, u32 size, u32 slot, u8 *image, u32 image_size, u32 identity_at)
 {
     if (user == 0)
         return HF_EXTRAS_E_ARG;
-    return join(HF_EXTRAS_USER, user, size, user + HF_EXTRAS_USER_IDENTITY_AT, slot, image, image_size);
+    return join(HF_EXTRAS_USER, user, size, user + identity_at, slot, image, image_size);
+}
+
+int hf_extras_join_user(u8 *user, u32 size, u32 slot, u8 *image, u32 image_size)
+{
+    return hf_extras_join_user_at(user, size, slot, image, image_size, HF_EXTRAS_USER_IDENTITY_AT);
 }
 
 int hf_extras_join_card(u8 *card, u32 size, const u8 *identity, u32 slot, u8 *image, u32 image_size)

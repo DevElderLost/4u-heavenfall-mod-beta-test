@@ -120,6 +120,14 @@
   "quest_end_skip_speed": {
    "value": 8,
    "description": "Cheat 'Skip Quest End Timer' (cheats/quest_timers/quest_timers.py): how many times faster the countdown after a quest's end runs while A and B are held (the Gateway code's 8; from 1 to 64)."
+  },
+  "spirit_gauge_times": {
+   "value": {
+    "yellow": 15300,
+    "white": 23400,
+    "red": 7200
+   },
+   "description": "Cheat 'Long Sword Spirit Gauge (P3rd)' (cheats/spirit_gauge/spirit_gauge.py): the time a spirit level lasts, in the game's units (60 a second): yellow's after red's is over, white's after yellow's, and red's again after a Spirit Roundslash hits at red (the players' Gateway codes' 15300, 23400 and 7200; the game's own are 16200 yellow, 23400 white, 7200 red). Each above 0 and below 1000000."
   }
  }
 }

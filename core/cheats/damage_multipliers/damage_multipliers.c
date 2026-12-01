@@ -1,10 +1,12 @@
 /* The Cheats group's damage multipliers (cheats/damage_multipliers/damage_multipliers.py), each set during play by its
 own row of Mod Settings: the factor is the payload of the row's
- * value (a float; the first value, x1, changes nothing). damage_multipliers_stub.s hands the game's numbers here:
+ * value (a float, from 0.05x to 10x; x1, the default, changes nothing). damage_multipliers_stub.s hands the game's
+ * numbers here:
  *
  *   damage_dealt: FUN_00921f74 (a hit's damage into the monster's damage of the frame, em + 0x4B4 + 2 * region) has
  *     the hit's final damage from FUN_0092bf98 (the hit's value times the monster's rate). A hit of this player's
- *     (hit_owner.h: the hunter, the kinsect, a shot or thrown thing; never a Felyne's, a monster's or nobody's) takes
+ *     (hit_owner.h: the hunter, the kinsect, a shot or thrown thing, a bomb it placed or a siege weapon's shot it
+ *     fired; never a Felyne's, a monster's or nobody's) takes
  *     the factor, rounded to the nearest, and never brings the region's s16 past 32767 (it would wrap and heal);
  *   damage_taken: the hunter's health change (FUN_00b6b4bc, called by FUN_00b1ac40, the damage with Guts and the
  *     death, and by the others): a loss of this console's hunter (the game's own test, FUN_00d04fbc) takes the factor.
@@ -37,17 +39,17 @@ struct damage_multipliers_data {        /* damage_multipliers.py multipliers_dat
 _Static_assert(sizeof(struct damage_multipliers_data) == 4, "blocks.py DAMAGE_MULTIPLIERS_DATA_SIZE");
 
 extern const struct damage_multipliers_data damage_multipliers_data;
-extern const volatile u8 mod_options_state[];   /* interface/mod_settings/mod_options.c: values[] first, a byte each */
 extern const u32 *mod_option_payload(int id);   /* mod_options.c: the value in use's two words */
 extern int hunter_is_local(u32 hunter);         /* FUN_00d04fbc */
 extern float damage_taken_carry;                /* blocks.py: what the last losses left below one point */
 
-/* The factor of the row `id`; 1 at its first value (x1) and in a mod without the row */
+/* The factor of the row `id`: its value's float (the values go from 0.05x to 10x; a gated row the cheats do not allow
+ * reads its default, x1); 1 in a mod without the row */
 static float factor(u32 id)
 {
     union { u32 word; float value; } payload;
 
-    if (id == NO_OPTION || mod_options_state[id] == 0)
+    if (id == NO_OPTION)
         return 1.0f;
     payload.word = mod_option_payload((int)id)[0];
     return payload.value > 0.0f ? payload.value : 1.0f;

@@ -30,9 +30,9 @@ from core.game.files.gui.lyt import Layout, Pane
 
 SETTINGS_FILE = CURATED_DIR / "single_screen.json"
 FRAME_SUFFIX = "_frame"      # the null each framed root group holds everything in
-MAX_SCENES = 16              # the block's tables (interface/single_screen/executable/single_screen_frames.py)
+MAX_SCENES = 17              # the block's tables (interface/single_screen/executable/single_screen_frames.py)
 MAX_SETS = 16
-MAX_RULES = 32               # distinct group names the scenes read: one bit each
+MAX_RULES = 64               # distinct group names the scenes read: one bit each, in two words
 MAX_NAMES = 160              # distinct group names in the block's table (the scenes' and the sets')
 SCALE_RANGE = (0.3, 1.0)     # a frame never grows a panel past the game's size
 AT_LIMIT = 400               # pixels, one way or the other

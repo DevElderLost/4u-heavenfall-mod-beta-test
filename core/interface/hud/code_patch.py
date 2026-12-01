@@ -55,11 +55,13 @@ from core.interface.hud.scale import NO_EDGE, Anchor, edge_shift
 from core.game.executable.code_space import (
     BASE_ADDRESS, COND_EQ, CodeSpaceError, Layout, bl_target, encode_bl, encode_branch, load_layout,
 )
+from core.game.executable.version_hooks import hook as version_hook
+from core.game.executable.version_hooks import in_hole
 
 __all__ = ["BASE_ADDRESS", "CodePatchError", "bl_target", "encode_bl", "encode_branch", "face_params",
            "patch_hud", "patch_interface", "supports_target_switch", "patch_minimap_icons", "patch_mount_gauge",
            "patch_sharpness_slide",
-           "patch_talk_size", "patch_target_button", "patch_target_face", "talk_size_data"]
+           "patch_talk_size", "patch_target_button", "patch_target_face", "supports_target_face", "talk_size_data"]
 
 CodePatchError = CodeSpaceError
 
@@ -232,6 +234,17 @@ def supports_target_switch(code: bytes) -> bool:
         bl_target(code, DPAD_HOOK) == DPAD_ACTIONS
 
 
+def supports_target_face(code: bytes) -> bool:
+    """`code` has what the target face's hooks replace: the stage map's loader literal, the layouts' release, the show
+    / hide entry and the panel's per-frame update. A version whose loader is another function (MH4G's: a hole, the
+    trap word at LOADER_HOOK) takes the face's own loader block instead (version_hooks.py)."""
+    def held(at: int, original: bytes) -> bool:
+        return bytes(code[_offset(at):_offset(at) + len(original)]) == original
+    return ((held(LOADER_HOOK, LOADER_HOOK_ORIGINAL) or in_hole(code, LOADER_HOOK))
+            and held(FREE_HOOK, FREE_HOOK_ORIGINAL)
+            and held(SHOW_HOOK, SHOW_HOOK_ORIGINAL) and bl_target(code, FACE_HOOK) == PANEL_UPDATE)
+
+
 def patch_target_button(code: bytes, layout: Layout | None = None, with_filter: bool = True,
                         gated: bool = False) -> bytes:
     """`code` where L + D-pad up switches the large-monster target, like a tap on the target camera
@@ -290,7 +303,9 @@ def patch_target_face(code: bytes, factor: float = 1.0, layout: Layout | None = 
     COPY_INDEX..., asm/face_free.s releases it with the other layouts, asm/face_show.s hides it
     with the touch-screen panel, and the per-frame target panel update is redirected to
     asm/target_face.c, which mirrors the touch-screen face onto it. `layout` may have the
-    diagnostic build as its target_face block (research/probes/hud_probe.py --face-debug).
+    diagnostic build as its target_face block (research/probes/hud_probe.py --face-debug). On MH4G the loader is
+    face_loader_g.s (the resource manager is asked by the path: the version has no file loader) and its hook a version
+    word.
     """
     layout = layout or load_layout()
     out = bytearray(code)
@@ -299,10 +314,15 @@ def patch_target_face(code: bytes, factor: float = 1.0, layout: Layout | None = 
     paths = struct.unpack_from(f"<{LAYOUT_COUNT + 1}I", out, _offset(LAYOUT_LIST))
     if paths[-1] != 0 or not all(paths[:-1]):
         raise CodePatchError("unexpected quest layout list: not the update's executable")
-    for name in ("face_loader", "face_free", "face_show", "target_face"):
+    own = in_hole(out, LOADER_HOOK)
+    loader = "face_loader_g" if own else "face_loader"
+    for name in (loader, "face_free", "face_show", "target_face"):
         layout.place(out, name)
     layout.place(out, "face_params", struct.pack("<4f", *face_params(factor, edge), DEAD_SHADE))
-    layout.hook(out, LOADER_HOOK, "face_loader", original=LOADER_HOOK_ORIGINAL)
+    if own:
+        version_hook(out, LOADER_HOOK, layout.address(loader))
+    else:
+        layout.hook(out, LOADER_HOOK, loader, original=LOADER_HOOK_ORIGINAL)
     layout.hook(out, FREE_HOOK, "face_free", original=FREE_HOOK_ORIGINAL)
     layout.hook(out, SHOW_HOOK, "face_show", original=SHOW_HOOK_ORIGINAL, link=False)
     layout.hook(out, FACE_HOOK, "target_face", calls=PANEL_UPDATE)

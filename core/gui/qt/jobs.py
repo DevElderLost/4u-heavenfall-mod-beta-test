@@ -26,7 +26,7 @@ class InstallRequest:
     kind: str                 # "install" | "randomizer"
     console: bool             # the 3DS form (Luma3DS) on the SD card at `target`
     target: Path              # emulator: the mods folder .../load/mods/<title>; 3DS: the SD card's root
-    title: str                # the folder's name: the title of the player's game (European or American)
+    title: str                # the folder's name: the title of the player's game (European, American or MH4G)
     replace_unknown: bool = False
     xx_rom: Path | None = None   # MH XX's ROM, when the settings need it (Settings.needs_xx)
 

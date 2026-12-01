@@ -19,11 +19,12 @@ import json
 import re
 from collections.abc import Mapping
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.text.lmd import LMD_TYPE_HASH, parse_lmd, write_lmd
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 MAKESHOP_ARCS = ("core_lobby.arc", "core_arena.arc", "core_result.arc")
 MAKESHOP_FILE = 6              # E_makeshop among the lobby's message files
 MESSAGE_BASE = 147             # the game's own messages in E_makeshop
@@ -67,13 +68,13 @@ def tree_messages(lang: str, curated: Mapping | None = None) -> list:
     """Every message added in one language, in index order: COUNTER (the number message), a text, or the index of a
     message of the game's to copy with its verb in capitals."""
     texts = load_texts(curated)
-    return [COUNTER if key == "count" else CAPS_SOURCES[index - 2] if key.startswith("caps_") else texts[key][lang]
-            for index, key in enumerate(MESSAGES)]
+    return [COUNTER if key == "count" else CAPS_SOURCES[index - 2] if key.startswith("caps_")
+            else game_layout.pick(texts[key], lang) for index, key in enumerate(MESSAGES)]
 
 
 def _makeshop(arc: bytes, lang: str):
     parsed = parse_arc(arc)
-    name = f"{lang}\\msg\\lobby\\E_makeshop_{lang}"
+    name = game_layout.entry(lang, f"msg\\lobby\\E_makeshop_{lang}")
     entry = next((e for e in parsed.entries if e.name == name and e.type_hash == LMD_TYPE_HASH), None)
     return parsed, entry
 
@@ -87,14 +88,14 @@ def add_messages(arc: bytes, lang: str, messages: list, curated: Mapping | None 
     lmd = parse_lmd(entry.data)
     if lmd.message_count < MESSAGE_BASE:
         raise TreeTextError(f"E_makeshop_{lang} has {lmd.message_count} messages, fewer than the game's {MESSAGE_BASE}")
-    words = load_settings(curated)["caps"][lang]
+    words = game_layout.pick(load_settings(curated)["caps"], lang)
     for message in messages:
         if message is COUNTER:
             lmd.add_number_message()
         elif isinstance(message, int):
             before = lmd.message(message)
             lmd.add_copy(message, lambda text: capitals(text, words))
-            if lmd.message(lmd.message_count - 1) == before:
+            if lmd.message(lmd.message_count - 1) == before and not game_layout.current().untranslated:
                 raise TreeTextError(f"E_makeshop_{lang} message {message:#x} ({before!r}) has none of the words "
                                     f"to write in capitals ({', '.join(words)})")
         else:
@@ -103,10 +104,11 @@ def add_messages(arc: bytes, lang: str, messages: list, curated: Mapping | None 
     return write_arc(parsed)
 
 
-def message_base(read, lang: str = "eng") -> int:
+def message_base(read, lang: str | None = None) -> int:
     """The index of the first weapon tree message in the files written: `read(path)` gives a file's bytes (a mapping of
     the written ARCs falling back to the game's, as the pipeline's steps do). Call it after `weapon_tree_files`."""
-    _, entry = _makeshop(read(f"{lang}/data/core_lobby.arc"), lang)
+    lang = lang or game_layout.languages()[0]
+    _, entry = _makeshop(read(game_layout.lang_arc(lang, "core_lobby.arc")), lang)
     if entry is None:
         raise TreeTextError(f"no E_makeshop_{lang} in core_lobby.arc")
     return parse_lmd(entry.data).message_count - len(MESSAGES)

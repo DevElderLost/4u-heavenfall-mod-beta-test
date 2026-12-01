@@ -29,6 +29,10 @@ KEYS = {
     "mh4u_rom_usa": "decrypted USA .3ds of MH4U (0004000000126300; version maps)",
     "mh4u_update_usa": "decrypted USA update content of MH4U (0004000E00126300)",
     "mhgen_rom_usa": "decrypted USA .3ds of MH Generations (0004000000187000)",
+    "mh4g_rom": "decrypted .3ds of Monster Hunter 4G 1.2 (Rev 1), the Japanese release (000400000011D700; "
+                ")",
+    "mh4g_english_patch": "Klark231's MH4G English Patch v7, its CIA (an update title, 0004000E0011D700): the "
+                          "source of tools/build/build_mh4g_english.py",
     "arm_toolchain": "bin folder of devkitARM or the Arm GNU Toolchain",
     "tools_3ds": "folder with makerom and bannertool, for the launcher app's CIA (default <work_dir>/tools/3ds)",
     "devkitpro": "devkitPro root with devkitARM, libctru, the 3ds portlibs and msys2/usr/bin/make (default "
@@ -62,6 +66,7 @@ INPUTS = {
     "code_usa": "code_usa.bin",
     "code_usa_update": "code_usa_update.bin",
     "mhgen_usa_code": "mhgen_usa_code.bin",
+    "mh4g_code": "mh4g_code.bin",
 }
 
 
@@ -190,6 +195,9 @@ def env_values(config: LocalConfig) -> dict[str, Path]:
         "MH4U_USA_UPDATE_APP": _first_existing(config.get("mh4u_update_usa")),
         "MHGEN_USA_ROM": _first_existing(config.get("mhgen_rom_usa")),
         "MHGEN_USA_CODE_BIN": _first_existing(config.input("mhgen_usa_code")),
+        "MH4G_ROM": _first_existing(config.get("mh4g_rom")),
+        "MH4G_PATCH": _first_existing(config.get("mh4g_english_patch")),
+        "MH4G_CODE_BIN": _first_existing(config.input("mh4g_code")),
         "ARM_TOOLCHAIN": _first_existing(config.get("arm_toolchain")),
         "MH4U_3DS_TOOLS": _first_existing(config.get("tools_3ds"), config.work_dir / "tools" / "3ds"),
         "MH4U_DEVKITPRO": _first_existing(config.get("devkitpro"), config.work_dir / "tools" / "devkitpro"),

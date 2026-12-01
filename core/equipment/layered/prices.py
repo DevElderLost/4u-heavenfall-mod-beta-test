@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from functools import cache, cached_property
 from typing import TYPE_CHECKING
 
+from core.equipment.layered.generic import Generic, parse_generic
 from core.equipment.layered.looks import (
     NAME_PARTS, build_armor_looks, build_weapon_looks, game_pieces, relic_colours, with_forge,
 )
@@ -394,6 +395,26 @@ def shown_ranks(prices: Mapping) -> dict[str, int]:
     return {key: record["shown_rank"] for table in tables for key, record in table.items() if "shown_rank" in record}
 
 
+def relic_ranks(out: dict, ranks: Mapping[str, int], counterparts: Mapping[str, Mapping[str, str]]) -> None:
+    """Lists each relic with a look of its same model (generated/layered_relic_twins.json "same_model", less the
+    curated skip list; B231), else a counterpart (curated/layered_relics.json, relic_prices.py), else a twin (the
+    look of its model) under that look's rank when it is higher than the relic's own: the relic costs exactly that
+    look, whose materials may first drop at that rank. `out`: the price table, its "xx" part included; `ranks`: MH4U's
+    look key -> its rank; `counterparts`: kind -> relic key -> look key (MH4U's or MH XX's), the one that wins."""
+    for kind, relics in counterparts.items():
+        for relic, base in relics.items():
+            record = out[kind].get(relic)
+            if base in out[kind]:
+                at = max(ranks[base], out[kind][base].get("shown_rank", 0))
+            elif base in out["xx"].get(kind, {}):
+                xx = out["xx"][kind][base]
+                at = max(xx["rank"], xx.get("shown_rank", 0))
+            else:
+                continue
+            if record is not None and at > max(ranks[relic], record.get("shown_rank", 0)):
+                record["shown_rank"] = at
+
+
 @dataclass(frozen=True)
 class RankUp:
     """The curated `rank_up` (a high or G recipe look asks its rank's items) with the items it names resolved:
@@ -429,19 +450,27 @@ def rank_up_rules(curated: Mapping, items: Mapping[str, int], categories: Mappin
                   tuple((kind, units) for kind, units in raw["lone"]))
 
 
-def ranked_up(materials: Sequence[Sequence], rank: int, families: Families, rules: dict, up: RankUp) -> list[list]:
+def ranked_up(materials: Sequence[Sequence], rank: int, families: Families, rules: dict, up: RankUp,
+              key: str = "", generic: Generic | None = None, own: bool = True,
+              names: Iterable[str] = ()) -> list[list]:
     """The materials ([[item, units]]) a recipe look listed at `rank` asks by the `rank_up` rule: at high or G, each
-    generic item (`up.items`, or of `up.categories` and no large monster's) of a lower rank (`Families.first_rank`, else
-    its rarity by `up.rarity_ranks`) becomes its kind's item of `rank`; one that becomes an item already asked adds its
-    units to it; a generic item asks `up.min_units` to `rules["quantity"]` units; a look left with one material adds
-    the first `up.lone` kind it does not ask. A Wyporium item and a new item (by name) stay as they are. Low rank, and
-    a look with no material, are left alone."""
-    if rank < 2 or not materials:
-        return [list(material) for material in materials]
+    generic item (`up.items` or `generic`'s kinds, or of `up.categories` and no large monster's) of a lower rank
+    (`Families.first_rank`, else its rarity by `up.rarity_ranks`) becomes its kind's item of `rank` (one of `generic`'s
+    picked by the look's `key`, else `up.kinds`'); one that becomes an item already asked adds its units to it; a
+    generic item asks `up.min_units` to `rules["quantity"]` units; a look left with one material adds its kind's
+    `generic` partner (else the first `up.lone` kind it does not ask). A look of no monster (`own` False, with
+    `generic`) never asks a monster's material, at any rank: a large monster's item of no generic kind, or a new item by
+    name (a rare material of XX's monsters, a ported monster's), becomes an item of the look's kind (Generic.look_kind
+    of its recipe and its pieces' English `names`). A Wyporium item stays as it is; a look with no material is left
+    alone."""
+    if not materials:
+        return []
 
     def kind_of(item: int) -> str | None:
         if item in up.items:
             return up.items[item]
+        if generic is not None and item in generic.item_kind:
+            return generic.item_kind[item]
         if families.droppers.get(item):
             return None
         return up.categories.get(up.category.get(item, ""))
@@ -453,23 +482,90 @@ def ranked_up(materials: Sequence[Sequence], rank: int, families: Families, rule
         rarity = families.rarity.get(item, 0)
         return next((at for bound, at in up.rarity_ranks if rarity <= bound), 3)
 
+    def of_rank(kind: str, avoid: Iterable) -> int | None:
+        if generic is not None and kind in generic.kinds:
+            return generic.pick(kind, rank, key, [item for item in avoid if isinstance(item, int)])
+        return up.kinds[kind][rank - 1]
+
+    look_kind = generic.look_kind(materials, names) if generic is not None else None
     out: list[list] = []
     for item, units in materials:
-        kind = kind_of(item) if isinstance(item, int) and item not in families.traded else None
-        if kind is not None:
-            if rank_of(item) < rank and up.kinds[kind][rank - 1] is not None:
-                item = up.kinds[kind][rank - 1]
+        traded = isinstance(item, int) and item in families.traded
+        kind = kind_of(item) if isinstance(item, int) and not traded else None
+        if kind is None and not own and generic is not None and not traded and \
+                (not isinstance(item, int) or families.droppers.get(item)):
+            kind = look_kind                     # a monster's material in a look of no monster: its kind's item
+            item = generic.pick(kind, rank, key, [m[0] for m in out if isinstance(m[0], int)])
             units = max(up.min_units, min(units, rules["quantity"]))
+            if item is None:
+                continue
+        elif kind is not None:
+            if rank >= 2 and rank_of(item) < rank:
+                found = of_rank(kind, [m[0] for m in out])
+                item = item if found is None else found
+            units = max(up.min_units, min(units, rules["quantity"])) if rank >= 2 else units
         same = next((material for material in out if material[0] == item), None)
         if same is not None:
             same[1] = min(same[1] + units, rules["quantity"])
         else:
             out.append([item, units])
-    if len(out) == 1:
-        lone = next(((up.kinds[kind][rank - 1], units) for kind, units in up.lone
-                     if up.kinds[kind][rank - 1] not in (None, out[0][0])), None)
-        if lone is not None:
-            out.append(list(lone))
+    if len(out) == 1 and rank >= 2:
+        first = kind_of(out[0][0]) if isinstance(out[0][0], int) else None
+        if generic is not None and (first or look_kind) in generic.partner:
+            partner = generic.partner[first or look_kind]
+            lone = generic.pick(partner, rank, key, [out[0][0]] if isinstance(out[0][0], int) else [])
+            units = next((units for kind, units in up.lone if kind == partner), generic.units[1])
+            if lone is not None:
+                out.append([lone, units])
+        else:
+            found = next(((up.kinds[kind][rank - 1], units) for kind, units in up.lone
+                          if up.kinds[kind][rank - 1] not in (None, out[0][0])), None)
+            if found is not None:
+                out.append(list(found))
+    return out
+
+
+def generic_record(record: dict, rank: int, key: str, families: Families, rules: dict, up: RankUp, generic: Generic,
+                   names: Iterable[str]) -> None:
+    """A look's record of the price table (`rank` its listed rank) with the generic rule (generic.py): a recipe look's
+    materials by `ranked_up` (one of no monster never asks a monster's material), and one of no monster that asks
+    nothing (its recipe tickets only) asks its kind's two materials; a relic ("free") gets {"generic": [[item, units]]},
+    what it asks as one of no monster (relic_prices.no_monster_cost), by its pieces' English `names`."""
+    if record["rule"] == "free":
+        record["generic"] = generic.made(generic.look_kind((), names), rank, key)
+        return
+    if record["rule"] != "recipe":
+        return
+    own = record.get("monster") is not None
+    record["materials"] = ranked_up(record["materials"], rank, families, rules, up, key, generic, own, names)
+    if not record["materials"] and not own:
+        record["materials"] = generic.made(generic.look_kind((), names), rank, key)
+
+
+def unrecorded_records(recipes: Mapping, records: Mapping, items: Mapping[str, int], generic: Generic) -> dict:
+    """The records of XX's looks of no monster that `records` (kind -> key -> record) lacks, their recipe asking an
+    item nothing covers or tickets only (B231): {"armor": {...}, "weapons": {...}}, each one asking its kind's two
+    materials at its rank (Generic.made) as an MH4U look of tickets only does, the kind from the items of its recipe
+    a player holds (`items`: lower-case English name -> id), else its name. `recipes`: the monsters file's "recipes"
+    ({kind: {key: {"rank", "name", "materials"}}}) of the looks of no monster."""
+    from core.equipment.layered.forge_rule import ALWAYS
+    out: dict[str, dict] = {"armor": {}, "weapons": {}}
+    for kind, looks in recipes.items():
+        for key, look in looks.items():
+            if key in records.get(kind, {}):
+                continue
+            held = [[items[name.lower()], units] for name, units in look["materials"] if name.lower() in items]
+            materials = generic.made(generic.look_kind(held, [look.get("name", "")]), look["rank"], key)
+            out[kind][key] = {"rule": "recipe", "rank": look["rank"], "materials": materials, "forge": [ALWAYS]}
+    return out
+
+
+def look_names(catalog: Catalog, armor_looks, weapon_looks: Mapping) -> dict[str, list[str]]:
+    """MH4U look key -> the English names of the pieces wearing it (the generic rule's words)."""
+    out = {look.key: [getattr(catalog.armor[part][index], "name", "") or "" for part, index in look.members]
+           for look in armor_looks}
+    out.update({look.key: [getattr(catalog.weapons[cls][index], "name", "") or "" for index in look.members]
+                for cls, looks in weapon_looks.items() for look in looks})
     return out
 
 
@@ -559,43 +655,69 @@ def mh4u_ported(armor: dict, looks, ported: Mapping[str, tuple[str, PortedMonste
     """Mark the MH4U armor looks a ported monster's gear wears (Alatreon's armor is MH4U's Escadora, same models):
     their record gets {"ported": {"key", "materials": [[English name, units]]}} beside its own, which a run with the
     monster uses instead (layered_rules.py). The models are `ported_pack.GEAR`'s."""
-    from core.equipment.layered.ported_prices import ported_first_materials, ported_rank
     from core.equipment.mhgen.ported_pack import GEAR
     for key, monster in ported.values():
         models = set(GEAR[key].armor)
         for look in looks:
             if look.male in models and look.female in models:
-                found = ported_first_materials(monster, families, look.rank, rules)
-                if found is not None:
-                    record = armor[look.key]
-                    record["ported"] = {"key": key, "materials": [[monster.english[item], units]
-                                                                  for item, units in found[0]]}
-                    # never listed below the rank his item belongs to (Escadora HR asks Alatreon's G gem)
-                    shown = max(record.get("shown_rank", look.rank), found[1], ported_rank(monster, found[0]))
-                    if shown > look.rank:
-                        record["shown_rank"] = shown
+                _mark_ported(armor[look.key], look.rank, key, monster, families, rules)
+
+
+def _mark_ported(record: dict, rank: int, key: str, monster: PortedMonster, families: Families, rules: dict) -> None:
+    """Give a look's record the ported monster's `ported` part (his first materials at `rank`), listed no lower than
+    the rank his item belongs to (Escadora HR asks Alatreon's G gem)."""
+    from core.equipment.layered.ported_prices import ported_first_materials, ported_rank
+    found = ported_first_materials(monster, families, rank, rules)
+    if found is None:
+        return
+    record["ported"] = {"key": key, "materials": [[monster.english[item], units] for item, units in found[0]]}
+    shown = max(record.get("shown_rank", rank), found[1], ported_rank(monster, found[0]))
+    if shown > rank:
+        record["shown_rank"] = shown
+
+
+def mh4u_ported_weapons(weapons: dict, ranks: Mapping[str, int], monsters: Mapping[str, str],
+                        ported: Mapping[str, tuple[str, PortedMonster]], families: Families, rules: dict,
+                        curated: Mapping | None = None) -> None:
+    """Mark the MH4U weapon looks of a ported monster's models (`monsters`: look key -> his name,
+    generated/layered_xx_monsters.json "mh4u_weapons", xx_monsters.mh4u_weapon_monsters) as `mh4u_ported` marks his
+    armor: {"ported": {"key", "materials"}} beside the look's own record (MH4U's recipe names someone else: Thundacrus
+    asks Zinogre's items), which a run with him uses instead. `ported`: his name -> (key, his drops); `ranks`: look key
+    -> its rank. A look the curated `monster` sets by hand keeps that monster; the curated `ported_weapons` (look key
+    -> his name) adds looks of his by name whose models are not his (Lagia Sword)."""
+    by_hand = (curated or {}).get("monster", {}).get("weapons", {})
+    monsters = {**monsters, **(curated or {}).get("ported_weapons", {})}
+    for look, name in sorted(monsters.items()):
+        if look in weapons and name in ported and look not in by_hand:
+            key, monster = ported[name]
+            _mark_ported(weapons[look], ranks[look], key, monster, families, rules)
 
 
 def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item_drops: dict | None,
                      curated: dict, xx_monsters: dict | None = None,
-                     ported: Mapping[str, PortedMonster] | None = None, materials=None) -> dict:
+                     ported: Mapping[str, PortedMonster] | None = None, materials=None,
+                     names: Mapping | None = None, model_files: Mapping | None = None) -> dict:
     """What game/data/generated/layered_prices.json holds for these (clean) tables. `xx_monsters`:
     generated/layered_xx_monsters.json (None: no look of MH XX has a record). `ported`: the ported monsters' drops by
     key (ported_prices.ported_monsters; None: no look of theirs has a record). `materials`: the rare materials of XX's
-    monsters MH4U lacks (xx_materials.Materials; default: the curated file)."""
+    monsters MH4U lacks (xx_materials.Materials; default: the curated file). `names`: the pieces' English names
+    (default MH4U's, equipment_names.json) and `model_files` the models with a file (as looks.generated_looks; default:
+    every model), for another game's tables (MH4G's: tools/build/build_layered_mh4g.py)."""
     from core.equipment.layered.ported_prices import ported_first_materials
     from core.equipment.layered.xx_materials import load_materials, traded_materials   # they need this module's rules
     from core.equipment.layered.xx_prices import (
         material_records, mh4u_items, recipe_owners, recipe_records, xx_materials_at, xx_records,
     )
-    catalog = build_catalog(tables)
-    armor, weapons = game_pieces(tables, data)
+    catalog = build_catalog(tables, names)
+    armor, weapons = game_pieces(tables, data, names)
     families = monster_families(data, drops, item_monsters, curated.get("kiranico_names", {}), item_drops,
                                 curated.get("not_asked"), curated["unobtainable"], load_trades(),
                                 json.loads((CURATED_DIR / "item_sources.json").read_text(encoding="utf-8"))["items"])
     monsters = {m.name.lower(): m.monster_id for m in data.monsters.values() if m.is_large}
     rules = curated["rules"]
-    armor_looks, weapon_looks = build_armor_looks(armor), build_weapon_looks(weapons, colours=relic_colours())
+    files = model_files or {}
+    armor_looks = build_armor_looks(armor, files.get("armor"))
+    weapon_looks = build_weapon_looks(weapons, files.get("weapons"), relic_colours())
     by_name = {name: (key, ported[key]) for name, key in curated["xx"]["ported"].items() if ported and key in ported}
     out = {
         "armor": armor_prices(catalog, armor_looks, families, rules, curated, monsters),
@@ -608,11 +730,13 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
     up = rank_up_rules(curated, items, {i: info.category.value for i, info in data.items.items()})
     ranks = {look.key: look.rank for look in armor_looks}
     ranks.update({look.key: look.rank for class_looks in weapon_looks.values() for look in class_looks})
+    mh4u_ported_weapons(out["weapons"], ranks, xx_monsters.get("mh4u_weapons", {}), by_name, families, rules, curated)
+    generic = parse_generic(curated["generic"], items, curated["rank_up"]["items"])
+    names = look_names(catalog, armor_looks, weapon_looks)
     for kind in ("armor", "weapons"):
         for key, record in out[kind].items():
-            if record["rule"] == "recipe":
-                record["materials"] = ranked_up(record["materials"], record.get("shown_rank", ranks[key]), families,
-                                                rules, up)
+            generic_record(record, record.get("shown_rank", ranks[key]), key, families, rules, up, generic,
+                           names.get(key, ()))
     armor_looks, weapon_looks = with_forge(armor_looks, weapon_looks, tables)
     materials = materials or load_materials()
     trade_of = traded_materials(materials, load_trades())      # the Wyporium rule of XX's materials with a trade
@@ -621,7 +745,7 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
     recipes = {kind: {key: look for key, look in looks.items() if key not in of_xx[kind]}
                for kind, looks in xx_monsters.get("recipes", {}).items()}
     known = [*families.names.values(), *by_name]
-    owned = recipe_owners(recipes, items, recipe["names"], families, curated["xx"], known)
+    owned = recipe_owners(recipes, items, recipe["names"], families, curated["xx"], known, curated.get("monster"))
     of_monsters = {kind: {**xx_monsters.get(kind, {}), **owned[kind]} for kind in owned}
     def own_materials(name: str, group: str, rank: int) -> tuple[list, int] | None:
         """What a look of the ported monster `name` (its armor set `group`) asks in a run without him: his XX
@@ -666,14 +790,25 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
     for kind, records in recipe_records(rest, items, rules, recipe["names"], recipe.get("replace"),
                                         monster_material, families.first_rank,
                                         {name: key for name, (key, _) in by_name.items()}, absent_material).items():
-        for record in records.values():
-            at = record.get("shown_rank", record["rank"])
-            record["materials"] = ranked_up(record["materials"], at, families, rules, up)
+        for key, record in records.items():
+            at, look_name = record.get("shown_rank", record["rank"]), [rest[kind][key].get("name", "")]
+            generic_record(record, at, key, families, rules, up, generic, look_name)
             if "ported" in record:
-                record["ported"]["materials"] = ranked_up(record["ported"]["materials"], at, families, rules, up)
+                record["ported"]["materials"] = ranked_up(record["ported"]["materials"], at, families, rules, up,
+                                                          key, generic, False, look_name)
+        out["xx"][kind].update(records)
+    for kind, records in unrecorded_records(rest, out["xx"], items, generic).items():
         out["xx"][kind].update(records)
     for kind, records in of_xx.items():
         out["xx"][kind].update(records)
+    from core.equipment.layered.relic_prices import RELICS_PATH, load_same_models, load_twins   # they read this table
+    relic_curated = json.loads(RELICS_PATH.read_text(encoding="utf-8"))
+    counterparts, twins, same_models = relic_curated["counterparts"], load_twins(), load_same_models()
+    skip = relic_curated.get("same_model", {}).get("skip", {})
+    relic_ranks(out, ranks, {kind: {**twins.get(kind, {}), **relics,
+                                    **{key: look for key, look in same_models.get(kind, {}).items()
+                                       if key not in skip.get(kind, ())}}
+                             for kind, relics in counterparts.items()})
     return out
 
 
@@ -689,10 +824,18 @@ def load_curated_prices() -> dict:
     return json.loads(CURATED_PRICES_PATH.read_text(encoding="utf-8"))
 
 
-@cache
 def load_prices() -> dict:
     """The generated prices: {"armor": {look key: record}, "weapons": {look key: record}, "felyne": {model: record},
     "xx": {"armor": {XX look key: record}, "weapons": {...}}}. A record is {"rule": "free" | "monster" | "recipe",
     "monster": family (when it has one), "materials": [[item, units]]}; an XX record (xx_prices.py) is {"monster",
-    "rank", "materials": [[item, 1]], "forge": [conditions]} (+ "material_rank")."""
-    return json.loads(PRICES_PATH.read_text(encoding="utf-8"))
+    "rank", "materials": [[item, 1]], "forge": [conditions]} (+ "material_rank"). On MH4G, with its own looks' records
+    (mh4g_looks.prices)."""
+    from core.equipment.layered import mh4g_looks
+    return _prices(mh4g_looks.on_mh4g())
+
+
+@cache
+def _prices(mh4g: bool) -> dict:
+    from core.equipment.layered import mh4g_looks
+    table = json.loads(PRICES_PATH.read_text(encoding="utf-8"))
+    return mh4g_looks.prices(table) if mh4g else table

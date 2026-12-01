@@ -1,86 +1,109 @@
 {
- "limits": {"model_percent": 20.0, "texture_percent": 1.0, "close_percent": 20.0},
+ "limits": {"model_percent": 20.0, "texture_percent": 5.0, "close_percent": 20.0},
  "hidden": {
   "gen-7.7-1.1-1.1-1.1-1.1": {
    "male": {"kept": "1-1", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "1-1", "models": {"arms": 0.0, "body": 0.0, "head": 0.835, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "1-1", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-315.315-159.159-197.197-81.81-223.223": {
    "male": {"kept": "159-159", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "159-159", "models": {"arms": 0.0, "body": 0.0, "head": 3.348, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "159-159", "models": {"arms": 0.0, "body": 0.0, "head": 2.08, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-316.316-572.572-198.198-98.98-224.224": {
    "male": {"kept": "160-160", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "160-160", "models": {"arms": 0.0, "body": 0.0, "head": 4.099, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "160-160", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-317.317-573.573-223.223-103.103-245.245": {
    "male": {"kept": "161-161", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "161-161", "models": {"arms": 0.0, "body": 0.0, "head": 3.349, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "161-161", "models": {"arms": 0.0, "body": 0.0, "head": 2.08, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-318.318-577.577-224.224-115.115-246.246": {
    "male": {"kept": "162-162", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "162-162", "models": {"arms": 0.0, "body": 0.0, "head": 4.101, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "162-162", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-619.619-230.230-230.230-230.230-230.230": {
    "male": {"kept": "230-230", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "230-230", "models": {"arms": 0.0, "body": 0.0, "head": 1.506, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "230-230", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-27.27-66.66-27.27-27.27-27.27": {
    "male": {"kept": "27-27", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "27-27", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-28.28-67.67-28.28-28.28-28.28": {
-   "male": {"kept": "28-28", "models": {"arms": 0.0, "body": 0.408, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "male": {"kept": "28-28", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "28-28", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-250.250-571.571-157.157-157.157-157.157": {"male": {"kept": "157-157", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-585.585-196.196-249.249-196.196-196.196": {
+   "male": {"kept": "196-196", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "196-196", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-250.250-571.571-157.157-157.157-157.157": {
+   "male": {"kept": "157-157", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "157-157", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-34.34-19.19-19.19-19.19-19.19": {
    "male": {"kept": "19-19", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "19-19", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-119.119-115.115-117.117-117.117-117.117": {"male": {"kept": "117-117", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-118.118-116.116-118.118-118.118-118.118": {"male": {"kept": "118-118", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-129.129-129.129-129.129-129.129-103.103": {"male": {"kept": "129-129", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-119.119-115.115-117.117-117.117-117.117": {
+   "male": {"kept": "117-117", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "117-117", "models": {"arms": 0.0, "body": 0.103, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.315, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-118.118-116.116-118.118-118.118-118.118": {
+   "male": {"kept": "118-118", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "118-118", "models": {"arms": 0.0, "body": 0.097, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.377, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-129.129-129.129-129.129-129.129-103.103": {
+   "male": {"kept": "129-129", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "129-129", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-242.242-638.638-242.242-242.242": {
    "male": {"kept": "242-242", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}},
    "female": {"kept": "242-242", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}}
   },
   "gen-319.319-580.580-245.245-116.116-248.248": {
-   "male": {"kept": "163-163", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "163-163", "models": {"arms": 0.0, "body": 0.0, "head": 3.348, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "161-161", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.974, "body": 2.191, "head": 1.684, "legs": 1.981, "waist": 1.295}},
+   "female": {"kept": "161-161", "models": {"arms": 0.0, "body": 0.0, "head": 2.08, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 1.309, "body": 1.665, "head": 1.225, "legs": 0.0, "waist": 1.989}}
   },
   "gen-567.567-583.583-246.246-119.119-249.249": {
-   "male": {"kept": "164-164", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "164-164", "models": {"arms": 0.0, "body": 0.0, "head": 4.099, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "162-162", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.374, "body": 1.325, "head": 1.14, "legs": 0.0, "waist": 0.583}},
+   "female": {"kept": "164-164", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-569.569-584.584-248.248-128.128-315.315": {
    "male": {"kept": "165-165", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "165-165", "models": {"arms": 0.0, "body": 0.0, "head": 0.686, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "165-165", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-570.570-166.166-166.166-166.166-166.166": {
    "male": {"kept": "166-166", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "166-166", "models": {"arms": 0.0, "body": 0.0, "head": 1.192, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "166-166", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-71.71-98.98-66.66-60.60-67.67": {
    "male": {"kept": "78-78", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "78-78", "models": {"arms": 1.669, "body": 0.096, "head": 0.026, "legs": 0.0, "waist": 8.758}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "78-78", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 4.14}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-583.583-171.171-171.171-171.171-171.171": {
    "male": {"kept": "171-171", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "171-171", "models": {"arms": 0.0, "body": 0.0, "head": 1.879, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "171-171", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-584.584-172.172-172.172-172.172-172.172": {
    "male": {"kept": "172-172", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "172-172", "models": {"arms": 0.0, "body": 0.0, "head": 0.887, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "172-172", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-133.133-198.198-133.133-133.133-133.133": {"male": {"kept": "133-133", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-133.133-198.198-133.133-133.133-133.133": {
+   "male": {"kept": "133-133", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "133-133", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-588.588-636.636-317.317-242.242-317.317": {
    "male": {"kept": "225-225", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "225-225", "models": {"arms": 0.0, "body": 0.0, "head": 0.669, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "225-225", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-589.589-637.637-318.318-246.246-318.318": {
-   "male": {"kept": "226-226", "models": {"arms": 0.0, "body": 0.0, "head": 14.043, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "226-226", "models": {"arms": 0.0, "body": 0.0, "head": 1.396, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "226-226", "models": {"arms": 0.0, "body": 0.0, "head": 13.772, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "226-226", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-35.35-35.35-21.21-35.35-35.35": {
+   "male": {"kept": "35-35", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "35-35", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-136.136-223.223-136.136-136.136-136.136": {
    "male": {"kept": "136-136", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -91,29 +114,36 @@
    "female": {"kept": "137-137", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-80.80-103.103-67.67-61.61-79.79": {
-   "male": {"kept": "83-83", "models": {"arms": 0.0, "body": 0.0, "head": 9.661, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "83-83", "models": {"arms": 0.6, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "83-83", "models": {"arms": 0.0, "body": 0.0, "head": 5.222, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "83-83", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-197.197-98.98-98.98": {
-   "male": {"kept": "128-128", "models": {"arms": 3.321, "body": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "legs": 0.0}},
-   "female": {"kept": "128-128", "models": {"arms": 2.959, "body": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "legs": 0.0}}
+   "male": {"kept": "128-128", "models": {"arms": 1.412, "body": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "legs": 0.0}},
+   "female": {"kept": "128-128", "models": {"arms": 0.989, "body": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "legs": 0.0}}
   },
   "gen-62.62-39.39-39.39-39.39-39.39": {
    "male": {"kept": "39-39", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "39-39", "models": {"arms": 0.0, "body": 0.0, "head": 0.35, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "39-39", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-40.40-40.40-34.34-40.40-66.66": {
    "male": {"kept": "40-40", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "40-40", "models": {"arms": 0.389, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "40-40", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-245.245-246.246-116.116-70.70-123.123": {"male": {"kept": "141-141", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-245.245-246.246-116.116-70.70-123.123": {
+   "male": {"kept": "141-141", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "141-141", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-350.350-707.707-350.350-319.319-350.350": {
+   "male": {"kept": "350-350", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "350-350", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-351.351-351.351-351.351-321.321-351.351": {
    "male": {"kept": "351-351", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "351-351", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-98.98-114.114-89.89-89.89-89.89": {
    "male": {"kept": "89-89", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "89-89", "models": {"arms": 0.0, "body": 3.181, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "89-89", "models": {"arms": 0.0, "body": 0.044, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-153.153-567.567-153.153-153.153-153.153": {
    "male": {"kept": "153-153", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -123,19 +153,28 @@
    "male": {"kept": "154-154", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "154-154", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-216.216-589.589-216.216-216.216-216.216": {"male": {"kept": "216-216", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-587.587-625.625-316.316-224.224-316.316": {"male": {"kept": "220-220", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-216.216-589.589-216.216-216.216-216.216": {
+   "male": {"kept": "216-216", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "216-216", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-587.587-625.625-316.316-224.224-316.316": {
+   "male": {"kept": "220-220", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "220-220", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.021, "body": 0.484, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-70.70-59.59-59.59-59.59-59.59": {
    "male": {"kept": "59-59", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "59-59", "models": {"arms": 0.0, "body": 0.0, "head": 0.967, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "59-59", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-625.625-244.244-244.244-244.244-244.244": {
    "male": {"kept": "244-244", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "244-244", "models": {"arms": 0.0, "body": 0.0, "head": 0.999, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "244-244", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-705.705-457.457-457.457-457.457-457.457": {
    "male": {"kept": "457-457", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "457-457", "models": {"arms": 0.0, "body": 0.0, "head": 1.117, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "457-457", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-611.611-611.611-611.611-611.611-611.611": {
+   "male": {"kept": "196-196", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 2.881, "body": 2.462, "head": 4.903, "legs": 4.675, "waist": 2.66}}
   },
   "gen-128.128-126.126-126.126-63.63-126.126": {
    "male": {"kept": "126-126", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -149,58 +188,72 @@
    "male": {"kept": "112-112", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "112-112", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-711.711-564.564-564.564-566.566-569.569": {"male": {"kept": "564-564", "models": {"arms": 0.0, "body": 0.0, "head": 1.612, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
+  "gen-711.711-564.564-564.564-566.566-569.569": {
+   "male": {"kept": "564-564", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "564-564", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-223.223-224.224-114.114-68.68-115.115": {
+   "male": {"kept": "138-138", "models": {"arms": 0.0, "body": 0.0, "head": 3.829, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "138-138", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-224.224-245.245-115.115-69.69-116.116": {
+   "male": {"kept": "139-139", "models": {"arms": 0.0, "body": 0.0, "head": 2.121, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "139-139", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-20.20-20.20-7.7-20.20-20.20": {
-   "male": {"kept": "12-12", "models": {"arms": 0.0, "body": 0.0, "head": 1.482, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "male": {"kept": "12-12", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "12-12", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-21.21-13.13-13.13-13.13-13.13": {
    "male": {"kept": "13-13", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "13-13", "models": {"arms": 0.0, "body": 0.0, "head": 1.439, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "13-13", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-60.60-21.21-20.20-21.21-21.21": {
-   "male": {"kept": "22-22", "models": {"arms": 1.122, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "22-22", "models": {"arms": 0.823, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "22-22", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "22-22", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-123.123-119.119-81.81-62.62-81.81": {
-   "male": {"kept": "125-125", "models": {"arms": 1.516, "body": 0.0, "head": 9.918, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "125-125", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  "gen-646.646-640.640-321.321-248.248-319.319": {
+   "male": {"kept": "22-22", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.216, "body": 0.115, "head": 1.413, "legs": 0.23, "waist": 0.574}},
+   "female": {"kept": "22-22", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.216, "body": 0.115, "head": 1.505, "legs": 0.23, "waist": 0.574}}
   },
   "gen-120.120-120.120-120.120-120.120-80.80": {
    "male": {"kept": "120-120", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "120-120", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 1.178, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "120-120", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-121.121-121.121-79.79-121.121-121.121": {
-   "male": {"kept": "121-121", "models": {"arms": 0.725, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "male": {"kept": "121-121", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "121-121", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-63.63-51.51-51.51-51.51-51.51": {
    "male": {"kept": "51-51", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "51-51", "models": {"arms": 0.0, "body": 0.0, "head": 0.696, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "51-51", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-586.586-585.585-315.315-197.197-203.203": {"male": {"kept": "203-203", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-689.689-274.274-567.567-274.274-274.274": {
-   "male": {"kept": "274-274", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "274-274", "models": {"arms": 0.131, "body": 0.0, "head": 1.316, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  "gen-586.586-585.585-315.315-197.197-203.203": {
+   "male": {"kept": "203-203", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "203-203", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-694.694-641.641-275.275-249.249-275.275": {
-   "male": {"kept": "275-275", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "275-275", "models": {"arms": 0.0, "body": 0.0, "head": 0.776, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  "gen-204.204-586.586-204.204-204.204-204.204": {
+   "male": {"kept": "204-204", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "204-204", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-704.704-456.456-456.456-456.456-456.456": {
    "male": {"kept": "456-456", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "456-456", "models": {"arms": 0.0, "body": 0.0, "head": 1.253, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "456-456", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-61.61-37.37-37.37-37.37-37.37": {
    "male": {"kept": "37-37", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "37-37", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-205.205-587.587-205.205-198.198-205.205": {
+   "male": {"kept": "205-205", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "205-205", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-206.206-588.588-206.206-223.223-206.206": {
    "male": {"kept": "206-206", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "206-206", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-248.248-248.248-119.119-71.71-197.197": {
-   "male": {"kept": "149-149", "models": {"arms": 0.0, "body": 0.146, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "male": {"kept": "149-149", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "149-149", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-249.249-315.315-123.123-79.79-198.198": {
@@ -215,35 +268,15 @@
    "male": {"kept": "522-522", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "522-522", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-707.707-702.702-523.523-523.523-523.523": {
-   "male": {"kept": "523-523", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "523-523", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
-  },
-  "gen-708.708-703.703-524.524-524.524-524.524": {
-   "male": {"kept": "524-524", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "524-524", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
-  },
   "gen-643.643-265.265-265.265-265.265-265.265": {
    "male": {"kept": "265-265", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "265-265", "models": {"arms": 0.0, "body": 0.0, "head": 0.527, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "265-265", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-644.644-266.266-266.266-266.266-266.266": {
    "male": {"kept": "266-266", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "266-266", "models": {"arms": 0.0, "body": 0.0, "head": 0.428, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "266-266", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-636.636-247.247-247.247-247.247-247.247": {
-   "male": {"kept": "247-247", "models": {"arms": 0.0, "body": 0.0, "head": 4.018, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "247-247", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
-  },
-  "gen-703.703-313.313-313.313-318.318-313.313": {
-   "male": {"kept": "313-313", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "313-313", "models": {"arms": 0.0, "body": 0.0, "head": 1.232, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
-  },
-  "gen-712.712-565.565-565.565-565.565-565.565": {
-   "male": {"kept": "565-565", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "565-565", "models": {"arms": 0.0, "body": 0.0, "head": 3.458, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
-  },
-  "gen-699.699": {"male": {"kept": "319-319", "models": {"body": 1.065}, "textures": {"body": 0.0}}, "female": {"kept": "319-319", "models": {"body": 0.289}, "textures": {"body": 0.0}}},
+  "gen-699.699": {"male": {"kept": "319-319", "models": {"body": 0.0}, "textures": {"body": 0.0}}, "female": {"kept": "319-319", "models": {"body": 0.0}, "textures": {"body": 0.0}}},
   "gen-749.749-358.358-358.358-577.577-358.358": {
    "male": {"kept": "358-358", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "358-358", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
@@ -258,15 +291,15 @@
   },
   "gen-755.755-402.402-402.402-402.402-402.402": {
    "male": {"kept": "402-402", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "402-402", "models": {"arms": 0.0, "body": 0.0, "head": 1.402, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "402-402", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-739.739-729.729-619.619-570.570-328.328": {
    "male": {"kept": "328-328", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "328-328", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-763.763-534.534-534.534-534.534-534.534": {
-   "male": {"kept": "534-534", "models": {"arms": 0.0, "body": 0.0, "head": 0.317, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "534-534", "models": {"arms": 0.0, "body": 0.0, "head": 0.955, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "male": {"kept": "534-534", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "534-534", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-750.750-360.360-360.360-578.578-360.360": {
    "male": {"kept": "360-360", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -274,7 +307,7 @@
   },
   "gen-762.762-531.531-531.531-531.531-531.531": {
    "male": {"kept": "531-531", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
-   "female": {"kept": "531-531", "models": {"arms": 0.0, "body": 0.0, "head": 0.126, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+   "female": {"kept": "531-531", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-473.473-473.473-473.473-641.641-473.473": {
    "male": {"kept": "473-473", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -296,6 +329,22 @@
    "male": {"kept": "347-347", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "347-347", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
+  "gen-751.751-733.733-637.637-579.579-580.580": {
+   "male": {"kept": "362-362", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "362-362", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-752.752-739.739-638.638-580.580-583.583": {
+   "male": {"kept": "363-363", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "363-363", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-753.753-748.748-639.639-583.583-619.619": {
+   "male": {"kept": "384-384", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "384-384", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-754.754-749.749-640.640-619.619-625.625": {
+   "male": {"kept": "385-385", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "385-385", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
   "gen-742.742-730.730-625.625-571.571-334.334": {
    "male": {"kept": "334-334", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "334-334", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
@@ -303,6 +352,22 @@
   "gen-451.451-451.451-451.451-638.638-640.640": {
    "male": {"kept": "451-451", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "451-451", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-758.758-751.751-641.641-636.636-638.638": {
+   "male": {"kept": "444-444", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "444-444", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-759.759-752.752-645.645-637.637-639.639": {
+   "male": {"kept": "445-445", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "445-445", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-747.747-344.344-344.344-344.344-344.344": {
+   "male": {"kept": "344-344", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "344-344", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
+  },
+  "gen-748.748-732.732-636.636-572.572-577.577": {
+   "male": {"kept": "345-345", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
+   "female": {"kept": "345-345", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
   "gen-408.408-408.408-408.408-620.620-408.408": {
    "male": {"kept": "408-408", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
@@ -312,88 +377,205 @@
    "male": {"kept": "409-409", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}},
    "female": {"kept": "409-409", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}
   },
-  "gen-35.35-35.35-21.21-35.35-35.35": {"female": {"kept": "35-35", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-350.350-707.707-350.350-319.319-350.350": {"female": {"kept": "350-350", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-223.223-224.224-114.114-68.68-115.115": {"female": {"kept": "138-138", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-204.204-586.586-204.204-204.204-204.204": {"female": {"kept": "204-204", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-566.566-566.566-572.572-566.566": {"female": {"kept": "582-566", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0}}},
-  "gen-747.747-344.344-344.344-344.344-344.344": {"female": {"kept": "344-344", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}},
-  "gen-748.748-732.732-636.636-572.572-577.577": {"female": {"kept": "345-345", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}}}
+  "gen-594.594-594.594-594.594-594.594-594.594": {
+   "female": {"kept": "35-35", "models": {"arms": 0.0, "body": 0.0, "head": 0.0, "legs": 0.0, "waist": 0.0}, "textures": {"arms": 4.205, "body": 4.244, "head": 4.393, "legs": 4.813, "waist": 4.044}}
+  }
  },
  "close": [],
  "weapons": {
   "great_sword": {
    "hidden": {
-    "great_sword-gen177": {"kept": "great_sword-44", "models": {"weapon": 3.941}, "textures": {"weapon": 0.0}},
-    "great_sword-gen172": {"kept": "great_sword-16", "models": {"weapon": 19.359}, "textures": {"weapon": 0.0}},
+    "great_sword-gen177": {"kept": "great_sword-44", "models": {"weapon": 1.068}, "textures": {"weapon": 0.0}},
+    "great_sword-gen92": {"kept": "great_sword-1", "models": {"weapon": 3.764}, "textures": {"weapon": 1.621}},
+    "great_sword-gen93": {"kept": "great_sword-2", "models": {"weapon": 0.0}, "textures": {"weapon": 0.99}},
+    "great_sword-gen172": {"kept": "great_sword-16", "models": {"weapon": 4.096}, "textures": {"weapon": 0.0}},
+    "great_sword-gen18": {"kept": "great_sword-gen171", "models": {"weapon": 3.637}, "textures": {"weapon": 3.537}},
+    "great_sword-gen133": {"kept": "great_sword-15", "models": {"weapon": 3.565}, "textures": {"weapon": 0.0}},
     "great_sword-gen180": {"kept": "great_sword-100", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "great_sword-gen176": {"kept": "great_sword-37", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "great_sword-gen176": {"kept": "great_sword-37", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "great_sword-gen196": {"kept": "great_sword-gen131", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "great_sword-gen188": {"kept": "great_sword-108", "models": {"weapon": 0.0}, "textures": {"weapon": 4.695}},
+    "great_sword-gen200": {"kept": "great_sword-102", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "great_sword-gen142": {"kept": "great_sword-112", "models": {"weapon": 0.0}, "textures": {"weapon": 3.574}}
    },
    "close": []
   },
-  "sword_and_shield": {"hidden": {}, "close": []},
+  "sword_and_shield": {
+   "hidden": {
+    "sword_and_shield-gen185": {"kept": "sword_and_shield-15", "models": {"weapon": 0.873}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen108": {"kept": "sword_and_shield-1", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen132": {"kept": "sword_and_shield-3", "models": {"weapon": 1.946}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen201": {"kept": "sword_and_shield-31", "models": {"weapon": 0.0}, "textures": {"weapon": 0.073}},
+    "sword_and_shield-gen191": {"kept": "sword_and_shield-31", "models": {"weapon": 0.0}, "textures": {"weapon": 4.944}},
+    "sword_and_shield-gen147": {"kept": "sword_and_shield-5", "models": {"weapon": 4.397}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen162": {"kept": "sword_and_shield-6", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen192": {"kept": "sword_and_shield-22", "models": {"weapon": 1.488}, "textures": {"weapon": 0.968}},
+    "sword_and_shield-gen215": {"kept": "sword_and_shield-58", "models": {"weapon": 0.621}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen109": {"kept": "sword_and_shield-2", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen195": {"kept": "sword_and_shield-25", "models": {"weapon": 0.351}, "textures": {"weapon": 1.236}},
+    "sword_and_shield-gen182": {"kept": "sword_and_shield-7", "models": {"weapon": 1.066}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen189": {"kept": "sword_and_shield-19", "models": {"weapon": 2.246}, "textures": {"weapon": 1.298}},
+    "sword_and_shield-gen188": {"kept": "sword_and_shield-18", "models": {"weapon": 1.481}, "textures": {"weapon": 0.124}},
+    "sword_and_shield-gen203": {"kept": "sword_and_shield-34", "models": {"weapon": 17.815}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen200": {"kept": "sword_and_shield-30", "models": {"weapon": 0.779}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen194": {"kept": "sword_and_shield-24", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen219": {"kept": "sword_and_shield-96", "models": {"weapon": 2.227}, "textures": {"weapon": 0.358}},
+    "sword_and_shield-gen186": {"kept": "sword_and_shield-16", "models": {"weapon": 2.418}, "textures": {"weapon": 2.157}},
+    "sword_and_shield-gen197": {"kept": "sword_and_shield-27", "models": {"weapon": 11.68}, "textures": {"weapon": 1.363}},
+    "sword_and_shield-gen211": {"kept": "sword_and_shield-46", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen213": {"kept": "sword_and_shield-54", "models": {"weapon": 0.309}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen193": {"kept": "sword_and_shield-23", "models": {"weapon": 0.0}, "textures": {"weapon": 1.594}},
+    "sword_and_shield-gen183": {"kept": "sword_and_shield-10", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen204": {"kept": "sword_and_shield-56", "models": {"weapon": 13.044}, "textures": {"weapon": 3.301}},
+    "sword_and_shield-gen198": {"kept": "sword_and_shield-28", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen224": {"kept": "sword_and_shield-129", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen212": {"kept": "sword_and_shield-52", "models": {"weapon": 0.227}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen207": {"kept": "sword_and_shield-41", "models": {"weapon": 0.503}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen206": {"kept": "sword_and_shield-40", "models": {"weapon": 0.593}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen228": {"kept": "sword_and_shield-39", "models": {"weapon": 0.589}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen202": {"kept": "sword_and_shield-33", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen209": {"kept": "sword_and_shield-44", "models": {"weapon": 1.328}, "textures": {"weapon": 4.198}},
+    "sword_and_shield-gen227": {"kept": "sword_and_shield-9", "models": {"weapon": 0.0}, "textures": {"weapon": 0.348}},
+    "sword_and_shield-gen210": {"kept": "sword_and_shield-34", "models": {"weapon": 17.372}, "textures": {"weapon": 4.488}},
+    "sword_and_shield-gen220": {"kept": "sword_and_shield-98", "models": {"weapon": 1.787}, "textures": {"weapon": 0.356}},
+    "sword_and_shield-gen223": {"kept": "sword_and_shield-117", "models": {"weapon": 0.0}, "textures": {"weapon": 1.682}},
+    "sword_and_shield-gen208": {"kept": "sword_and_shield-43", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen217": {"kept": "sword_and_shield-93", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen236": {"kept": "sword_and_shield-116", "models": {"weapon": 0.0}, "textures": {"weapon": 3.824}},
+    "sword_and_shield-gen221": {"kept": "sword_and_shield-107", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen214": {"kept": "sword_and_shield-57", "models": {"weapon": 2.567}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen222": {"kept": "sword_and_shield-114", "models": {"weapon": 0.383}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen218": {"kept": "sword_and_shield-95", "models": {"weapon": 11.495}, "textures": {"weapon": 0.001}},
+    "sword_and_shield-gen229": {"kept": "sword_and_shield-48", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen231": {"kept": "sword_and_shield-50", "models": {"weapon": 0.66}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen251": {"kept": "sword_and_shield-gen135", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen233": {"kept": "sword_and_shield-56", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen232": {"kept": "sword_and_shield-53", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen235": {"kept": "sword_and_shield-100", "models": {"weapon": 9.678}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen234": {"kept": "sword_and_shield-99", "models": {"weapon": 0.221}, "textures": {"weapon": 0.0}},
+    "sword_and_shield-gen230": {"kept": "sword_and_shield-49", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+   },
+   "close": []
+  },
   "hammer": {
    "hidden": {
     "hammer-gen96": {"kept": "hammer-4", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "hammer-gen177": {"kept": "hammer-27", "models": {"weapon": 0.081}, "textures": {"weapon": 0.0}},
+    "hammer-gen177": {"kept": "hammer-27", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hammer-gen166": {"kept": "hammer-15", "models": {"weapon": 0.0}, "textures": {"weapon": 1.763}},
     "hammer-gen155": {"kept": "hammer-6", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "hammer-gen95": {"kept": "hammer-3", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "hammer-gen193": {"kept": "hammer-24", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "hammer-gen181": {"kept": "hammer-100", "models": {"weapon": 1.604}, "textures": {"weapon": 0.0}},
-    "hammer-gen182": {"kept": "hammer-111", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "hammer-gen180": {"kept": "hammer-58", "models": {"weapon": 0.0}, "textures": {"weapon": 2.927}},
+    "hammer-gen181": {"kept": "hammer-100", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hammer-gen182": {"kept": "hammer-111", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hammer-gen191": {"kept": "hammer-gen131", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hammer-gen186": {"kept": "hammer-21", "models": {"weapon": 7.577}, "textures": {"weapon": 4.863}},
+    "hammer-gen194": {"kept": "hammer-103", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hammer-gen185": {"kept": "hammer-112", "models": {"weapon": 0.0}, "textures": {"weapon": 4.291}}
    },
    "close": []
   },
   "lance": {
    "hidden": {
     "lance-gen99": {"kept": "lance-2", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "lance-gen145": {"kept": "lance-7", "models": {"weapon": 0.177}, "textures": {"weapon": 0.0}},
     "lance-gen124": {"kept": "lance-3", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "lance-gen166": {"kept": "lance-83", "models": {"weapon": 2.028}, "textures": {"weapon": 0.0}},
-    "lance-gen167": {"kept": "lance-87", "models": {"weapon": 2.3}, "textures": {"weapon": 0.0}}
+    "lance-gen165": {"kept": "lance-81", "models": {"weapon": 0.0}, "textures": {"weapon": 4.761}},
+    "lance-gen157": {"kept": "lance-gen156", "models": {"weapon": 1.632}, "textures": {"weapon": 4.992}},
+    "lance-gen166": {"kept": "lance-81", "models": {"weapon": 8.34}, "textures": {"weapon": 2.62}},
+    "lance-gen146": {"kept": "lance-17", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "lance-gen167": {"kept": "lance-87", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "lance-gen164": {"kept": "lance-48", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "lance-gen181": {"kept": "lance-86", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "lance-gen120": {"kept": "lance-95", "models": {"weapon": 0.0}, "textures": {"weapon": 4.65}}
    },
    "close": []
   },
   "light_bowgun": {
-   "hidden": {"light_bowgun-gen134": {"kept": "light_bowgun-26", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}, "light_bowgun-gen100": {"kept": "light_bowgun-20", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}},
+   "hidden": {
+    "light_bowgun-gen134": {"kept": "light_bowgun-26", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "light_bowgun-gen123": {"kept": "light_bowgun-16", "models": {"weapon": 0.0}, "textures": {"weapon": 3.489}},
+    "light_bowgun-gen100": {"kept": "light_bowgun-20", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "light_bowgun-gen135": {"kept": "light_bowgun-49", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "light_bowgun-gen71": {"kept": "light_bowgun-16", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "light_bowgun-gen149": {"kept": "light_bowgun-gen89", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "light_bowgun-gen151": {"kept": "light_bowgun-52", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+   },
    "close": []
   },
   "heavy_bowgun": {
    "hidden": {
     "heavy_bowgun-gen88": {"kept": "heavy_bowgun-1", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "heavy_bowgun-gen128": {"kept": "heavy_bowgun-59", "models": {"weapon": 0.248}, "textures": {"weapon": 0.0}},
-    "heavy_bowgun-gen125": {"kept": "heavy_bowgun-15", "models": {"weapon": 0.378}, "textures": {"weapon": 0.0}},
-    "heavy_bowgun-gen120": {"kept": "heavy_bowgun-4", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "heavy_bowgun-gen128": {"kept": "heavy_bowgun-59", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "heavy_bowgun-gen125": {"kept": "heavy_bowgun-15", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "heavy_bowgun-gen103": {"kept": "heavy_bowgun-gen97", "models": {"weapon": 0.0}, "textures": {"weapon": 4.534}},
+    "heavy_bowgun-gen146": {"kept": "heavy_bowgun-gen74", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "heavy_bowgun-gen148": {"kept": "heavy_bowgun-gen119", "models": {"weapon": 6.908}, "textures": {"weapon": 2.979}},
+    "heavy_bowgun-gen147": {"kept": "heavy_bowgun-44", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "heavy_bowgun-gen85": {"kept": "heavy_bowgun-59", "models": {"weapon": 0.0}, "textures": {"weapon": 2.031}}
    },
    "close": []
   },
   "long_sword": {
-   "hidden": {"long_sword-gen145": {"kept": "long_sword-22", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}, "long_sword-gen171": {"kept": "long_sword-84", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}},
+   "hidden": {
+    "long_sword-gen148": {"kept": "long_sword-gen147", "models": {"weapon": 0.0}, "textures": {"weapon": 4.147}},
+    "long_sword-gen146": {"kept": "long_sword-23", "models": {"weapon": 0.0}, "textures": {"weapon": 0.004}},
+    "long_sword-gen76": {"kept": "long_sword-11", "models": {"weapon": 0.0}, "textures": {"weapon": 2.601}},
+    "long_sword-gen162": {"kept": "long_sword-29", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "long_sword-gen135": {"kept": "long_sword-20", "models": {"weapon": 0.0}, "textures": {"weapon": 0.023}},
+    "long_sword-gen168": {"kept": "long_sword-33", "models": {"weapon": 0.0}, "textures": {"weapon": 3.867}},
+    "long_sword-gen74": {"kept": "long_sword-10", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "long_sword-gen169": {"kept": "long_sword-15", "models": {"weapon": 0.0}, "textures": {"weapon": 2.96}},
+    "long_sword-gen145": {"kept": "long_sword-13", "models": {"weapon": 11.879}, "textures": {"weapon": 3.381}},
+    "long_sword-gen177": {"kept": "long_sword-120", "models": {"weapon": 0.0}, "textures": {"weapon": 0.002}},
+    "long_sword-gen171": {"kept": "long_sword-84", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "long_sword-gen167": {"kept": "long_sword-32", "models": {"weapon": 0.0}, "textures": {"weapon": 0.001}},
+    "long_sword-gen184": {"kept": "long_sword-gen121", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "long_sword-gen187": {"kept": "long_sword-83", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+   },
    "close": []
   },
   "switch_axe": {
-   "hidden": {"switch_axe-gen142": {"kept": "switch_axe-34", "models": {"weapon": 0.493}, "textures": {"weapon": 0.0}}, "switch_axe-gen148": {"kept": "switch_axe-42", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}},
+   "hidden": {
+    "switch_axe-gen137": {"kept": "switch_axe-31", "models": {"weapon": 0.999}, "textures": {"weapon": 1.621}},
+    "switch_axe-gen142": {"kept": "switch_axe-34", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "switch_axe-gen119": {"kept": "switch_axe-30", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "switch_axe-gen148": {"kept": "switch_axe-42", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "switch_axe-gen162": {"kept": "switch_axe-9", "models": {"weapon": 0.0}, "textures": {"weapon": 1.427}},
+    "switch_axe-gen163": {"kept": "switch_axe-80", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+   },
    "close": []
   },
   "gunlance": {
    "hidden": {
-    "gunlance-gen131": {"kept": "gunlance-33", "models": {"weapon": 2.917}, "textures": {"weapon": 0.0}},
-    "gunlance-gen158": {"kept": "gunlance-99", "models": {"weapon": 0.559}, "textures": {"weapon": 0.0}},
-    "gunlance-gen76": {"kept": "gunlance-1", "models": {"weapon": 2.199}, "textures": {"weapon": 0.0}},
-    "gunlance-gen157": {"kept": "gunlance-96", "models": {"weapon": 1.188}, "textures": {"weapon": 0.0}},
-    "gunlance-gen78": {"kept": "gunlance-24", "models": {"weapon": 2.718}, "textures": {"weapon": 0.0}},
-    "gunlance-gen145": {"kept": "gunlance-45", "models": {"weapon": 0.096}, "textures": {"weapon": 0.0}},
+    "gunlance-gen119": {"kept": "gunlance-25", "models": {"weapon": 0.0}, "textures": {"weapon": 2.839}},
+    "gunlance-gen131": {"kept": "gunlance-33", "models": {"weapon": 0.168}, "textures": {"weapon": 0.0}},
+    "gunlance-gen158": {"kept": "gunlance-99", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "gunlance-gen76": {"kept": "gunlance-1", "models": {"weapon": 0.511}, "textures": {"weapon": 0.0}},
+    "gunlance-gen157": {"kept": "gunlance-96", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "gunlance-gen78": {"kept": "gunlance-24", "models": {"weapon": 0.17}, "textures": {"weapon": 0.0}},
+    "gunlance-gen145": {"kept": "gunlance-45", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "gunlance-gen147": {"kept": "gunlance-46", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "gunlance-gen141": {"kept": "gunlance-40", "models": {"weapon": 0.058}, "textures": {"weapon": 0.0}},
-    "gunlance-gen152": {"kept": "gunlance-87", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "gunlance-gen151": {"kept": "gunlance-84", "models": {"weapon": 5.073}, "textures": {"weapon": 0.861}},
+    "gunlance-gen141": {"kept": "gunlance-40", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "gunlance-gen152": {"kept": "gunlance-87", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "gunlance-gen183": {"kept": "gunlance-gen182", "models": {"weapon": 2.152}, "textures": {"weapon": 1.453}},
+    "gunlance-gen168": {"kept": "gunlance-86", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
    },
    "close": []
   },
   "bow": {
    "hidden": {
     "bow-gen150": {"kept": "bow-105", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "bow-gen122": {"kept": "bow-78", "models": {"weapon": 2.915}, "textures": {"weapon": 0.0}},
+    "bow-gen113": {"kept": "bow-74", "models": {"weapon": 0.0}, "textures": {"weapon": 1.672}},
+    "bow-gen87": {"kept": "bow-32", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "bow-gen122": {"kept": "bow-78", "models": {"weapon": 6.526}, "textures": {"weapon": 0.0}},
+    "bow-gen161": {"kept": "bow-gen108", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "bow-gen166": {"kept": "bow-106", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "bow-gen164": {"kept": "bow-20", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "bow-gen164": {"kept": "bow-20", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "bow-gen165": {"kept": "bow-80", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "bow-gen118": {"kept": "bow-91", "models": {"weapon": 0.0}, "textures": {"weapon": 3.651}},
+    "bow-gen121": {"kept": "bow-6", "models": {"weapon": 7.054}, "textures": {"weapon": 4.308}}
    },
    "close": []
   },
@@ -401,31 +583,81 @@
    "hidden": {
     "dual_blades-gen84": {"kept": "dual_blades-19", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "dual_blades-gen81": {"kept": "dual_blades-9", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "dual_blades-gen134": {"kept": "dual_blades-44", "models": {"weapon": 2.865}, "textures": {"weapon": 0.0}},
-    "dual_blades-gen165": {"kept": "dual_blades-92", "models": {"weapon": 2.886}, "textures": {"weapon": 0.0}},
-    "dual_blades-gen97": {"kept": "dual_blades-25", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "dual_blades-gen134": {"kept": "dual_blades-44", "models": {"weapon": 0.21}, "textures": {"weapon": 0.0}},
+    "dual_blades-gen165": {"kept": "dual_blades-92", "models": {"weapon": 0.712}, "textures": {"weapon": 0.0}},
+    "dual_blades-gen159": {"kept": "dual_blades-85", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "dual_blades-gen166": {"kept": "dual_blades-119", "models": {"weapon": 0.0}, "textures": {"weapon": 0.486}},
+    "dual_blades-gen180": {"kept": "dual_blades-gen121", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "dual_blades-gen172": {"kept": "dual_blades-55", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "dual_blades-gen182": {"kept": "dual_blades-91", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
    },
    "close": []
   },
   "hunting_horn": {
    "hidden": {
-    "hunting_horn-gen112": {"kept": "hunting_horn-25", "models": {"weapon": 3.841}, "textures": {"weapon": 0.0}},
+    "hunting_horn-gen112": {"kept": "hunting_horn-25", "models": {"weapon": 2.137}, "textures": {"weapon": 0.0}},
     "hunting_horn-gen64": {"kept": "hunting_horn-13", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "hunting_horn-gen145": {"kept": "hunting_horn-9", "models": {"weapon": 3.299}, "textures": {"weapon": 0.0}},
-    "hunting_horn-gen159": {"kept": "hunting_horn-27", "models": {"weapon": 8.003}, "textures": {"weapon": 0.0}}
+    "hunting_horn-gen116": {"kept": "hunting_horn-34", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hunting_horn-gen157": {"kept": "hunting_horn-gen99", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hunting_horn-gen161": {"kept": "hunting_horn-75", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "hunting_horn-gen160": {"kept": "hunting_horn-74", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
    },
    "close": []
   },
   "insect_glaive": {
    "hidden": {
-    "insect_glaive-gen106": {"kept": "insect_glaive-20", "models": {"weapon": 9.185}, "textures": {"weapon": 0.0}},
+    "insect_glaive-gen82": {"kept": "insect_glaive-gen81", "models": {"weapon": 1.441}, "textures": {"weapon": 4.608}},
     "insect_glaive-gen105": {"kept": "insect_glaive-17", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "insect_glaive-gen104": {"kept": "insect_glaive-15", "models": {"weapon": 0.0}, "textures": {"weapon": 0.088}},
+    "insect_glaive-gen107": {"kept": "insect_glaive-47", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
     "insect_glaive-gen13": {"kept": "insect_glaive-4", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
-    "insect_glaive-gen109": {"kept": "insect_glaive-16", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
+    "insect_glaive-gen109": {"kept": "insect_glaive-16", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "insect_glaive-gen118": {"kept": "insect_glaive-29", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}
    },
    "close": []
   },
-  "charge_blade": {"hidden": {"charge_blade-gen111": {"kept": "charge_blade-14", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}}}, "close": []}
+  "charge_blade": {
+   "hidden": {
+    "charge_blade-gen97": {"kept": "charge_blade-12", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+    "charge_blade-gen101": {"kept": "charge_blade-42", "models": {"weapon": 0.0}, "textures": {"weapon": 1.902}},
+    "charge_blade-gen112": {"kept": "charge_blade-25", "models": {"weapon": 0.0}, "textures": {"weapon": 0.909}},
+    "charge_blade-gen99": {"kept": "charge_blade-17", "models": {"weapon": 0.0}, "textures": {"weapon": 0.123}},
+    "charge_blade-gen110": {"kept": "charge_blade-gen65", "models": {"weapon": 0.0}, "textures": {"weapon": 0.078}},
+    "charge_blade-gen111": {"kept": "charge_blade-13", "models": {"weapon": 0.0}, "textures": {"weapon": 4.073}},
+    "charge_blade-gen114": {"kept": "charge_blade-32", "models": {"weapon": 0.0}, "textures": {"weapon": 0.005}},
+    "charge_blade-gen113": {"kept": "charge_blade-30", "models": {"weapon": 0.0}, "textures": {"weapon": 0.179}},
+    "charge_blade-gen91": {"kept": "charge_blade-10", "models": {"weapon": 0.008}, "textures": {"weapon": 4.333}}
+   },
+   "close": []
+  }
  },
- "felyne": {"hidden": {}, "close": []}
+ "felyne": {
+  "hidden": {
+   "felyne-145": {"kept": "felyne-27", "models": {"body": 19.735, "head": 7.277, "weapon": 8.57}, "textures": {"body": 2.687, "head": 2.782, "weapon": 0.0}},
+   "felyne-167": {"kept": "felyne-49", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+   "felyne-168": {"kept": "felyne-50", "models": {"weapon": 14.951}, "textures": {"weapon": 2.519}},
+   "felyne-169": {"kept": "felyne-51", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+   "felyne-170": {"kept": "felyne-52", "models": {"weapon": 5.967}, "textures": {"weapon": 0.112}},
+   "felyne-171": {"kept": "felyne-53", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+   "felyne-172": {"kept": "felyne-54", "models": {"weapon": 0.0}, "textures": {"weapon": 0.0}},
+   "felyne-178": {"kept": "felyne-60", "models": {"body": 12.253, "head": 8.089, "weapon": 0.897}, "textures": {"body": 0.0, "head": 2.719, "weapon": 0.0}},
+   "felyne-187": {"kept": "felyne-69", "models": {"body": 13.343, "head": 1.479, "weapon": 8.997}, "textures": {"body": 2.273, "head": 1.245, "weapon": 0.175}},
+   "felyne-205": {"kept": "felyne-87", "models": {"body": 17.269, "head": 0.0, "weapon": 10.511}, "textures": {"body": 3.152, "head": 2.786, "weapon": 0.0}},
+   "felyne-179": {"kept": "felyne-61", "models": {"body": 0.195, "head": 0.0, "weapon": 19.465}, "textures": {"body": 2.486, "head": 4.066, "weapon": 0.0}},
+   "felyne-203": {"kept": "felyne-85", "models": {"body": 0.363, "head": 8.795, "weapon": 2.541}, "textures": {"body": 0.754, "head": 1.508, "weapon": 0.0}},
+   "felyne-211": {"kept": "felyne-93", "models": {"body": 19.739, "head": 8.384, "weapon": 6.481}, "textures": {"body": 0.723, "head": 0.237, "weapon": 0.0}},
+   "felyne-209": {"kept": "felyne-91", "models": {"body": 8.754, "head": 0.0, "weapon": 1.851}, "textures": {"body": 0.04, "head": 0.585, "weapon": 0.0}},
+   "felyne-176": {"kept": "felyne-58", "models": {"body": 19.999, "head": 0.0, "weapon": 2.332}, "textures": {"body": 1.974, "head": 2.297, "weapon": 0.0}},
+   "felyne-323": {"kept": "felyne-272", "models": {"body": 0.0, "head": 0.0}, "textures": {"body": 3.47, "head": 0.242}},
+   "felyne-137": {"kept": "felyne-19", "models": {"body": 18.185, "head": 3.282, "weapon": 5.576}, "textures": {"body": 0.231, "head": 0.643, "weapon": 0.0}},
+   "felyne-140": {"kept": "felyne-22", "models": {"body": 16.654, "head": 18.162, "weapon": 4.601}, "textures": {"body": 4.572, "head": 0.756, "weapon": 0.0}},
+   "felyne-166": {"kept": "felyne-48", "models": {"body": 11.968, "head": 9.582, "weapon": 8.218}, "textures": {"body": 0.0, "head": 0.0, "weapon": 0.0}},
+   "felyne-198": {"kept": "felyne-80", "models": {"body": 9.644, "head": 15.871, "weapon": 19.94}, "textures": {"body": 0.0, "head": 0.0, "weapon": 0.0}},
+   "felyne-199": {"kept": "felyne-81", "models": {"body": 9.706, "head": 16.133}, "textures": {"body": 0.0, "head": 0.0}},
+   "felyne-221": {"kept": "felyne-103", "models": {"body": 13.078, "head": 6.656, "weapon": 3.129}, "textures": {"body": 0.0, "head": 0.0, "weapon": 0.0}},
+   "felyne-225": {"kept": "felyne-107", "models": {"body": 6.705, "weapon": 0.338}, "textures": {"body": 0.0, "weapon": 0.0}},
+   "felyne-283": {"kept": "felyne-113", "models": {"body": 0.2, "head": 15.96, "weapon": 4.714}, "textures": {"body": 0.0, "head": 0.0, "weapon": 0.0}}
+  },
+  "close": []
+ }
 }

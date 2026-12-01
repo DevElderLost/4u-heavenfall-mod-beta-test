@@ -74,7 +74,7 @@ ARM void layered_box_opened(u32 frame, u32 box)
     box_frame_setup(frame, box);
     u32 count = menu[MENU_COUNT];
     layered_box.line = NO_LINE;
-    if (place_of(menu[MENU_KIND], count)) {
+    if (!layered_gone() && place_of(menu[MENU_KIND], count)) {   /* off from the launcher: the game's lines alone */
         layered_box.line = count;
         menu[MENU_COUNT] = count + 1;
     }

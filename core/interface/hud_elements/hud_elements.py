@@ -36,6 +36,7 @@ import struct
 from collections.abc import Collection, Iterator, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import GAME_SYMBOLS, HUD_ELEMENTS_DATA_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, load_layout
@@ -277,36 +278,36 @@ def _icons_layout(raw: bytes) -> bytes:
 
 def _fallbacks(rom, files: Mapping[str, bytes]) -> dict[str, Pane]:
     """Each language's plain null of the map icons' layout (ui250 of core_quest.arc, `files`' copy or the game's)."""
-    from core.interface.hud.build import LANGUAGES
-    return {lang: parse_lyt(_icons_layout(files.get(f"{lang}/data/{QUEST_ARC}") or
-                                          rom.read(f"{lang}/data/{QUEST_ARC}"))).plain_null() for lang in LANGUAGES}
+    return {lang: parse_lyt(_icons_layout(files.get(game_layout.lang_arc(lang, QUEST_ARC)) or
+                                          rom.read(game_layout.lang_arc(lang, QUEST_ARC)))).plain_null()
+            for lang in game_layout.languages()}
 
 
 def wrap_minimap_files(rom, files: Mapping[str, bytes]) -> Iterator[tuple[str, bytes]]:
     """(RomFS path, new ARC) of each language's core_quest.arc with its map icons' layout wrapped and of every map ARC
     wrapped, each on `files`' copy when an earlier step made one (the HUD size's, scaled), else the game's. A map
     layout without a plain null of its own copies the icons' (ui250's) of its language."""
-    from core.interface.hud.build import LANGUAGES, MAP_ARC
+    from core.interface.hud.build import MAP_ARC
     fallbacks = _fallbacks(rom, files)
     for path in rom.walk():
-        parts = path.split("/")
-        if parts[0] in LANGUAGES and MAP_ARC.fullmatch(parts[-1]):
-            yield path, wrap_arc(files.get(path) or rom.read(path), fallback=fallbacks[parts[0]])
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{QUEST_ARC}"
+        found = game_layout.split_lang_arc(path)
+        if found and MAP_ARC.fullmatch(found[1]):
+            yield path, wrap_arc(files.get(path) or rom.read(path), fallback=fallbacks[found[0]])
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, QUEST_ARC)
         yield path, wrap_arc(files.get(path) or rom.read(path), {MINIMAP_ICONS}, icons=True)
 
 
 def wrap_new_map_files(rom, files: Mapping[str, bytes]) -> dict[str, bytes]:
     """`files` (RomFS path -> data: a new map's files, core/maps/misty_peaks) with every map ARC among them wrapped as
     wrap_minimap_files wraps the game's (the fallback the game's icons'); the other files as they are."""
-    from core.interface.hud.build import LANGUAGES, MAP_ARC
+    from core.interface.hud.build import MAP_ARC
     fallbacks = _fallbacks(rom, {})
     out = dict(files)
     for path, raw in files.items():
-        parts = path.split("/")
-        if parts[0] in LANGUAGES and MAP_ARC.fullmatch(parts[-1]):
-            out[path] = wrap_arc(raw, fallback=fallbacks[parts[0]])
+        found = game_layout.split_lang_arc(path)
+        if found and MAP_ARC.fullmatch(found[1]):
+            out[path] = wrap_arc(raw, fallback=fallbacks[found[0]])
     return out
 
 

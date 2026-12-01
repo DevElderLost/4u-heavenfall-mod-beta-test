@@ -1,0 +1,5 @@
+{
+  "description": "How near his own set trap a hunter must stand for A to remove it (core/gameplay/trap_remove/trap_remove.py). MH XX's own values: the trap's interaction target is a cylinder of radius 150 and height 100 around it.",
+  "reach": {"value": 150, "description": "Across: the greatest distance on the ground (x, z) between the hunter and the trap's centre."},
+  "height": {"value": 50, "description": "Up or down: the greatest difference of height (y) between them, half of MH XX's cylinder."}
+}

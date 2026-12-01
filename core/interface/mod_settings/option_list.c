@@ -19,8 +19,7 @@ typedef unsigned char u8;
 #define KEY_A 0x10
 #define KEY_B 0x20
 #define SOUND_DECIDE 1          /* FUN_0031294c */
-#define TEXT_HELP 0             /* mod_option_text */
-#define TEXT_ROW 1
+#define TEXT_ROW 1              /* mod_option_text */
 #define TEXT_MARKED 2
 
 struct option_list_state {
@@ -84,8 +83,9 @@ static void show_frame(void)
     mod_list_frame(option_list_state.row - option_list_state.page * PAGE_ROWS, option_list_state.page, pages());
 }
 
-/* A on a row that opens the values of option `id`: 0 without a save, and nothing has opened */
-int option_screen_open(int id, int title)
+/* A on a row that opens the values of option `id`: 0 without a save, and nothing has opened. The help line keeps the
+ * row's description `help` (what the setting does) */
+int option_screen_open(int id, int title, int help)
 {
     if (!mod_option_saved())
         return 0;
@@ -95,7 +95,7 @@ int option_screen_open(int id, int title)
     option_list_state.page = option_list_state.row / PAGE_ROWS;
     mod_list_title(title);
     draw_rows();
-    mod_list_help(mod_option_text(TEXT_HELP));
+    mod_list_help(help);
     show_frame();
     return 1;
 }

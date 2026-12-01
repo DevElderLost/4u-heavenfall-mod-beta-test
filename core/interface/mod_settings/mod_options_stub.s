@@ -90,6 +90,9 @@
 @ smithy_upgrade_game: FUN_009bdb58's `bl FUN_00a02048` (Upgrade's A on a box weapon: its upgrades listed) for
 @   gate_smithy_upgrade: the game's call, then back after it (lr is free there: the function saved its own).
 @
+@ smithy_tail_game: FUN_009ad59c's `ldr r0, [r7]` at 0x9AE280 (the end of the Smithy's state switch, every frame) for
+@   gate_smithy_preload: the game's instruction, then back (List: no preload B229).
+@
 @ Build: tools/build/build_code_space.py (devkitARM), which places and links it.
 
     .arch armv6k
@@ -103,6 +106,7 @@
     .global gate_hold_a_field, gate_hold_a_rewards, gate_hold_a_claim, gate_fast_text, gate_fast_motion
     .global gate_fast_timer, gate_lock, gate_system_keyboard, keyboard_poll_game, gate_death_camera, gate_intro_skip
     .global gate_intro_music, gate_intro_end, gate_smithy_view, gate_smithy_upgrade, smithy_upgrade_game
+    .global gate_smithy_preload, smithy_tail_game
     .global gate_modern_turn, gate_modern_stick, modern_stick_game
     .global gate_aim_commands, gate_aim_scope, gate_aim_view, aim_commands_game, aim_scope_game
     .global gate_autotarget_turn, gate_autotarget_hunter
@@ -346,6 +350,7 @@ mod_item_bar_mode:
     gate    gate_autotarget_hunter, OPT_AUTOTARGET, autotarget_hunter, hunter_update
     gate    gate_smithy_view, OPT_SMITHY_VIEW, weapon_tree_entry, forge_join
     gate    gate_smithy_upgrade, OPT_SMITHY_VIEW, weapon_tree_upgrade, smithy_upgrade_game
+    gate    gate_smithy_preload, OPT_SMITHY_VIEW, weapon_tree_smithy_frame, smithy_tail_game
     gate    gate_intro_skip, OPT_INTRO_SKIP, intro_skip_button, touch_bar_button
     gate    gate_intro_music, OPT_INTRO_SKIP, intro_skip_music, cutscene_sound_stop
     gate    gate_intro_end, OPT_INTRO_SKIP, intro_skip_end, event_sound_end
@@ -364,6 +369,10 @@ aim_commands_game:
 
 aim_scope_game:
     tst     r0, #0x3c
+    bx      lr
+
+smithy_tail_game:
+    ldr     r0, [r7]
     bx      lr
 
 smithy_upgrade_game:

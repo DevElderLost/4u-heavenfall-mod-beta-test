@@ -5,6 +5,7 @@ that players' disks may still hold."""
 
 import json
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from functools import cache
@@ -109,23 +110,40 @@ class AndroidRelease:
     without MH XX and with it, the release's own copy of its
     releases/latest answer, and the titles of the game and of its update (the set's executable and exheader come from
     the update). The release's shared file is the console release's. `public`: the edition's repository can be read by
-    the app, so the app's editions table lists it."""
+    the app, so the app's editions table lists it. `variants`: the names of the variants of the mod the app lets the
+    player choose (HUD size, Single Screen off: `curated/android_settings.json`, `variants`); the release holds, besides
+    the two sets above (the default variant), a set for each variant with and without MH XX, each only the difference
+    from the default set of the same kind (format 5: core/install/title/patchset.py), named `patch` + the variant."""
     patch_usa: str
     patch_usa_xx: str
     release_file: str
     game_title: str
     update_title: str
     public: bool
+    variants: tuple[str, ...] = ()
 
-    def patch(self, xx: bool = False) -> str:
-        return self.patch_usa_xx if xx else self.patch_usa
+    def patch(self, xx: bool = False, variant: str | None = None) -> str:
+        """The set's name: the default variant's (None) keeps the names the first apps read, a variant's is the same
+        with `-<variant>` before the extension."""
+        name = self.patch_usa_xx if xx else self.patch_usa
+        if variant is None:
+            return name
+        if variant not in self.variants:
+            raise KeyError(variant)
+        return name.removesuffix(".hfpatch") + "-" + variant + ".hfpatch"
 
-    def patches(self) -> tuple[str, ...]:
-        """Every patch set's name: plain, then with MH XX."""
+    def base_patches(self) -> tuple[str, ...]:
+        """The default variant's sets' names: plain, then with MH XX."""
         return (self.patch_usa, self.patch_usa_xx)
 
+    def patches(self) -> tuple[str, ...]:
+        """Every patch set's name: the default variant's, plain then with MH XX, then each variant's, plain then with
+        MH XX."""
+        return (*self.base_patches(), *(self.patch(xx, v) for v in self.variants for xx in (False, True)))
 
-_ANDROID_KEYS = ("patch_usa", "patch_usa_xx", "release_file", "game_title", "update_title", "public")
+
+_ANDROID_KEYS = ("patch_usa", "patch_usa_xx", "release_file", "game_title", "update_title", "public", "variants")
+VARIANT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9]{0,23}")      # a variant's name is part of a file name
 UPDATE_APPLICATION = "0004000E"                 # a title id's high word for an application's update
 
 
@@ -138,6 +156,10 @@ def _android_release(values: dict | None, path: Path) -> AndroidRelease | None:
         return None
     names = [values.get(key) for key in _ANDROID_KEYS[:3]]
     game, update = values.get("game_title"), values.get("update_title")
+    variants = values.get("variants")
+    if not isinstance(variants, list) or len(set(variants)) != len(variants) or not all(
+            isinstance(v, str) and VARIANT_NAME.fullmatch(v) for v in variants):
+        raise ValueError(f"{path}: bad android_release variants (a list of different names of letters and digits)")
     if set(values) != set(_ANDROID_KEYS) or len(set(names)) != len(names) or not all(
             isinstance(n, str) and n and "/" not in n for n in names) or not isinstance(values["public"], bool):
         raise ValueError(f"{path}: bad android_release (exactly {', '.join(_ANDROID_KEYS)}: three different file "
@@ -146,7 +168,7 @@ def _android_release(values: dict | None, path: Path) -> AndroidRelease | None:
             and update.upper() == UPDATE_APPLICATION + game[8:].upper()):
         raise ValueError(f"{path}: bad android_release titles (the game's, 00040000..., and its update's, "
                          "0004000E... with the same low word)")
-    return AndroidRelease(*names, game, update, values["public"])
+    return AndroidRelease(*names, game, update, values["public"], tuple(variants))
 
 
 @dataclass(frozen=True)
@@ -191,6 +213,7 @@ class Edition:
     xx_optional: bool = False   # MH XX is never required; the Install page offers its file (state.offers_xx)
     new_maps: bool = False      # the product builds the maps ported from XX whenever XX's file is given
     own_save: bool = False      # the game plays on Heavenfall's own save; the program brings hunters in
+    mod_credits: bool = False   # Mod Settings > Other has the mod's Credits (mod_settings/credits.py)
     console_title: ConsoleTitle | None = None       # required with the "console" platform
     console_release: ConsoleRelease | None = None   # the release files the 3DS app downloads (launcher)
     android_release: AndroidRelease | None = None   # the ones Heavenfall for Android downloads (with console_release)

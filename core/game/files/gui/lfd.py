@@ -1,5 +1,6 @@
 """MT Framework (3DS) layout fonts: "lfd" files, ARC type 0x3516C3D2 (the game's text font is `<lang>/data/
-core_common.arc`'s `loc\\lyt\\font\\font_loc`).
+core_common.arc`'s `loc\\lyt\\font\\font_loc`
+(MH4G: `data/core_common.arc`'s `lyt\\font\\font_jpn`, game_layout.font_entry)).
 
 Header (0x28 bytes):
     0x00  magic "lfd\\0"

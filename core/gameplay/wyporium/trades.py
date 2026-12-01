@@ -37,6 +37,8 @@ MARKER_QUEST = 0xFFF0            # a new row's quest is this + its rank index (0
 CODE_BLOCK = "wyporium_trade_rows"
 DATA_BLOCK = "wyporium_trade_rows_data"
 DATA_SIZE = 16                   # the lists of what opens the high and the G rank: 2 x 4 u16 (rank_unlock.h)
+LAUNCHER_LABEL = "trade_rows_launcher"   # the code block's byte: 1 in an Android build (trade_rows.c)
+LAUNCHER_OPTIONS = "launcher_options"     # the variable it reads then (interface/mod_settings/launcher_options.h)
 MAX_NEW_ROWS = 112               # one per new item of the materials file (ids from 0x900); the compare holds 0xFF rows
 BLOCK_SIZE = ROW * (GAME_ROWS + MAX_NEW_ROWS + 1)
 RANK_ORDER = ("low", "high", "G")
@@ -125,12 +127,14 @@ def new_rows(materials, trade_rank=None) -> list[Row]:
     return [row for _, row in sorted(keyed, key=lambda pair: pair[0])]
 
 
-def patch_trades(code: bytes, materials, layout: Layout | None = None, trade_rank=None, by_rank: bool = True) -> bytes:
+def patch_trades(code: bytes, materials, layout: Layout | None = None, trade_rank=None, by_rank: bool = True,
+                 launcher: bool = False) -> bytes:
     """`code` (the update's executable) with the table of `materials`' trades added: the longer table in the block, the
     pool words of FUN_00a53160, FUN_009dd4c8 and the menu at 0x9B6F40 repointed to it, the row count of
     FUN_009dd4c8 raised, and the three calls that read a row's quest sent to `trade_row_open` (trade_rows.c).
     Nothing changes when no item has a trade. `by_rank` (option layered_by_rank): a new row opens with its rank; False:
-    every new row is open from the start."""
+    every new row is open from the start. `launcher` (an Android build): the new rows stay closed while the launcher's
+    options have Layered Gear off, and the trades are the game's."""
     new = new_rows(materials, trade_rank)
     if not new:
         return bytes(code)
@@ -153,10 +157,15 @@ def patch_trades(code: bytes, materials, layout: Layout | None = None, trade_ran
     for at, _ in POOL_WORDS:
         struct.pack_into("<I", out, at - BASE_ADDRESS, layout.address(BLOCK))
     struct.pack_into("<I", out, COUNT_CMP - BASE_ADDRESS, (COUNT_CMP_WORD & ~0xFF) | count)
-    layout.place(out, CODE_BLOCK)
+    code_block = layout.block(CODE_BLOCK)
+    placed = bytearray(code_block.data)        # in the town's pack: its byte is set in the bytes placed
+    placed[layout.symbol(CODE_BLOCK, LAUNCHER_LABEL) - code_block.address] = int(launcher)
+    layout.place(out, CODE_BLOCK, bytes(placed))
     layout.place(out, DATA_BLOCK, rows_data(by_rank))
     for at in ROW_READERS:
         layout.hook(out, at, layout.symbol(CODE_BLOCK, "trade_row_open"), calls=QUEST_CLEARED)
+    if launcher:
+        layout.reserve(out, LAUNCHER_OPTIONS)
     return bytes(out)
 
 

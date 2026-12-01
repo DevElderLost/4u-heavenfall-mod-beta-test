@@ -15,6 +15,10 @@ These game functions change, in the update's executable (canonical; the version 
   vertices) notes the sprites drawn with a mark first (item_marks_seen);
 - FUN_00af52a0 (sMhMain::frame), through the quest's shared frame hook (interface/quest_layouts/, a frame-only entry):
   item_marks_frame makes and places the stars and the rewards' highlight.
+
+MH4G 1.2 (Rev 1): the quest pouch's function (FUN_0069f61c, SITES[3]) is another one there (FUN_0067be2c) that keeps
+the item in r9 where the update has r8: its call is a version word (version_hooks.py) to item_marks_stub_g.s, the
+same stub with that register. Every other site is the same code, paired in the version's map.
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ import struct
 
 from core.game.executable.blocks import ITEM_MARKS_DATA_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, load_layout
+from core.game.executable.version_hooks import hook as version_hook
+from core.game.executable.version_hooks import in_hole
 from core.game.files.gui.lyt import name_hash
 from core.interface.item_marks import art
 from core.interface.item_marks.data import (STAR_COLOURS, Marks, back_shift, load_marks, rare_ids, star_colours,
@@ -31,6 +37,7 @@ from core.interface.item_marks.data import (STAR_COLOURS, Marks, back_shift, loa
 from core.interface.quest_layouts.quest_layouts import add_quest_layout, frame_only, supports_quest_layouts
 
 STUB, CODE, DATA, STATE = "item_marks_stub", "item_marks_code", "item_marks_data", "item_marks_state"
+POUCH_SITE, POUCH_STUB_G = 0x69F854, ("item_marks_stub_g", "im_site_69f854_g")   # SITES[3], and MH4G's stub for it
 FRAME = "item_marks_frame"
 OPTIONS = ("upgrade_stars", "rare_rewards")     # the two switches (Show Upgrade Stars, Rare Rewards)
 COLOUR_OPTION = "upgrade_stars_colour"          # Star Colour: Yellow / White (item_marks.c star_rgb, by its value)
@@ -148,7 +155,7 @@ def _word(code: bytes | bytearray, at: int) -> bytes:
 def supports_item_marks(code: bytes) -> bool:
     """`code` (the update's executable, canonical, not patched yet) has every instruction the hooks replace."""
     return (supports_quest_layouts(code) and all(_word(code, at) == word for at, word, _ in SETTER_HOOKS)
-            and all(bl_target(code, at) == SHAPE_WRITER for at in SITES)
+            and all(bl_target(code, at) == SHAPE_WRITER or at == POUCH_SITE and in_hole(code, at) for at in SITES)
             and all(bl_target(code, at) == VERTICES for at, _ in SEEN_HOOKS))
 
 
@@ -165,7 +172,11 @@ def patch_item_marks(code: bytes, layout: Layout | None = None, ported: bool = T
         for at, word, label in SETTER_HOOKS:
             layout.hook(out, at, layout.symbol(STUB, label), original=word, link=False)
         for at in SITES:
-            layout.hook(out, at, layout.symbol(STUB, f"im_site_{at:x}"), calls=SHAPE_WRITER)
+            if at == POUCH_SITE and in_hole(out, at):
+                layout.place(out, POUCH_STUB_G[0])
+                version_hook(out, at, layout.symbol(*POUCH_STUB_G))
+            else:
+                layout.hook(out, at, layout.symbol(STUB, f"im_site_{at:x}"), calls=SHAPE_WRITER)
         for at, label in SEEN_HOOKS:
             layout.hook(out, at, layout.symbol(STUB, label), calls=VERTICES)
         layout.reserve(out, STATE)

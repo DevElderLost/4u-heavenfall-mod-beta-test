@@ -12,6 +12,14 @@ from PySide6.QtCore import QObject, Signal
 from core.gui.preferences import Preferences
 
 
+def default_mh4g_language(locale=None) -> str:
+    """MH4G's language when the player has not chosen one: Japanese on a computer in Japanese, English otherwise.
+    `locale`: Qt's, default the system's."""
+    from PySide6.QtCore import QLocale
+    locale = locale if locale is not None else QLocale.system()
+    return "jpn" if locale.language() == QLocale.Language.Japanese else "eng"
+
+
 class AppState(QObject):
     changed = Signal(str)   # the key that changed: rom_path, xx_rom_path, target, sd_root, personal,
     #                         console, busy
@@ -56,6 +64,30 @@ class AppState(QObject):
         chosen = install_settings(self.personal)
         return edition().new_maps or (edition().xx_optional and (
             chosen.layered_equipment or (chosen.jukebox and getattr(chosen, "jukebox_xx", False))))
+
+    @property
+    def is_mh4g(self) -> bool:
+        """The chosen game is Monster Hunter 4G, MH4U's Japanese release: the Install page offers its language."""
+        from core.game.executable import titles
+        kind = titles.file_kind(self.rom_path) if self.rom_path else None
+        return kind == (titles.MH4U, titles.JPN)
+
+    @property
+    def mh4g_language(self) -> str:
+        """MH4G's language for a run (Settings.mh4g_language): the player's choice, else the computer's language's
+        default (`default_mh4g_language`)."""
+        from core.app.settings import MH4G_LANGUAGES
+        chosen = self.preferences.mh4g_language
+        return chosen if chosen in MH4G_LANGUAGES else default_mh4g_language()
+
+    @mh4g_language.setter
+    def mh4g_language(self, value: str) -> None:
+        self._set("mh4g_language", value)
+
+    def run_settings(self, settings):
+        """`settings` with what the Install page chooses beside the game file (MH4G's language)."""
+        settings.mh4g_language = self.mh4g_language
+        return settings
 
     def xx_rom_for(self, settings) -> str:
         """The MH XX file a run reads: the chosen one when the settings need it (`needs_xx`) or the edition offers it

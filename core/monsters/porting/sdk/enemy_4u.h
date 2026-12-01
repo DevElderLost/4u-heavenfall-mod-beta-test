@@ -916,6 +916,61 @@ extern void *stage_4u;
 ENGINE_VFP float area_ground_4u(void *stage, u32 area);
 static inline float enemy_area_ground(uEnemy *self) { return area_ground_4u(stage_4u, enemy_area_no(self)); }
 
+/* A leap flown to its landing is a walk to an emd point (target kind 8), and MH4U's crossing 0x927748 tests the plane
+ * halfway between the two areas' whole-map records only for a move whose target is the next area (kind 9): the leap
+ * would be counted in the next area only at its fall. The leap's flight calls this each frame after its move: with
+ * the move under way toward the next area (em+0x1EE, em+0x1EF) and its action marked (mAreaMoveActFlag em+0x1F0, which
+ * setAction clears), once his place on the whole map is past that plane he is counted there as the halfway branch
+ * counts a flier (0x927770-0x92791C: his position carried between the records, the area change 0x918A30 in mode 0),
+ * his height kept (he is in the air), his flight's target carried with him (the change points the target elsewhere)
+ * and the exit's point dropped (the walk script's end, 0x954058, then returns through 0x930264 with no entry to put
+ * him at); a move already counted (mAreaNo is mNextArea), or one toward the next area itself, which 0x927748 counts,
+ * is left alone. */
+#define EM_AREA_MOVE_FLAG  0x1EE   /* u8 mAreaMoveFlag: a move under way */
+#define EM_AREA_MOVE_ACT   0x1F0   /* u8 mAreaMoveActFlag: the action carries the move */
+#define EM_NEXT_AREA       0x201   /* u8 mNextArea */
+#define EM_TARGET_KIND     0x278   /* u8: target slot 0's kind */
+#define TARGET_POINT_WALK  8       /* a walk to an emd point (9: the next area) */
+#define EM_MOVE_POINT      0xB58   /* u32: the emd point the walk heads for */
+#define STAGE_RECORDS      0x154   /* the stage's whole-map records: s32 x, s32 z first, 24 bytes an area */
+#define STAGE_RECORD_SIZE  24
+#define STAGE_RECORD_AREAS 0x15    /* 0x6C40E0 / 0x6C71D0 carry no area past these */
+void change_area(uEnemy *self, u32 mode);
+
+static inline void enemy_leap_halfway(uEnemy *self)
+{
+    u8 *em = enemy_em(self);
+    const u8 *stage = (const u8 *)stage_4u;
+    float *pos = enemy_pos(self), *homing = enemy_homing_pos(self);
+    float ax, az, bx, bz, x, z, mx, mz, target[3];
+    u32 a = FIELD(u8, em, EM_AREA_NO), b = FIELD(u8, em, EM_NEXT_AREA);
+
+    if (FIELD(u8, em, EM_AREA_MOVE_FLAG) != 1 || FIELD(u8, em, EM_AREA_MOVE_FLAG + 1) != 1
+        || FIELD(u8, em, EM_AREA_MOVE_ACT) != 1 || FIELD(u8, em, EM_TARGET_KIND) != TARGET_POINT_WALK || a == b
+        || a >= STAGE_RECORD_AREAS || b >= STAGE_RECORD_AREAS || !stage)
+        return;
+    ax = (float)FIELD(const s32, stage, STAGE_RECORDS + STAGE_RECORD_SIZE * a);
+    az = (float)FIELD(const s32, stage, STAGE_RECORDS + STAGE_RECORD_SIZE * a + 4);
+    bx = (float)FIELD(const s32, stage, STAGE_RECORDS + STAGE_RECORD_SIZE * b);
+    bz = (float)FIELD(const s32, stage, STAGE_RECORDS + STAGE_RECORD_SIZE * b + 4);
+    x = pos[0] + ax;
+    z = pos[2] + az;
+    mx = (ax + bx) * 0.5f;
+    mz = (az + bz) * 0.5f;
+    if ((x - mx) * (bx - mx) + (z - mz) * (bz - mz) < 0.0f)
+        return;
+    target[0] = homing[0] + ax - bx;
+    target[1] = homing[1];
+    target[2] = homing[2] + az - bz;
+    pos[0] = x - bx;
+    pos[2] = z - bz;
+    change_area(self, 0);
+    homing[0] = target[0];
+    homing[1] = target[1];
+    homing[2] = target[2];
+    FIELD(u32, em, EM_MOVE_POINT) = 0;
+}
+
 /* MH Generations' effect request 1310 + n, a Hyper part's: through the monster's effects as any other */
 static inline void enemy_effect_1310(uEnemy *self, u32 n) { enemy_effect_request(self, 1310 + n); }
 

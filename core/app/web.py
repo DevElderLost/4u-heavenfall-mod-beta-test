@@ -7,6 +7,7 @@ engine is loaded. Nothing here knows of a browser: the run is the program's own 
 heavy imports are inside the functions that need them.
 """
 
+import dataclasses
 import tempfile
 import zipfile
 from collections.abc import Callable
@@ -48,14 +49,17 @@ def options(language: str) -> list[dict]:
 
 def check_game(game: str | Path, language: str) -> dict:
     """The player's game file: `ok`, and either `problem` (why it cannot be used, in `language`) or `title` (the mod
-    folder's name) and `region` (its name in `language`)."""
+    folder's name), `region` (its name in `language`) and `mh4g` (it is Monster Hunter 4G, whose text language the
+    page asks: build's `game_language`)."""
     from core.game.executable import titles
     from core.gui.strings import REGIONS, describe_problem
     from core.install.build import check_inputs
     problems = check_inputs(Path(game))
     if problems:
         return {"ok": False, "problem": "; ".join(describe_problem(problem, language) for problem in problems)}
-    return {"ok": True, "title": titles.mod_title_of_file(game), "region": REGIONS[titles.file_kind(game)[1]](language)}
+    region = titles.file_kind(game)[1]
+    return {"ok": True, "title": titles.mod_title_of_file(game), "region": REGIONS[region](language),
+            "mh4g": region == titles.JPN}
 
 
 def check_xx(xx: str | Path, language: str) -> dict:
@@ -82,13 +86,16 @@ def write_zip(folder: Path, title: str, target: Path) -> int:
 
 
 def build(game: str | Path, target: str | Path, personal: dict, language: str,
-          stage: Callable[[str], None] | None = None, xx: str | Path | None = None) -> dict:
+          stage: Callable[[str], None] | None = None, xx: str | Path | None = None,
+          game_language: str | None = None) -> dict:
     """The mod of the player's game, with `personal` (installer options; a missing one keeps its default, and what is no
     installer option, as something an older page saved, is ignored), as the zip `target`; with `xx` (MH XX's file,
-    checked by check_xx), Layered Gear also has XX's looks. `stage` is told pipeline.STAGES and then ZIP_STAGE. Returns
-    `ok`, and either `problem` or the zip's `title`, `zip_name`, `files`, the `notices` of features left out and the
-    game's `version`."""
+    checked by check_xx), Layered Gear also has XX's looks. `game_language` is Monster Hunter 4G's text language
+    (Settings.mh4g_language: `eng`, Klark231's translation, or `jpn`; anything else keeps the default). `stage` is told
+    pipeline.STAGES and then ZIP_STAGE. Returns `ok`, and either `problem` or the zip's `title`, `zip_name`, `files`,
+    the `notices` of features left out and the game's `version`."""
     from core.app.pipeline import run
+    from core.app.settings import MH4G_LANGUAGES
     from core.game.executable import titles
     from core.game.executable.rebase import RebaseError
     from core.game.executable.versions import UnsupportedVersion
@@ -99,6 +106,8 @@ def build(game: str | Path, target: str | Path, personal: dict, language: str,
     with tempfile.TemporaryDirectory() as temporary:
         try:
             settings = presets.install_settings({**defaults, **chosen})
+            if game_language in MH4G_LANGUAGES:
+                settings = dataclasses.replace(settings, mh4g_language=game_language)
             result = run(Path(game), Path(temporary) / "mod", settings, stage=announce,
                          xx_rom=Path(xx) if xx else None)
         except (UnsupportedVersion, RebaseError, ValueError) as error:     # not a game the mod can be built for

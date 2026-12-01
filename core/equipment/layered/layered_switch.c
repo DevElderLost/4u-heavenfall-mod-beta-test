@@ -23,10 +23,17 @@
  *          town; a model asked for that was never loaded would leave the hunter undrawn. Back in town, a hunter made
  *          with the quest's value is dressed again if the row says otherwise now.
  *
+ * Off from the launcher (an Android build): the app's
+ * options file can turn Layered Gear off for the session (launcher_options.h LAUNCHER_OFF_LAYERED). Then layered_gone
+ * says so and every entry point of the module acts as a build without it: no looks drawn or sent, no lines, rows or
+ * items offered. The row's value is HIDDEN then, so the switch's own steps (the quest's latch, the town's re-dressing)
+ * follow it as they follow the row. layered_launcher is 0 in every other build, which never reads launcher_options.
+ *
  * Build: tools/build/build_code_space.py, with the rest of the block (layered_selector.c).
  */
 
 #include "layered.h"
+#include "../../interface/mod_settings/launcher_options.h"
 
 #define NO_SWITCH 0xFF           /* layered_switch_option without the row */
 #define SHOWN 1                  /* struct layered_switch's values: 0 none */
@@ -35,6 +42,9 @@
 
 /* The patcher writes it (layered_equipment.py SWITCH_LABEL): volatile, so that the compiler never takes the default. */
 __attribute__((used, section(".rodata.layered_switch"))) const volatile u8 layered_switch_option = NO_SWITCH;
+
+/* 1 in an Android build, whose title reads the launcher's options (layered_equipment.py LAUNCHER_LABEL); 0 otherwise. */
+__attribute__((used, section(".rodata.layered_launcher"))) const volatile u8 layered_launcher = 0;
 
 extern const volatile u8 mod_options_state[];   /* interface/mod_settings/mod_options.c: values[] first, a byte each */
 
@@ -47,9 +57,23 @@ struct layered_switch {          /* the variable layered_switch */
 _Static_assert(sizeof(struct layered_switch) == 4, "layered_switch size (game/executable/blocks.py)");
 extern struct layered_switch layered_switch;
 
-/* What the row says now: SHOWN or HIDDEN (SHOWN without the row). */
+int layered_gone(void)
+{
+    return layered_launcher && launcher_turned_off(LAUNCHER_OFF_LAYERED);
+}
+
+/* The launcher has "by rank" off (LAUNCHER_OFF_BY_RANK): every rank's looks open from the start, as in a build without
+   layered_by_rank (its unlock lists UNLOCK_OPEN). Always 0 in every other build. */
+int layered_rank_all(void)
+{
+    return layered_launcher && launcher_turned_off(LAUNCHER_OFF_BY_RANK);
+}
+
+/* What the row says now: SHOWN or HIDDEN (SHOWN without the row); HIDDEN while the launcher has Layered Gear off. */
 static u32 row_value(void)
 {
+    if (layered_gone())
+        return HIDDEN;
     u32 option = layered_switch_option;
     return option == NO_SWITCH || mod_options_state[option] ? SHOWN : HIDDEN;
 }
