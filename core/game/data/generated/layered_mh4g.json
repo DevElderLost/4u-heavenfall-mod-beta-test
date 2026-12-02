@@ -1,0 +1,131 @@
+{
+ "armor": [
+  {"key": "248-248", "rank": 2, "hunter": "both", "group": "248-248", "pieces": {"head": [405], "body": [398], "arms": [398], "waist": [390], "legs": [398]}, "forge": ["i856"]},
+  {"key": "250-250-head", "male": 250, "female": 250, "rank": 2, "hunter": "both", "group": "250-250-head", "pieces": {"head": [404]}, "forge": ["i847"], "bit": 639},
+  {"key": "314-314", "rank": 2, "hunter": "both", "group": "314-314", "pieces": {"head": [411], "body": [406], "arms": [404], "waist": [396], "legs": [404]}, "forge": ["i862"]},
+  {"key": "315-315", "rank": 2, "hunter": "both", "group": "315-315", "pieces": {"head": [413], "body": [408], "arms": [406], "waist": [398], "legs": [406]}, "forge": ["i858"]},
+  {"key": "34-34", "rank": 2, "hunter": "both", "group": "34-34", "pieces": {"body": [412, 426], "waist": [400, 410], "legs": [408, 418]}, "forge": ["i863f", "i863m"]},
+  {"key": "318-318", "rank": 2, "hunter": "both", "group": "318-318", "pieces": {"body": [418]}, "forge": ["i849"]},
+  {"key": "321-321", "rank": 2, "hunter": "both", "group": "321-321", "pieces": {"head": [422], "body": [424], "legs": [416]}, "forge": ["i864"]},
+  {"key": "567-567", "rank": 3, "hunter": "both", "group": "567-567", "pieces": {"head": [860], "body": [864], "arms": [848], "waist": [848], "legs": [856]}, "forge": ["i1890"]},
+  {"key": "568-568", "rank": 3, "hunter": "both", "group": "568-568", "pieces": {"head": [862, 863], "body": [866, 867], "arms": [850, 851], "waist": [850, 851], "legs": [858, 859]}, "forge": ["i1906f", "i1906m"]},
+  {"key": "566-566", "rank": 3, "hunter": "both", "group": "566-566", "pieces": {"head": [866, 867], "body": [870, 871], "arms": [854, 855], "legs": [862, 863]}, "forge": ["i1904f", "i1904m"]}
+ ],
+ "weapons": {
+  "great_sword": [
+   {"model": 92, "weapon": 109, "rank": 1, "group": "monster:36", "forge": ["i848", "g5329"]},
+   {"model": 93, "weapon": 111, "rank": 1, "group": "line:111", "forge": ["i848", "g5331"]},
+   {"model": 94, "weapon": 113, "rank": 2, "group": "monster:44", "forge": ["i865"]},
+   {"model": 91, "weapon": 107, "rank": 2, "group": "monster:49", "forge": ["i856", "g5327"]},
+   {"model": 128, "weapon": 227, "rank": 3, "group": "monster:80", "forge": ["i1892"]}
+  ],
+  "sword_and_shield": [
+   {"model": 132, "weapon": 233, "rank": 3, "group": "monster:23", "forge": ["i1909"]},
+   {"model": 130, "weapon": 231, "rank": 3, "group": "monster:34", "forge": ["i1894"]},
+   {"model": 94, "weapon": 107, "rank": 2, "group": "line:107", "forge": ["i870"]}
+  ],
+  "hammer": [{"model": 95, "weapon": 114, "rank": 2, "group": "monster:48", "forge": ["i872", "g5944"]}, {"model": 96, "weapon": 112, "rank": 2, "group": "monster:44", "forge": ["i864", "g5942"]}],
+  "lance": [{"model": 80, "weapon": 91, "rank": 1, "group": "line:91", "forge": ["i850", "g6221"]}],
+  "long_sword": [
+   {"model": 76, "weapon": 88, "rank": 1, "group": "monster:23", "forge": ["i851", "g6968"]},
+   {"model": 73, "weapon": 86, "rank": 2, "group": "monster:20", "forge": ["i867", "g6966"]},
+   {"model": 77, "weapon": 90, "rank": 2, "group": "monster:27", "forge": ["i868"]},
+   {"model": 74, "weapon": 85, "rank": 2, "group": "monster:43", "forge": ["i859"]}
+  ],
+  "switch_axe": [{"model": 72, "weapon": 83, "rank": 2, "group": "monster:20", "forge": ["i867", "g7243"]}, {"model": 71, "weapon": 81, "rank": 1, "group": "monster:44", "forge": ["i845", "g7241"]}],
+  "gunlance": [
+   {"model": 76, "weapon": 96, "rank": 1, "group": "line:96", "forge": ["i850"]},
+   {"model": 77, "weapon": 97, "rank": 1, "group": "monster:2", "forge": ["always"]},
+   {"model": 79, "weapon": 99, "rank": 2, "group": "monster:37", "forge": ["i871"]},
+   {"model": 78, "weapon": 98, "rank": 2, "group": "monster:12", "forge": ["always"]}
+  ],
+  "bow": [{"model": 71, "weapon": 83, "rank": 2, "group": "monster:47", "forge": ["i860", "g7783"]}],
+  "dual_blades": [
+   {"model": 83, "weapon": 104, "rank": 2, "group": "monster:44", "forge": ["i845", "g8054"]},
+   {"model": 81, "weapon": 108, "rank": 2, "group": "monster:43", "forge": ["i859"]},
+   {"model": 82, "weapon": 109, "rank": 2, "group": "monster:31", "forge": ["i862"]},
+   {"model": 118, "weapon": 213, "rank": 3, "group": "monster:99", "forge": ["i1905"]}
+  ],
+  "hunting_horn": [{"model": 64, "weapon": 78, "rank": 2, "group": "line:78", "forge": ["i869"]}, {"model": 65, "weapon": 79, "rank": 2, "group": "monster:37", "forge": ["i871"]}],
+  "insect_glaive": [
+   {"model": 13, "weapon": 38, "rank": 2, "group": "monster:47", "forge": ["i860"]},
+   {"model": 69, "weapon": 133, "rank": 3, "group": "monster:28", "forge": ["i1893"]},
+   {"model": 70, "weapon": 134, "rank": 3, "group": "monster:41", "forge": ["i1889"]}
+  ],
+  "charge_blade": [{"model": 16, "weapon": 35, "rank": 2, "group": "monster:40", "forge": ["i857", "g8705"]}, {"model": 63, "weapon": 100, "rank": 3, "group": "monster:29", "forge": ["i1891"]}]
+ },
+ "felyne": [
+  {"number": 45, "rarity": 3, "pieces": {"head": 63, "body": 63, "weapon": 68}, "forge": ["i845"]},
+  {"number": 76, "rarity": 3, "pieces": {"body": 65, "weapon": 71}, "forge": ["i846"]},
+  {"number": 77, "rarity": 4, "pieces": {"head": 64, "body": 64, "weapon": 69}, "forge": ["i857"]},
+  {"number": 78, "rarity": 4, "pieces": {"body": 71, "weapon": 76}, "forge": ["i873"]},
+  {"number": 82, "rarity": 4, "pieces": {"body": 67, "weapon": 72}, "forge": ["i870"], "cases": {"weapon": 72, "body": 67}},
+  {"number": 83, "rarity": 4, "pieces": {"head": 65, "body": 66, "weapon": 70}, "forge": ["i868"], "cases": {"body": 159}},
+  {"number": 102, "rarity": 8, "pieces": {"head": 161, "body": 164, "weapon": 171}, "forge": ["i1889"]}
+ ],
+ "prices": {
+  "armor": {
+   "248-248": {"rule": "monster", "monster": "Stygian Zinogre", "materials": [[541, 1]]},
+   "250-250-head": {"rule": "monster", "monster": "Tetsucabra", "materials": [[433, 3], [426, 4]]},
+   "314-314": {"rule": "monster", "monster": "Kushala Daora", "materials": [[640, 1]]},
+   "315-315": {"rule": "monster", "monster": "Teostra", "materials": [[649, 1]]},
+   "34-34": {"rule": "recipe", "materials": [[247, 1], [214, 3]]},
+   "318-318": {"rule": "monster", "monster": "Seltas", "materials": [[468, 4], [466, 5]]},
+   "321-321": {"rule": "monster", "monster": "Deviljho", "materials": [[625, 1]]},
+   "567-567": {"rule": "monster", "monster": "Teostra", "materials": [[649, 1]]},
+   "568-568": {"rule": "monster", "monster": "Rajang", "materials": [[1329, 1]]},
+   "566-566": {"rule": "monster", "monster": "Shrouded Nerscylla", "materials": [[1407, 4], [1409, 5]]}
+  },
+  "weapons": {
+   "great_sword-92": {"rule": "monster", "monster": "Khezu", "materials": [[483, 1]]},
+   "great_sword-93": {"rule": "monster", "monster": "Khezu", "materials": [[483, 1]]},
+   "great_sword-94": {"rule": "monster", "monster": "Brachydios", "materials": [[553, 1]]},
+   "great_sword-91": {"rule": "monster", "monster": "Stygian Zinogre", "materials": [[541, 1]]},
+   "great_sword-128": {"rule": "monster", "monster": "Molten Tigrex", "materials": [[1316, 1]]},
+   "sword_and_shield-132": {"rule": "monster", "monster": "Najarala", "materials": [[1364, 1]]},
+   "sword_and_shield-130": {"rule": "monster", "monster": "Kirin", "materials": [[1454, 4], [1451, 5]]},
+   "sword_and_shield-94": {"rule": "monster", "monster": "Khezu", "materials": [[484, 1]]},
+   "hammer-95": {"rule": "monster", "monster": "Zinogre", "materials": [[533, 1]]},
+   "hammer-96": {"rule": "monster", "monster": "Brachydios", "materials": [[553, 1]]},
+   "lance-80": {"rule": "recipe", "materials": [[306, 3], [318, 3]]},
+   "long_sword-76": {"rule": "monster", "monster": "Najarala", "materials": [[454, 1]]},
+   "long_sword-73": {"rule": "recipe", "materials": [[219, 3], [213, 3]]},
+   "long_sword-77": {"rule": "monster", "monster": "Nerscylla", "materials": [[458, 4], [462, 5]]},
+   "long_sword-74": {"rule": "monster", "monster": "Savage Deviljho", "materials": [[625, 1]]},
+   "switch_axe-72": {"rule": "monster", "monster": "Kecha Wacha", "materials": [[395, 4], [400, 5]]},
+   "switch_axe-71": {"rule": "monster", "monster": "Brachydios", "materials": [[552, 1]]},
+   "gunlance-76": {"rule": "recipe", "materials": [[308, 3], [212, 3]]},
+   "gunlance-77": {"rule": "monster", "monster": "Rathalos", "materials": [[508, 1]]},
+   "gunlance-79": {"rule": "monster", "monster": "Red Khezu", "materials": [[484, 1]]},
+   "gunlance-78": {"rule": "monster", "monster": "Brute Tigrex", "materials": [[577, 1]]},
+   "bow-71": {"rule": "recipe", "materials": [[214, 3], [220, 3]]},
+   "dual_blades-83": {"rule": "monster", "monster": "Brachydios", "materials": [[553, 1]]},
+   "dual_blades-81": {"rule": "monster", "monster": "Savage Deviljho", "materials": [[625, 1]]},
+   "dual_blades-82": {"rule": "monster", "monster": "Kushala Daora", "materials": [[640, 1]]},
+   "dual_blades-118": {"rule": "monster", "monster": "Diablos", "materials": [[1539, 1]]},
+   "hunting_horn-64": {"rule": "recipe", "materials": [[220, 3], [247, 1]]},
+   "hunting_horn-65": {"rule": "monster", "monster": "Red Khezu", "materials": [[484, 1]]},
+   "insect_glaive-13": {"rule": "monster", "monster": "Lagombi", "materials": [[365, 3], [363, 4]]},
+   "insect_glaive-69": {"rule": "monster", "monster": "Gore Magala", "materials": [[1416, 1]]},
+   "insect_glaive-70": {"rule": "monster", "monster": "Black Gravios", "materials": [[1471, 1]]},
+   "charge_blade-16": {"rule": "monster", "monster": "Gravios", "materials": [[563, 1]]},
+   "charge_blade-63": {"rule": "recipe", "materials": [[1639, 3], [1636, 3]]}
+  },
+  "felyne": {
+   "45": {"rule": "recipe", "materials": []},
+   "76": {"rule": "recipe", "materials": []},
+   "77": {"rule": "recipe", "materials": []},
+   "78": {"rule": "recipe", "materials": []},
+   "82": {"rule": "recipe", "materials": []},
+   "83": {"rule": "recipe", "materials": []},
+   "102": {"rule": "recipe", "materials": []}
+  }
+ },
+ "monster_of": {
+  "armor": {"34-34": "none"},
+  "weapons": {"lance-80": "none", "long_sword-73": "none", "gunlance-76": "none", "bow-71": "none", "hunting_horn-64": "none", "charge_blade-63": "none"},
+  "felyne": {"45": "none", "76": "none", "77": "none", "78": "none", "82": "none", "83": "none", "102": "none"}
+ },
+ "gone": {"armor": ["566-582", "581-581", "582-566"], "weapons": ["long_sword-120", "hunting_horn-98", "insect_glaive-71"], "felyne": [110, 111, 112, 113]},
+ "other": {"armor": ["249-249", "316-316", "317-317", "569-569", "570-570"], "weapons": ["long_sword-119", "dual_blades-119"], "felyne": []}
+}

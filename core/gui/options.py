@@ -633,6 +633,8 @@ INTERFACE_SECTIONS: tuple[Section, ...] = (
                        Choice(HudScale.P70, T("70 %", "70%")),
                        Choice(HudScale.P60, T("60 %", "60%"),
                               T("Difícil de leer en la pantalla de una 3DS.", "Hard to read on a 3DS screen.")),
+                       Choice(HudScale.P50, T("50 %", "50%"),
+                              T("Difícil de leer en la pantalla de una 3DS.", "Hard to read on a 3DS screen.")),
                    ), compact=True, emulator_only=True),
         ), T("Pensado para jugar en un monitor. Cada elemento se encoge hacia su esquina: reloj, vida, aguante, "
              "filo y medidores del arma, lista del grupo, selector de objetos, minimapa, medidor de montar y "

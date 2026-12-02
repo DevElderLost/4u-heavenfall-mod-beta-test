@@ -44,6 +44,10 @@ TABLE_WORDS = (
     0xC20638, 0xC21C08, 0xC21CC4, 0xC21FB0, 0xC230D0, 0xC2421C,
     0xC246E0, 0xC25604, 0xC2610C, 0xCA83E0,
 )
+# The TABLE_WORDS a version has not, with those versions: its function reads no item record there, so its canonical
+# image holds the trap word (canonical.TRAP) and the word is left as it is. MH4G (129 such words): [118], in the
+# update's FUN_00c1f494, whose MH4G function (0xBF7920) has no word holding the table's address
+TABLE_WORDS_ABSENT = {0xC1F8D4: ("jpn_base",)}
 
 # `cmp rN, #0x790` of the two readers that refuse an id past the table: the item name's getter FUN_005a8508 (an id past
 # it shows the name of id 0) and the pouch quantity FUN_002af87c (returns 0, so a carved material would take a pouch

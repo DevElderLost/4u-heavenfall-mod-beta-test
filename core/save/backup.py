@@ -58,6 +58,8 @@ class BackupSet:
     edition: str
     source: str                  # the console folder the files came from ("" when unknown)
     files: tuple[Entry, ...]
+    region: str = ""             # the region (game) of the store they came from: the console folder holds every
+                                 # region's save ("" in a set made before it was recorded)
 
     @property
     def id(self) -> str:
@@ -75,9 +77,9 @@ class BackupSet:
         return (self.path / JOURNAL).is_file()
 
     def digests(self) -> tuple:
-        """What a set holds, to tell two sets alike: the source and each file's (container, name, hash)."""
+        """What a set holds, to tell two sets alike: the source, the region and each file's (container, name, hash)."""
         ordered = sorted(self.files, key=lambda e: (e.container, e.name))
-        return self.source, tuple((e.container, e.name, e.sha256) for e in ordered)
+        return self.source, self.region, tuple((e.container, e.name, e.sha256) for e in ordered)
 
 
 def _write_json(path: Path, data: object) -> None:
@@ -92,14 +94,15 @@ def _load(folder: Path) -> BackupSet | None:
         return BackupSet(
             folder, float(data["time"]), str(data["reason"]), bool(data["automatic"]), bool(data.get("pinned", False)),
             str(data.get("version", "")), str(data.get("edition", "")), str(data.get("source", "")),
-            tuple(Entry(f["container"], f["name"], f["sha256"], int(f["size"])) for f in data["files"]))
+            tuple(Entry(f["container"], f["name"], f["sha256"], int(f["size"])) for f in data["files"]),
+            str(data.get("region", "")))
     except (OSError, ValueError, KeyError, TypeError):
         return None                 # no manifest (a set that was being made) or a damaged one
 
 
 def _manifest(found: BackupSet) -> dict:
     return {"time": found.time, "reason": found.reason, "automatic": found.automatic, "pinned": found.pinned,
-            "version": found.version, "edition": found.edition, "source": found.source,
+            "version": found.version, "edition": found.edition, "source": found.source, "region": found.region,
             "files": [{"container": e.container, "name": e.name, "sha256": e.sha256, "size": e.size}
                       for e in found.files]}
 
@@ -159,9 +162,10 @@ class BackupStore:
         raise OSError("no free backup folder name")
 
     def snapshot(self, files_: Iterable[tuple[str, str, Path]], reason: str, automatic: bool = False,
-                 source: str = "") -> BackupSet:
-        """Copy the files `(container, name, path)` (those that exist) into a new set. An automatic snapshot of the
-        same files with the same bytes as the newest set makes no new set: that set is returned."""
+                 source: str = "", region: str = "") -> BackupSet:
+        """Copy the files `(container, name, path)` (those that exist) into a new set; `source` and `region` say whose
+        save they are (a store's console folder and region). An automatic snapshot of the same files with the same
+        bytes as the newest set makes no new set: that set is returned."""
         entries, data = [], []
         for container, name, path in files_:
             path = Path(path)
@@ -171,7 +175,8 @@ class BackupStore:
                 data.append(content)
         version, edition_name = self._program()
         moment = time.time()
-        wanted = BackupSet(Path(), moment, reason, automatic, False, version, edition_name, source, tuple(entries))
+        wanted = BackupSet(Path(), moment, reason, automatic, False, version, edition_name, source, tuple(entries),
+                           region)
         if automatic:
             newest = next(iter(self.sets()), None)
             if newest is not None and newest.digests() == wanted.digests():
@@ -199,7 +204,11 @@ class BackupStore:
         """Put the set's files back through `store.write_all`: what they replace is snapshotted first (the returned
         set; None when nothing was replaced). A file whose bytes no longer match the manifest stops the restore.
         `containers` limits what goes back; by default the main edition (its own save) restores Heavenfall's extdata
-        only, never MH4U's own files, and Heavenfall Beta (which plays on them) restores every container of the set."""
+        only, never MH4U's own files, and Heavenfall Beta (which plays on them) restores every container of the set.
+        A set of another region's save (MH4U's and MH4G's share an emulator's console folder; files.same_game) is
+        refused."""
+        if not files.same_game(backup.region, store.region):
+            raise ValueError(f"backup {backup.id} holds the save of region {backup.region}, not {store.region}")
         if containers is None:
             from core.app.edition import edition
             containers = (files.HEAVENFALL_EXTDATA,) if edition().own_save else files.CONTAINERS
@@ -253,16 +262,17 @@ def snapshot_saves(stores: Iterable, backups: BackupStore, reason: str, automati
                   for name in files.hunter_names(container)]
         wanted = [item for item in wanted if item[2].is_file()]
         if wanted:
-            made.append(backups.snapshot(wanted, reason, automatic, source=str(store.console)))
+            made.append(backups.snapshot(wanted, reason, automatic, source=str(store.console),
+                                         region=store.region))
     return made
 
 
 def snapshot_installed_saves(mod_folder: str | Path, backups: BackupStore | None = None,
                              reason: str = "before the mod was installed") -> list[BackupSet]:
     """The snapshot an install or an update takes: the saves of the emulator whose mod folder is `mod_folder`
-    (`<emulator user folder>/load/mods/<title>`), in the region of its title. Nothing when the folder is not an
-    emulator's mod folder of MH4U or the emulator has no saves yet. Raises on failure: the caller turns it into a
-    notice, an install never stops for it."""
+    (`<emulator user folder>/load/mods/<title>`), in the region of its title (MH4G's included). Nothing when the folder
+    is not an emulator's mod folder of MH4U or MH4G or the emulator has no saves yet. Raises on failure: the caller
+    turns it into a notice, an install never stops for it."""
     from core.save.store import installed_store
     store = installed_store(mod_folder)
     if store is None:

@@ -13,6 +13,7 @@ forge_screen in layered.h), in the block layered_data.
 import struct
 from collections.abc import Mapping
 
+from core.game.files import game_layout
 from core.equipment.layered.looks import STATE_WEAPONS, load_curated
 from core.equipment.layered.box_row import box_row_data
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
@@ -80,8 +81,14 @@ CUE_PANES = ("fg_start_bar", "fg_start", "fg_m_start")   # the plate, the key, t
 SHEET = "cmn_icon_GSM_NOMIP"         # the common icon sheet the icons are cells of
 # The try-on mark is the red eye of the status sheet (the monsters' "has discovered you"): a sprite of its own per
 # button, a copy of a pane that draws a cell of that texture, with the region of the sheet curated (`icons.try_on`).
-EYE_TEMPLATE = "ui034_sprite_001"    # a pane of ui034 on `lyt\quest\texture\qst_icon_BM_MQ_NOMIP`
+EYE_TEXTURE = "lyt\\quest\\texture\\qst_icon_BM_MQ_NOMIP"
+EYE_TEMPLATE = "ui034_sprite_001"    # a pane of ui034 on EYE_TEXTURE
 EYE_SHEET = (128, 256)               # that texture's size, to turn texels into the region's fractions
+# MH4G 1.2 keeps the status sheet in core_quest.arc alone (the same texture), which the town has not loaded, and its
+# Japanese ui034 has no pane on it: the template is then a pane of core_quest's ui204, and the Smithy's archive
+# carries the sheet before its ui401 (with_title_textures).
+QUEST_LAYOUT = "lyt\\quest\\ui204"   # the quest's monster icon, in core_quest
+QUEST_EYE = "ui204_boss00"           # a sprite of ui204 on EYE_TEXTURE
 TRY_ON_WHAT = "p"
 
 COLOUR_KEYS = ("model", "filter_chosen", "filter", "grey", "bought", "not_bought", "key_bar", "mark", "plate",
@@ -194,6 +201,21 @@ class PaneBuilder:
         pane.text_origin = 0
 
 
+def eye_template(sources: Mapping[str, Layout]) -> Pane:
+    """The try-on mark's template: ui034's pane on the status sheet, else ui204's, which forge_sources takes from
+    core_quest.arc when the game's core_common holds no sheet (MH4G: its Japanese ui034 has no such pane, Klark231's
+    has it on a dummy texture)."""
+    frame = sources[FRAME_LAYOUT]
+    try:
+        pane = frame.find(EYE_TEMPLATE)
+    except KeyError:
+        pane = None
+    if pane is not None and pane.texture is not None and pane.texture < len(frame.textures) \
+            and frame.textures[pane.texture] == EYE_TEXTURE:
+        return pane
+    return sources[QUEST_LAYOUT].find(QUEST_EYE)
+
+
 def eye_region(screen: Mapping) -> tuple[float, float, float, float]:
     """The red eye's region of the status sheet, as the layout holds one: u, v, width, height, in fractions."""
     x, y, width, height = screen["icons"]["try_on"]["texels"]
@@ -243,7 +265,7 @@ def add_forge_panes(data: bytes, sources: Mapping[str, Layout], curated: Mapping
     plate = build.template(FORGE_LAYOUT, PLATE)
     icon = build.template(FORGE_LAYOUT, ICON_HOLDER).children[0]
     button = screen["button"]
-    eye, region = build.template(FRAME_LAYOUT, EYE_TEMPLATE), eye_region(screen)
+    eye, region = eye_template(sources), eye_region(screen)
     for row, count in enumerate(ROW_BUTTONS):
         y, _ = _row_rect(screen, row % screen["rows"]["armor"]["count"])
         for k in range(count):
@@ -417,45 +439,53 @@ def point_rect(screen: Mapping, point) -> tuple[int, int, int, int]:
 
 def _layouts(arc_data: bytes, lang: str, names: tuple[str, ...]) -> dict[str, Layout]:
     entries = {e.name: e for e in parse_arc(arc_data).entries if e.type_hash == LYT_TYPE_HASH}
-    return {name: parse_lyt(entries[f"{lang}\\{name}"].data) for name in names}
+    return {name: parse_lyt(entries[game_layout.entry(lang, name)].data) for name in names}
 
 
-def forge_sources(arc: bytes, lang: str, common_arc: bytes, title_arc: bytes) -> dict[str, Layout]:
+def forge_sources(arc: bytes, lang: str, common_arc: bytes, title_arc: bytes,
+                  quest_arc: bytes | None = None) -> dict[str, Layout]:
     """The layouts the screens' panes copy: ui407 and ui402 of the lobby's `arc`, ui034, ui006 and ui024 of the
-    core_common.arc `common_arc`, ui415 of the core_title.arc `title_arc` (all of the language `lang`)."""
+    core_common.arc `common_arc`, ui415 of the core_title.arc `title_arc`, and ui204 of the core_quest.arc
+    `quest_arc` when given (all of the language `lang`)."""
     sources = _layouts(common_arc, lang, (FRAME_LAYOUT, KEY_LAYOUT, MONEY_LAYOUT)) | _layouts(title_arc, lang,
                                                                                             (PIGMENT_LAYOUT,))
     for layout in (FORGE_LAYOUT, MATERIALS_LAYOUT):
         sources[layout] = _layouts(arc, lang, (f"lyt\\lobby\\{layout}",))[f"lyt\\lobby\\{layout}"]
+    if quest_arc is not None:
+        sources |= _layouts(quest_arc, lang, (QUEST_LAYOUT,))
     return sources
 
 
-def with_ui401(arc: bytes, lang: str, common_arc: bytes, title_arc: bytes, add) -> bytes:
+def with_ui401(arc: bytes, lang: str, common_arc: bytes, title_arc: bytes, add,
+               quest_arc: bytes | None = None) -> bytes:
     """`arc` with `add(ui401 bytes, sources)` in place of its ui401 of `lang` (unchanged if it has no such layout): the
     one way a feature adds groups to the facility menu's layout. Each feature's adder leaves a layout that already has
     its groups as it is, so two features (layered gear, the Rare Materials Exchange) call this in turn and the groups
     they share (add_forge_panes') exist once."""
     parsed = parse_arc(arc)
-    name = f"{lang}\\lyt\\lobby\\ui401"
+    name = game_layout.entry(lang, "lyt\\lobby\\ui401")
     entry = next((e for e in parsed.entries if e.name == name and e.type_hash == LYT_TYPE_HASH), None)
     if entry is None:
         return arc
-    entry.data = add(entry.data, forge_sources(arc, lang, common_arc, title_arc))
+    entry.data = add(entry.data, forge_sources(arc, lang, common_arc, title_arc, quest_arc))
     return write_arc(parsed)
 
 
-def with_title_textures(arc: bytes, lang: str, title_arc: bytes) -> bytes:
+def with_title_textures(arc: bytes, lang: str, title_arc: bytes, quest_arc: bytes | None = None) -> bytes:
     """`arc` with the textures its ui401 of `lang` draws from core_title.arc (ui415's, the colour window's swatches,
-    scale and point), copied just before ui401. The Smithy has not loaded core_title, and a texture the layout cannot
-    find draws blank; the layout finds one placed before it in its own archive. Each goes in once."""
+    scale and point), and the status sheet from the core_quest.arc `quest_arc` when given (MH4G's: its core_common
+    has none), copied just before ui401. The Smithy has not loaded core_title or core_quest, and a texture the layout
+    cannot find draws blank; the layout finds one placed before it in its own archive. Each goes in once."""
     parsed = parse_arc(arc)
     names = [e.name for e in parsed.entries]
-    ui401 = f"{lang}\\lyt\\lobby\\ui401"
+    ui401 = game_layout.entry(lang, "lyt\\lobby\\ui401")
     if ui401 not in names:
         return arc
     textures = set(parse_lyt(parsed.entries[names.index(ui401)].data).textures)
     wanted = [e for e in parse_arc(title_arc).entries
               if e.type_hash == TEX_TYPE_HASH and e.name in textures and e.name not in names]
+    if quest_arc is not None and EYE_TEXTURE in textures and EYE_TEXTURE not in names:
+        wanted += [e for e in parse_arc(quest_arc).entries if e.type_hash == TEX_TYPE_HASH and e.name == EYE_TEXTURE]
     if not wanted:
         return arc
     at = names.index(ui401)
@@ -464,12 +494,14 @@ def with_title_textures(arc: bytes, lang: str, title_arc: bytes) -> bytes:
 
 
 def add_forge_screen(arc: bytes, lang: str, common_arc: bytes, title_arc: bytes,
-                     curated: Mapping | None = None) -> bytes:
+                     curated: Mapping | None = None, quest_arc: bytes | None = None) -> bytes:
     """`arc` with the screens' panes in its ui401 of `lang`, if it has that layout; their pieces come from its ui407 and
     ui402, from ui034 and ui006 in the core_common.arc `common_arc` and from ui415 in the core_title.arc `title_arc` of
-    that language (whose textures go into `arc`: with_title_textures)."""
-    arc = with_ui401(arc, lang, common_arc, title_arc, lambda data, sources: add_forge_panes(data, sources, curated))
-    return with_title_textures(arc, lang, title_arc)
+    that language (whose textures go into `arc`: with_title_textures). `quest_arc`: the core_quest.arc of a game whose
+    core_common holds no status sheet (MH4G), which then gives the try-on mark's template and sheet."""
+    arc = with_ui401(arc, lang, common_arc, title_arc, lambda data, sources: add_forge_panes(data, sources, curated),
+                     quest_arc)
+    return with_title_textures(arc, lang, title_arc, quest_arc)
 
 
 # ----- what the code reads (struct forge_screen in layered.h) ---------------------------------------------------------
@@ -479,7 +511,7 @@ MODES = ("armor", "weapons", "felyne")       # layered.h: M_ARMOR, M_WEAPON, M_F
 ROWS_RECORD = struct.Struct("<4BH2B4BH2x")
 RECT = struct.Struct("<4H")
 HOLD_STEPS = 4             # layered.h: the steps of the cursor held up or down (frames held, rows a step)
-PREVIEW_MAX = 0xFF         # struct ui's u8 count of the frames on a weapon's row
+PREVIEW_MAX = 0x7F         # struct ui's u8 count of the 60ths of a second on a weapon's row: twice the frames
 # ... then the "owned only" plate (struct fg_owned): the key word's colour, the 6 sprites' rectangles, the messages
 FORGE_SCREEN = struct.Struct(f"<6I6B2x4i48s64s6H4H8B4b2B2x12I6B4B14BB3x2I4B2H4i24H{2 * HOLD_STEPS}HH2x"
                              f"I{4 * OWNED_SPRITES}H2H")
@@ -520,7 +552,7 @@ def _float_bits(value: float) -> int:
 
 def _hold_steps(screen: Mapping) -> list[int]:
     """The curated `cursor`, (frames held, rows a step) each, as HOLD_STEPS pairs with 0 for the unused."""
-    return _steps(screen["cursor"], "forge_screen.cursor", 0xFFFF)
+    return _steps(screen["cursor"], "forge_screen.cursor", 0x7FFF)     # (a u16 count of 60ths: twice the frames)
 
 
 def _steps(steps, where: str, most: int) -> list[int]:
@@ -539,7 +571,7 @@ def _steps(steps, where: str, most: int) -> list[int]:
 # point; the cursor; the steps; the messages and the key's word colour; the hashes
 DYE_SCREEN = struct.Struct(f"<I2H{4 * 15}H7H6H6H4h{2 * HOLD_STEPS}H2H2xI{len(dye_pane_names())}I")
 assert DYE_SCREEN.size == 200 + 4 * len(dye_pane_names())
-POINT_HELD_MAX = 0xFF        # struct dye_window's u8 count of the frames a direction is held
+POINT_HELD_MAX = 0x7F        # struct dye_window's u8 count of the 60ths a direction is held: twice the frames
 
 
 def dye_screen_data(screen: Mapping) -> bytes:
@@ -632,4 +664,4 @@ def forge_screen_data(curated: Mapping | None = None) -> bytes:
     from core.equipment.layered.texts import message_id   # texts.py imports this module
     hashes = pane_hashes()
     return (head + struct.pack(f"<{len(hashes)}I", *hashes) + dye_screen_data(screen) + box_screen_data(screen)
-            + box_row_data(message_id("entry")))
+            + box_row_data(message_id("entry"), message_id("remove")))

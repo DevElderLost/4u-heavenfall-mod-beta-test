@@ -106,7 +106,10 @@ static void find_dump_file(Status *s) {
     LOG("status: dump wanted of region %d (installed %d, console %d)", prefer, installed,
         cfg_region == 0xFF ? -1 : (int)cfg_region);
     if (rc == TITLE_E_ENCRYPTED) { s->dump = DUMP_ENCRYPTED; return; }
-    if (rc) return;
+    if (rc) {
+        if (other == FIND_SEEN_MH4G) { s->dump = DUMP_MH4G; LOG("status: no MH4U dump, but MH4G's (emulator only)"); }
+        return;
+    }
     s->dump = DUMP_FOUND;
     if (!api.open(api.ctx, s->dump_path, &h, &size)) {
         s->dump_bytes = size;

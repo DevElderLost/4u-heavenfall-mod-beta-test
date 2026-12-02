@@ -11,7 +11,9 @@
 @   on this way and its callers may rely on.
 @
 @ stub_pick: FUN_005f6c8c, an action past its table of actions, `b 0x5F746C` with r0 the action, r4 the menu and r5 = 1,
-@   the decide sound. Calls mod_menu_pick(menu) on our action; the sound comes from the game's code in every case.
+@   the decide sound. Calls mod_menu_pick(menu, action) on our actions (Mod Settings' and the touch rows' after it:
+@   touch_rows.c); the sound comes from the game's code in every case. r1-r3 and r12 are not read again (0x5F746C loads
+@   r0 and r1, then calls the sound).
 @
 @ stub_desc: FUN_0060fc2c, a line's description, its first instruction `str lr,[sp,#-4]!` with r0 the action. An action
 @   past the game's table goes to mod_menu_description; 0xFF (hide the description) and the game's own go on as before.
@@ -23,14 +25,21 @@
 @   on. Calls mod_menu_closed() first, then the game's function, which it reaches with the return address of the game's
 @   call. r0-r3 and r12 are free at a call; the function reloads what it needs.
 @
+@ stub_bar: FUN_002951fc, the touch bar's update, `mov r7,#0` (0x295844), reached on every way from the record of this
+@   frame's tap (bar + 0xCC, + 0xCE) to its buttons' switch. Calls touch_bar_inject() (touch_rows.c), which may record a
+@   tap there, then does the instruction. r0-r3 and r12 are kept; lr is free (the function saved it at its entry and
+@   never reads it again) and the flags are set again before they are read (`cmp r2,#0xd`). Six words pushed: the
+@   function's frame keeps sp 8-aligned.
+@
 @ Build: tools/build/build_code_space.py (devkitARM), which places and links it.
 
     .arch armv6k
     .arm
     .global _start
-    .global stub_page, stub_action, stub_pick, stub_desc, stub_frame, stub_close
+    .global stub_page, stub_action, stub_pick, stub_desc, stub_frame, stub_close, stub_bar
 
     .equ ACTION, 0x14           @ mod_settings.py ACTION
+    .equ ACTIONS, 4             @ ACTION and the touch rows' three (touch_rows.h TOUCH_KINDS)
     .equ KIND, 0x2F             @ mod_settings.py KIND
     .equ HIDE, 0xFF             @ FUN_0060fc2c hides the description
 
@@ -49,8 +58,10 @@ stub_action:
     pop     {r4, pc}
 
 stub_pick:
-    cmp     r0, #ACTION
-    bne     start_pick_sound
+    sub     r12, r0, #ACTION
+    cmp     r12, #ACTIONS
+    bhs     start_pick_sound    @ not ours
+    mov     r1, r0
     mov     r0, r4
     bl      mod_menu_pick
     b       start_pick_sound
@@ -74,3 +85,10 @@ stub_close:
     bl      mod_menu_closed
     pop     {r3, lr}
     b       start_sublist_close
+
+stub_bar:
+    push    {r0-r3, r12, lr}
+    bl      touch_bar_inject
+    pop     {r0-r3, r12, lr}
+    mov     r7, #0
+    bx      lr

@@ -15,6 +15,10 @@
  *  3. the pad update's call (FUN_00694ccc, 0x694CE0 `bl FUN_005b8284`), where the guild card's block already hooked its
  *     entry: `gui_engine_pad_hook` calls that entry with r0 as it came, then `gui_engine_pad`, the photo mode's pad side
  *     (below). Only built into a single-screen run, which is where the guild card's block is.
+ *  4. the box's View Mode (FUN_00a8bb9c(scene, menu, mode), 0xA8BB9C, its first instruction `push {r0, r1, r2,
+ *     r4-r11, lr}`; interface/single_screen/executable/single_screen_view_mode.py, only in a single-screen run):
+ *     `gui_engine_view_mode_hook` notes the box menu (r1) and the engine's frames, then runs the push and goes on at
+ *     the second instruction (`box_view_mode_body`). Below, "The View Mode".
  *
  * The photo mode: on a screen that has a photo
  * record (the table's photo section: the screens of the curated `photo` lists, with the group name hashes each keeps
@@ -63,6 +67,14 @@
  * sends it to a screen (0 top, 7 touch) or hides it (view 15, which no view draws); a hidden block's group with a part
  * that is not hidden on that screen is drawn all the same (its other targets are collapsed, above).
  *
+ * The View Mode: on two screens FUN_00a93250 takes view 0 from the
+ * main GUI's manager while the box menu's View Mode is on (mDrawView 0x80), and step 3 gave it back every frame in
+ * single-screen mode. So while the menu the box ran with this frame (the note is the frame before the engine's) is at
+ * the house's kind of box (menu + 2 is 0) with its View Mode on (menu + 3), `gui_engine_view` draws no group of the
+ * main GUI's manager (the GUI object's + 0x100) on the top screen but those of the block `single_screen_view_keep` (a
+ * count, then name hashes: the curated view_mode keep list, ui006's key hint), which keep their place. Only the draw
+ * changes, so the frame the box closes, or leaves the mode, draws everything where it was.
+ *
  * The table (all little endian, offsets from its start; a table without the magic makes both entries do nothing):
  * a header, the names sorted by hash, their targets, the direct targets' file values, the screens, the rules' name
  * indices, a default place per block, each screen's places sorted by block, the photo screens (a record of the
@@ -105,6 +117,11 @@ typedef unsigned char u8;
 #define PLACE_PRIORITY 0x20u         /* the place sets the priority */
 #define PLACE_HIDDEN 0x40u           /* the block is not drawn */
 
+#define GUI_LAYOUTS 0x100            /* the GUI object (gui_control) + 0x100: the main GUI's manager (a uLayout) */
+#define MENU_BOX 2                   /* the box menu + 2: its kind of box (FUN_00a8bb9c does nothing unless 0) */
+#define MENU_VIEW 3                  /* + 3: its View Mode (0 off) */
+#define VIEW_KEEP_ROOM 7             /* blocks.py SINGLE_SCREEN_VIEW_KEEP_SIZE: a count, then 7 hashes */
+
 #define PAD_HELD 0x8C                /* the pad object's raw words: held, old, pressed, released, changed, repeat */
 #define PAD_PRESSED 0x94
 #define PAD_END 0xA4
@@ -129,11 +146,15 @@ struct state { u32 frames, screen, watch_flags, groups; };
 /* a screen (index + 1) with the mode: its kept hashes, and the raw pad bit that turns it on there */
 struct photo_screen { u16 screen, first, count, toggle; };
 struct photo { u32 on, muted; };       /* the mode is on; the raw pad bits it hides from the game until released */
+struct view_mode { const u8 *menu; u32 frame; };     /* the box menu FUN_00a8bb9c last ran with; the frames then */
 
 extern const u8 game_gui_table[];                      /* the block game_gui_table, the build's */
 extern struct state game_gui_state;                    /* .bss */
 extern struct photo game_gui_photo;                    /* .bss */
 extern u32 game_gui_keyboard;                          /* .bss: a keyboard's group is shown on the top screen */
+extern struct view_mode game_gui_view_mode;            /* .bss */
+extern const u32 single_screen_view_keep[];            /* the block: the View Mode's kept groups (count, name hashes) */
+extern u8 *gui_control;                                /* the GUI object (its variable) */
 extern float aspect_way;                               /* .bss, cheats/aspect_ratio.c: 0 without the aspect ratio */
 extern u32 top_screen_hidden;                          /* .bss, interface/appearance_peek/appearance_peek.c: L took the
                                                           top screen's view from the main GUI: not given back */
@@ -147,6 +168,8 @@ void card_info_pad(void);                              /* the pad update's chain
 void gui_engine_frame(void);
 void gui_engine_pad(void);
 u32 gui_engine_view(u8 *group, u32 flags);
+void gui_engine_view_mode_note(u32 scene, const u8 *menu);
+void box_view_mode_body(void);                         /* FUN_00a8bb9c after its first instruction */
 
 #define W(p, off) (*(volatile u32 *)((p) + (off)))
 #define F(p, off) (*(volatile float *)((p) + (off)))
@@ -184,6 +207,18 @@ __attribute__((naked)) void gui_engine_pad_hook(void)
         "bl     card_info_pad\n\t"
         "bl     gui_engine_pad\n\t"
         "pop    {r4, pc}\n\t");
+}
+
+/* 0xA8BB9C, FUN_00a8bb9c's first instruction: the note (r0-r3, ip and lr kept), then that instruction, and on at its
+ * second one. */
+__attribute__((naked)) void gui_engine_view_mode_hook(void)
+{
+    __asm__ volatile(
+        "push   {r0-r3, ip, lr}\n\t"
+        "bl     gui_engine_view_mode_note\n\t"
+        "pop    {r0-r3, ip, lr}\n\t"
+        "push   {r0, r1, r2, r4-r11, lr}\n\t"
+        "b      box_view_mode_body\n\t");
 }
 
 static int is_manager(u32 vtable)
@@ -556,11 +591,44 @@ static u32 view_of(u8 *group, u32 flags)
     return (u32)(p->flags & PLACE_VIEW) << 28;
 }
 
+/* FUN_00a8bb9c(scene, menu, mode) is running: the menu it runs with, this frame. */
+__attribute__((used)) void gui_engine_view_mode_note(u32 scene, const u8 *menu)
+{
+    (void)scene;
+    game_gui_view_mode.menu = menu;
+    game_gui_view_mode.frame = game_gui_state.frames;
+}
+
+/* The View Mode is on: the box ran this frame (before the engine's frame) with a menu of the house's box in it. */
+static int view_mode_on(void)
+{
+    const u8 *menu = game_gui_view_mode.menu;
+    return menu && game_gui_state.frames - game_gui_view_mode.frame == 1 && menu[MENU_BOX] == 0 && menu[MENU_VIEW];
+}
+
+/* The View Mode draws `group` (of the main GUI, on the top screen): one of the block's kept groups. */
+static int view_mode_keeps(const u8 *group)
+{
+    u32 count = single_screen_view_keep[0], hash = W(group, 0);
+    if (count > VIEW_KEEP_ROOM)
+        count = VIEW_KEEP_ROOM;
+    for (u32 i = 0; i < count; i++)
+        if (single_screen_view_keep[1 + i] == hash)
+            return 1;
+    return 0;
+}
+
 /* The view to draw `group` in, << 28: the arrangement's, but none on the top screen for a group of a manager on a line
- * before the name keyboard's while it is open there (step 4 above). */
+ * before the name keyboard's while it is open there (step 4 above), or for a group of the main GUI the View Mode does
+ * not keep while it is on ("The View Mode" above). */
 __attribute__((used)) u32 gui_engine_view(u8 *group, u32 flags)
 {
     u32 view = view_of(group, flags);
+    if (view == 0 && view_mode_on()) {
+        u8 *manager = P(group, GROUP_MANAGER), *gui = gui_control;
+        if (manager && gui && manager - MANAGER_CONTEXT == P(gui, GUI_LAYOUTS) && !view_mode_keeps(group))
+            return (u32)VIEW_NONE << 28;
+    }
     if (game_gui_keyboard && view == 0) {
         u8 *manager = P(group, GROUP_MANAGER);
         if (manager && ((W(manager - MANAGER_CONTEXT, 0x04) >> UNIT_LINE_SHIFT) & UNIT_LINE_MASK) + 1 < game_gui_keyboard)

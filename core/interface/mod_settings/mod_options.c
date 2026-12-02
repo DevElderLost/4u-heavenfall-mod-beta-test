@@ -3,7 +3,8 @@ frame, and what the hooks of
  * mod_options_stub.s read.
  *
  * Each option has a value: a place in its list of values. It is half a byte of the character's save zone (0: no choice
- * yet, else the place + 1; option n in half 20 + n: byte 10 + n / 2, the high half for an odd n), which counts only
+ * yet, else the place + 1; option n in half 20 + n: byte 10 + n / 2, the high half for an odd n; an option of more than
+ * 15 values keeps the high four bits in a half of the spare byte 36, mod_options_data.wide), which counts only
  * with the magic and the mod's version (an older zone holds no choice: nothing is carried over from an older save),
  * and without a choice, a save, or on the title screen, the default the mod was installed with
  * (mod_options_data, from the curated gui_defaults.json). mod_frame, which the application's update calls first of all
@@ -21,6 +22,12 @@ frame, and what the hooks of
  * chose, until the launcher's flag file has allowed them (cheats_frame), and mod_settings.c leaves its row out of the
  * page until then. Every reader of an option (mod_option_value, the variable's bytes, the payload) sees that 0.
  *
+ * An Android build also reads the launcher's options (struct cheats_gate's `launcher`; launcher_frame): what the app's
+ * file turns off, into the variable launcher_options, which the features it can turn off read (launcher_options.h);
+ * here the quality-of-life module's options (struct cheats_gate's `module`) and the intro skip (mod_new_game). It also
+ * shares a mailbox with the app (mod_mailbox.h; mailbox_frame): a copy of the character's save zone each frame, and the
+ * app's requests, which it applies once to each character.
+ *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM, a unit of the block mod_settings_code, linked with
  * mod_settings.ld); the game's variables are named in blocks.py GAME_SYMBOLS.
  */
@@ -30,9 +37,15 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 typedef int s32;
 
-#define MOD_OPTIONS 52         /* mod_options.py MAX_OPTIONS */
+#include "../../game/executable/save_layout.h"     /* SAVE_DATA: where the save object's data starts */
+#include "launcher_options.h"
+#include "mod_mailbox.h"
+#include "../radial_menu/radial_choices.h"
+
+#define MOD_OPTIONS 52        /* mod_options.py MAX_OPTIONS */
 #define MOD_POOL 256            /* mod_options.py VALUE_POOL: the values of all the options; the first is none */
-#define SAVE_DATA 0x5C          /* the save object's data starts here */
+#define MOD_WIDE 2              /* mod_options.py WIDE_HALVES: the halves of the zone's spare byte */
+#define NO_WIDE 0xFF            /* mod_options.py NO_WIDE */
 #define ZONE_WORDS 12           /* the save zone's size in words (curated mod_settings.json) */
 #define ZONE_VERSION 4          /* its u16 */
 
@@ -46,7 +59,13 @@ enum {
     OPT_LAYERED_LOOKS,
     OPT_FAST_GATHERING = 28, OPT_FLEX, OPT_WHETSTONE, OPT_QUEST_END, OPT_REWARDS, OPT_CAPTURE_GURU, OPT_AUTOTRACKER,
     OPT_WORLD_SHARPNESS = 35, OPT_UPGRADE_STARS, OPT_RARE_REWARDS, OPT_STARS_COLOUR, OPT_HONING_GLOW,
-    OPT_TOWN_MAP, OPT_ASPECT_CHEAT, OPT_DAMAGE_DEALT, OPT_DAMAGE_TAKEN, OPT_CB_GUARD_POINT
+    OPT_TOWN_MAP, OPT_ASPECT_CHEAT, OPT_DAMAGE_DEALT, OPT_DAMAGE_TAKEN, OPT_CB_GUARD_POINT, OPT_TRAP_REMOVE,
+    OPT_AUTOTARGET = 46,
+    OPT_SUPPLY_NO_DELAY = 47,       /* read by mod_options_stub.s mod_supply_wait */
+    OPT_ITEM_BAR_HIDE = 48,         /* read by mod_options_stub.s mod_item_bar_mode */
+    OPT_LS_SPIRIT_GAUGE = 49,
+    OPT_SELECT_KICK = 50,           /* read by gameplay/select_kick/select_kick.c from its own byte */
+    OPT_QUEST_ROTATION = 51
 };
 
 #define SLOT_3D 0               /* mod_options_state.saved: the game's word an option overwrites */
@@ -67,25 +86,37 @@ struct mod_option {             /* mod_options.py options_data */
 
 /* The Cheats group's gate (mod_options.py cheats_gate): a 3DS title has the
  * group's rows and hooks, but they show and act only once the launcher's flag file allows them. All zeros in every
- * other mod: no option is gated and the flag is never read. */
+ * other mod: no option is gated and the flag is never read. `launcher` (an Android build's): the launcher's options
+ * file is read too (launcher_frame), with the same `retry`, and `module` names the options of the quality-of-life
+ * module, 0 while the launcher's options have it off (LAUNCHER_OFF_QOL; their rows are off the page then). */
 struct cheats_gate {
-    u32 options[2];             /* bit n % 32 of word n / 32: option n is 0 while the cheats are not allowed */
+    u32 options[2];             /* bit n % 32 of word n / 32: option n at its default while the cheats are not allowed */
+    u32 module[2];              /* bit n % 32 of word n / 32: option n is 0 while the launcher has the module off */
     u16 retry;                  /* the frames between two reads of the flag that got no answer */
-    u16 pad;
+    u16 launcher;               /* 1: the launcher's options are read into launcher_options; 0: never */
+};
+
+/* An option of more than 15 values (mod_options.py wide_options): its place + 1 keeps its high four bits in a half of
+ * the zone's spare byte */
+struct wide_option {
+    u8 id;                      /* the option's number; NO_WIDE: no option takes the half */
+    u8 half;                    /* the half: byte half / 2, the high half when odd */
 };
 
 struct mod_options_data {
     u32 zone_at;                /* the save zone in the save data */
     u32 magic;                  /* what marks it written */
     u16 version;                /* the zone's: an older one holds no choice */
-    u16 help, row, marked;      /* the value list's texts: its description, a row, the row in use */
+    u16 row, marked;            /* the value list's texts: a row, the row in use (its description is the row's) */
+    u16 pad;
     struct mod_option options[MOD_OPTIONS];
     u16 names[MOD_POOL];        /* the pool: the message of each value's name */
     u32 payload[MOD_POOL][2];   /* and what each value writes or hands to a hook */
     struct cheats_gate gate;
+    struct wide_option wide[MOD_WIDE];
 };
 
-_Static_assert(sizeof(struct mod_options_data) == 16 + MOD_OPTIONS * 4 + MOD_POOL * 10 + 12,
+_Static_assert(sizeof(struct mod_options_data) == 16 + MOD_OPTIONS * 4 + MOD_POOL * 10 + 20 + MOD_WIDE * 2,
                "blocks.py MOD_OPTIONS_DATA_SIZE");
 
 struct cheats_allowed {         /* blocks.py: the variable cheats_allowed (a title with the gate reserves it) */
@@ -107,7 +138,7 @@ struct mod_options_state {      /* mod_options_stub.s has the offsets */
     u32 raw_base;               /* 64: the weapon classes' table the menus read */
     u32 saved[3];               /* 68: the game's words (SLOT_*) */
     u32 camera_cap;             /* 80: the cap of how long a camera turn has been held (FUN_00bfd028; a float) */
-    u32 hide_face;              /* 84: the mod has the lock-on and it is off: no target face (hud/target_face.c) */
+    u32 hide_face;              /* 84: the mod has the lock-on and it is off: no target face and no D-pad hint (hud/target_face.c) */
     u8 box_lines;               /* 88: a menu's count of lines at a box away from home without Change Appearance's
                                        layout (FUN_009ec82c, mod_box_count); 0: the game's */
     u8 box_away;                /* 89: the box being opened is not the house's (mod_box_kind keeps the game's box) */
@@ -139,6 +170,8 @@ extern struct mod_options_state mod_options_state;
 extern struct cheats_allowed cheats_allowed;
 int beta_cheats_flag(s32 *io);  /* save/beta_sidecar.c: 1 allowed, 0 not (final), -1 not now; only a title with the
                                    gate has Heavenfall Beta's sidecars and calls it */
+int beta_launcher_options(s32 *io);     /* save/beta_sidecar.c: the options turned off (final), -1 not now; only a
+                                           build with the launcher's gate calls it, which has the sidecars */
 int mod_settings_open(void);    /* mod_settings.c: 1 while the page's lists or screens are on the screen */
 extern const u32 mod_raw_table[16];
 extern const u32 class_multipliers[16];
@@ -149,6 +182,8 @@ extern const u32 appearance_binds[];    /* FUN_005976a8's table of ui415's root 
 u32 group_find(u32 manager, const u32 *key);                /* FUN_00b045a8: a group's index by the name's hash */
 u32 group_at(u32 manager, u32 index);                       /* FUN_00b048f0: that group, 0 for none */
 void appearance_peek_frame(void);       /* interface/appearance_peek/appearance_peek.c: the cue's end */
+void touch_rows_frame(void);            /* touch_rows.c: a touch row's screen, once the START menu is closed */
+int touch_rows_hire_menu(void);         /* touch_rows.c: Hunters for Hire runs as a menu */
 
 #define GUI_LAYOUTS 0x100
 
@@ -182,24 +217,71 @@ int mod_cheats_allowed(void)
     return cheats_gated() && cheats_allowed.answered && cheats_allowed.allowed;
 }
 
-/* Option `id` is one of the gated cheats and they are not allowed: it is off, whatever the character chose */
-static int gated_off(int id)
+/* The launcher's options `bits` (launcher_options.h LAUNCHER_OFF_*) are all off: only in a build with the launcher's
+ * gate (an Android build's), which reads them; 0 in every other, and for no bits. Mod Settings leaves out a row of
+ * theirs then (mod_settings.c entry_shown) */
+int mod_launcher_off(unsigned int bits)
 {
-    return (mod_options_data.gate.options[id >> 5] >> (id & 31) & 1) != 0 && !mod_cheats_allowed();
+    return mod_options_data.gate.launcher && bits &&
+           (!launcher_options.answered || (launcher_options.off & bits) == bits);
 }
 
-/* The value of an option: the character's choice, else the default; 0 for a gated cheat while not allowed (the choice
+/* The value option `id` is held at whatever the character chose, -1 for none: a gated cheat's default while the cheats
+ * are not allowed (a cheat's default is the game's own); in an Android build whose launcher has the quality-of-life
+ * module off, the module's options' first value (as a build without the module: the game's own) */
+static int forced_value(int id)
+{
+    const struct cheats_gate *gate = &mod_options_data.gate;
+
+    if (gate->launcher && (gate->module[id >> 5] >> (id & 31) & 1) != 0 && launcher_turned_off(LAUNCHER_OFF_QOL))
+        return 0;
+    if ((gate->options[id >> 5] >> (id & 31) & 1) != 0 && !mod_cheats_allowed())
+        return mod_options_data.options[id].default_value;
+    return -1;
+}
+
+/* The zone's half `half`: byte half / 2, the high half when odd */
+static int half_of(const u8 *zone, int half)
+{
+    return zone[half >> 1] >> ((half & 1) * 4) & 0xF;
+}
+
+static void set_half(u8 *zone, int half, int bits)
+{
+    int shift = (half & 1) * 4;
+
+    zone[half >> 1] = (zone[half >> 1] & ~(0xF << shift)) | (bits & 0xF) << shift;
+}
+
+/* The second half of a wide option (its place + 1's high four bits), -1 for any other */
+static int high_half(int id)
+{
+    int i;
+
+    for (i = 0; i < MOD_WIDE; i++)
+        if (mod_options_data.wide[i].id == id)
+            return mod_options_data.wide[i].half;
+    return -1;
+}
+
+/* The value of an option: the character's choice, else the default; the forced value while there is one (the choice
  * stays in the zone) */
 static int value_of(int id)
 {
     const struct mod_option *option = &mod_options_data.options[id];
     const u8 *zone = save_zone();
 
-    if (option->count == 0 || gated_off(id))
-        return 0;
-    if (zone_ours(zone)) {
-        int chosen = zone[option->half >> 1] >> ((option->half & 1) * 4) & 0xF;
+    int forced = forced_value(id);
 
+    if (option->count == 0)
+        return 0;
+    if (forced >= 0)
+        return forced;
+    if (zone_ours(zone)) {
+        int chosen = half_of(zone, option->half), high = high_half(id);
+
+        if (high >= 0)
+            chosen |= half_of(zone, high) << 4;
         if (chosen != 0 && chosen <= option->count)
             return chosen - 1;
     }
@@ -228,10 +310,10 @@ int mod_option_name(int id, int value)
     return mod_options_data.names[mod_options_data.options[id].first + value];
 }
 
-/* The value list's texts: 0 its description, 1 a row, 2 the row in use */
+/* The value list's texts: 1 a row, 2 the row in use */
 int mod_option_text(int which)
 {
-    return which == 0 ? mod_options_data.help : which == 1 ? mod_options_data.row : mod_options_data.marked;
+    return which == 1 ? mod_options_data.row : mod_options_data.marked;
 }
 
 /* The character's choice, used from the next frame. A new character's zone is zeros; one that is not the mod's (no
@@ -240,7 +322,7 @@ void mod_option_choose(int id, int value)
 {
     const struct mod_option *option = &mod_options_data.options[id];
     u8 *zone = save_zone();
-    int word, shift = (option->half & 1) * 4;
+    int word, high = high_half(id), forced;
 
     if (zone == 0)
         return;
@@ -250,8 +332,11 @@ void mod_option_choose(int id, int value)
         *(u32 *)zone = mod_options_data.magic;
         *(u16 *)(zone + ZONE_VERSION) = mod_options_data.version;
     }
-    zone[option->half >> 1] = (zone[option->half >> 1] & ~(0xF << shift)) | (value + 1) << shift;
-    mod_options_state.values[id] = gated_off(id) ? 0 : value;
+    set_half(zone, option->half, value + 1);
+    if (high >= 0)
+        set_half(zone, high, (value + 1) >> 4);
+    forced = forced_value(id);
+    mod_options_state.values[id] = forced >= 0 ? forced : value;    /* the cheats' gate and the launcher's module */
 }
 
 /* A word of one of the game's objects: written while the option is on, the game's own put back when it goes off */
@@ -364,6 +449,127 @@ static void cheats_frame(void)
     gate->answered = 1;
 }
 
+/* The launcher's options file read, the same way as the flag (cheats_frame): until a final answer (the options it
+ * turns off; none for a file missing or not the launcher's), one read, then none for `retry` frames when it got none,
+ * and none while the page is open. Nothing in a mod without the launcher's gate, which never reserves the variable. */
+static void launcher_frame(void)
+{
+    struct launcher_options *read = &launcher_options;
+    int answer;
+
+    if (!mod_options_data.gate.launcher || read->answered)
+        return;
+    if (read->wait != 0) {
+        read->wait--;
+        return;
+    }
+    if (mod_settings_open())
+        return;
+    answer = beta_launcher_options(&read->io);
+    if (answer < 0) {
+        read->wait = (u8)mod_options_data.gate.retry;     /* a byte in an Android build (mod_options.py gate_data) */
+        return;
+    }
+    read->off = (u8)answer;
+    read->on = (u8)(answer >> 8);
+    read->answered = 1;
+}
+
+/* The character creation's last call, FUN_00c25b50(save, profile), in an Android build with the intro skip
+ * (gameplay/new_game_skip/new_game_skip.py's `launcher`): the skip (new_game_skip.s, which makes that call first) when
+ * the launcher's options turned it on and do not have the quality-of-life module off, else the game's call alone, as in
+ * a build without the skip. Nothing calls it in another build. */
+u32 new_profile(u32 save, u32 profile);         /* FUN_00c25b50 */
+u32 new_game_skip(u32 save, u32 profile);       /* gameplay/new_game_skip/new_game_skip.s */
+
+u32 mod_new_game(u32 save, u32 profile)
+{
+    if (mod_options_data.gate.launcher && launcher_turned_on(LAUNCHER_ON_SKIP_INTRO) &&
+        !launcher_turned_off(LAUNCHER_OFF_QOL))
+        return new_game_skip(save, profile);
+    return new_profile(save, profile);
+}
+
+/* ---- Mod Settings in the app (an Android build's: mod_mailbox.h)
+------------------------------------------------------------------------------------------------------------ */
+
+_Static_assert(MAILBOX_OPTIONS == MOD_OPTIONS && MAILBOX_ZONE == ZONE_WORDS * 4, "mod_mailbox.h");
+_Static_assert(ZONE_SERIAL == 9, "the byte before the options' halves (curated mod_settings.json save_zone)");
+_Static_assert(CHOOSE_TEXT == CHOOSE_POSITION + MAILBOX_WHEEL - 1, "radial_choices.h: the wheel's fields in a row");
+
+int mod_settings_has_wheel(void);       /* mod_settings.c: the page has the Radial Menu's row (the mod, the wheel) */
+void radial_choose(u32 which, u32 value);       /* radial_wheel.c, the wheel's block: only with the wheel */
+
+/* The codes a wheel field's request may hold (its value + 1), in CHOOSE_POSITION's order: position, on / off, size,
+ * Auto-Combine, trigger, text size; radial_choose takes a size or a text size past the mod's own as its default */
+static const u8 wheel_codes[MAILBOX_WHEEL] = {POSITIONS, 2, MAX_SIZES, 2, TRIGGERS, MAX_TEXTS};
+
+/* A request asked at serial `at` is one the zone has not seen: the zone's mark is 0 (none applied), or `at` comes after
+ * the mark and no later than the newest serial. Serials count 1 to 255 and then 1 again, so a request is newer when it
+ * is fewer steps after the mark than the newest is */
+static int asked_since(u32 at, u32 mark, u32 newest)
+{
+    u32 step = (at - mark) & 0xFF;
+
+    if (at == 0)
+        return 0;
+    return mark == 0 || (step != 0 && step <= ((newest - mark) & 0xFF));
+}
+
+/* The app's requests the character's zone has not seen, applied as the page's own choices (mod_option_choose,
+ * radial_choose: a zone not the mod's is made anew), then the newest serial marked in the zone. A request of a value
+ * the option does not have (another mod's, a damaged table) and the wheel's without the wheel are skipped; a table
+ * that is not the app's (`asked`, its version) or has no serial changes nothing. Never while the page is open, so a
+ * value never changes under the player's cursor */
+static void mailbox_apply(u8 *zone)
+{
+    const struct mod_mailbox *box = &mod_mailbox;
+    u32 newest = box->serial, mark = zone_ours(zone) ? zone[ZONE_SERIAL] : 0;
+    int id, wheel = mod_mailbox.wheel;
+
+    if (box->asked != MAILBOX_ASKED || box->asked_version != MAILBOX_VERSION || newest == 0 || mark == newest ||
+        mod_settings_open())
+        return;
+    for (id = 0; id < MOD_OPTIONS; id++) {
+        u32 code = box->code[id];
+
+        if (code != 0 && code <= mod_options_data.options[id].count && asked_since(box->at[id], mark, newest))
+            mod_option_choose(id, code - 1);
+    }
+    for (id = 0; wheel && id < MAILBOX_WHEEL; id++) {
+        u32 code = box->wheel_code[id];
+
+        if (code != 0 && code <= wheel_codes[id] && asked_since(box->wheel_at[id], mark, newest))
+            radial_choose(CHOOSE_POSITION + id, code - 1);
+    }
+    if (zone_ours(zone))            /* (a zone no request made the mod's keeps no mark: it holds no choice) */
+        zone[ZONE_SERIAL] = (u8)newest;
+}
+
+/* Each frame of an Android build: the mailbox live (its magic, its version, whether the mod has the wheel), the app's
+ * requests applied to the character the save object holds, a copy of that zone for the app (zeros without one) and
+ * the mod's screens the app counts as menus, as the last frame left them (B235). Nothing in another build, which never
+ * reserves the variable */
+static void mailbox_frame(void)
+{
+    struct mod_mailbox *box = &mod_mailbox;
+    u8 *zone = save_zone();
+    int at;
+
+    if (!mod_options_data.gate.launcher)
+        return;
+    box->magic = MAILBOX_MAGIC;
+    box->version = MAILBOX_VERSION;
+    box->wheel = (u8)mod_settings_has_wheel();
+    box->frame++;
+    if (zone != 0)
+        mailbox_apply(zone);
+    box->character = zone != 0;
+    for (at = 0; at < MAILBOX_ZONE; at++)
+        box->zone[at] = zone != 0 ? zone[at] : 0;
+    box->screens = touch_rows_hire_menu() ? SCREEN_HIRE_MENU : 0;
+}
+
 /* FUN_00644320's caller, once per frame in every scene, before the engine's timing update */
 void mod_frame(void)
 {
@@ -371,6 +577,8 @@ void mod_frame(void)
     int id;
 
     cheats_frame();
+    launcher_frame();
+    mailbox_frame();
     for (id = 0; id < MOD_OPTIONS; id++)
         state->values[id] = value_of(id);
     write_word(gx_main, DISPLAY_MODE, state->values[OPT_3D] != 0, payload_of(OPT_3D)[0], SLOT_3D, 0);
@@ -391,6 +599,7 @@ void mod_frame(void)
     state->camera_state = camera_distance(CAMERA_STATE, payload_of(OPT_DISTANCE)[0]);
     state->frame++;
     appearance_peek_frame();
+    touch_rows_frame();
 }
 
 /* The hunter's edit screen (Change Appearance) binds ui415's root groups, which only some areas load (the rooms', and

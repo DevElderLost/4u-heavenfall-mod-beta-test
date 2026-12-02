@@ -97,7 +97,9 @@ our code). New code needs room in the executable:
 * `game/executable/memory_boot.py` sets the game's heap sizes at boot (`memory_boot.c`, hooked where the game splits
   its memory). The game's resource heap gets all the memory the larger program leaves free, up to its own size, once the
   small heaps (`memory.boot_heaps` in `tuning.json`) and a margin are kept. The build stops if that would leave the
-  resource heap under its minimum. A console memory size without its own sizes keeps the game's.
+  resource heap under its minimum. A console that keeps part of its memory back (a 3GX plugin's block) gets its
+  console's sizes with that part taken from the resource heap, down to its minimum; any other memory size keeps the
+  game's.
 
 ## Single-screen mode
 
@@ -115,9 +117,12 @@ What the player sees: the touch screen's menus on the top screen. How:
 * **The engine in the game.** `interface/game_gui/build.py` and `interface/game_gui/engine.py` turn the arrangement into a table, and wrap
   each block's groups in a new null inside the layout files. A C block, `interface/game_gui/game_gui_engine.c`, runs every
   frame: it finds the screen whose rule matches the groups the game shows, and writes each wrapper's place, screen,
-  priority and visibility. It never reads back what it wrote, so a wrong frame is corrected by the next one.
+  priority and visibility. It never reads back what it wrote, so a wrong frame is corrected by the next one. While a
+  box's View Mode (START: the camera turns round the hunter) is on, it draws none of the main interface's groups on the
+  top screen but the key hint (`single_screen_view_mode.py`; the list is `view_mode` in `single_screen.json`).
 * **Features that are more than a place**, each with its own layout changes and small blocks: the yes / no boxes and
-  the description panel (`single_screen_prompt.s`), the keyboard driven with the pad (`single_screen_keyboard.s`),
+  the description panel (`single_screen_prompt.s`; a question that sorts leaves the key hint on the touch screen:
+  `single_screen_prompt_quiet.c`, the list `prompt_quiet`), the keyboard driven with the pad (`single_screen_keyboard.s`),
   the World Map on X and the framed town map on L (`single_screen_world_map.s`, `interface/single_screen/layout/single_screen_minimap.py`), the
   Guild Card's hint and photo mode (`single_screen_card_info.s`; the photo mode lives in the engine), the list of
   hunters in a Gathering Hall (`interface/single_screen/layout/single_screen_players.py`), character creation on the top screen (blocks
@@ -244,8 +249,10 @@ changes; the caravan and its tutorial stay the game's.
 Block `hold_a` (`gameplay/hold_a/hold_a.c`, patch in `hold_a.py`) hooks three calls of the game. In a quest, with the
 weapon sheathed and the circle pad at rest, holding A presses it again at the game menus' own repeat rate. In the quest
 rewards and the Wyporium's Claim Items, holding A does the same, and after a cell empties the cursor moves to the next
-one with an item. A change of step (a full pouch, a question) leaves the cursor where it is and asks for a new press, so
-nothing is confirmed by accident.
+one with an item. The rewards' four item pages are covered: the two in the result scene, and the Field-Pouch Items'
+row and the Felyne Palicoes' two tables, whose cells the quest manager keeps; on the Felyne page the cursor goes from the first
+Felyne's table to the second's and back, only through the tables the page shows. A change of step (a full pouch, a
+question) leaves the cursor where it is and asks for a new press, so nothing is confirmed by accident.
 
 ## The weapon tree
 
@@ -286,10 +293,17 @@ the game's own gear, the prices and the rule that decides which looks show. SELE
 window built on the item box's Armor Pigment (its palette, its colour scale and its words), free and shown on the model
 as the cursor moves. The entry's last line, Relics, opens the same Weapons and Armor screens listing the relics alone,
 every one of the ranks open, for sale (`equipment/layered/relic_prices.py`, `core/game/data/curated/layered_relics.json`):
-a numbered relic whose first look of the same name is a normal look costs exactly that look, a relic of a monster (or of
+a relic first costs exactly the normal look of its same model (every part's model within 5 % of its surface apart,
+its textures aside; the look of its name first when it is one of them; `core/game/data/generated/layered_relic_twins.json`
+"same_model"), listed at that look's rank when it is higher; else a numbered relic whose first look of the same name is
+a normal look, a relic weapon whose name a weapon look of its class has, and an armor relic whose pieces' names an
+armor set shares, costs exactly that look; any other relic whose model and textures a normal look has (its twin: every
+part's model under 20 % of its surface apart and its textures under 10 % of colour difference, both)
+costs that look the same way; a relic of a monster (or of
 a family of monsters) what their dearest look of the same kind costs at its rank (of the other kind when they have none
-of its kind; a price of its own rank, curated, when they have none of its rank), one of no monster its rank's ore, a
-crystal or a bone and four times its tier's zenny; a relic the hunter has had is bought already. The Rare Materials Exchange
+of its kind; a price of its own rank, curated, when they have none of its rank), one of no monster two materials that
+fit it (ores for metal, bones for bone: `equipment/layered/generic.py`) and four times its tier's zenny; a look of no
+monster never asks a monster's material; a relic the hunter has had is bought already. The Rare Materials Exchange
 (`gameplay/wyporium/rare_exchange.py`) adds a line and two screens to the Wyporium. Both write texts into the game's
 archives and add code to the executable. Given Monster Hunter XX's decrypted game, a run also converts the models of XX's
 weapons and armor into a pack of archives (`equipment/mhgen/`), adds the Layered Gear looks that use them and adds the

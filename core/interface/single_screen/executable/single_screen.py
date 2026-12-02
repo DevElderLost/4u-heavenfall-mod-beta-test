@@ -54,6 +54,8 @@ from core.game.files.gui.lyt import name_hash
 from core.game.executable.blocks import SINGLE_SCREEN_ROOM, SINGLE_SCREEN_TABLE_SIZE
 from core.interface.single_screen.executable import single_screen_creation as creation
 from core.interface.single_screen.executable import single_screen_quests as quests
+from core.game.executable.gui_fields import note_gui_fields
+from core.interface.single_screen.executable import single_screen_versions as versions
 from core.interface.single_screen.executable import single_screen_arena as arena_pad
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, branch_word, load_layout
 from core.interface.single_screen.executable.single_screen_layout import (
@@ -78,6 +80,7 @@ from core.interface.single_screen.executable.single_screen_page_counters import 
 )
 from core.interface.single_screen.executable.single_screen_farm_carts import patch_farm_carts, supports_farm_carts
 from core.interface.single_screen.executable.single_screen_pools import gui_pool_nulls, patch_pools, supports_pools
+from core.interface.single_screen.executable import single_screen_view_mode as view_mode
 from core.interface.game_gui import engine as game_gui_engine
 from core.interface.game_gui.game_gui import patch_game_gui
 
@@ -98,6 +101,17 @@ GUI_POINTER = 0x1057534
 UI006_OWNER = 0x109CDC8              # its ten group pointers, button kinds at +0x1F8, bound at +0x21F
 UI006_TABLE = 0xDF9E8C               # its binder table: 12-byte entries, name hash first
 UI006_GROUPS = 10
+# ... a question that leaves some of them on the touch screen (block single_screen_prompt_quiet; curated prompt_quiet):
+# FUN_00298560(kind, file, message), every facility's help line, notes what it was asked to write; its first
+# instruction becomes a `b` to the block's stub, which runs it and goes on at the second
+QUIET_BLOCK, QUIET_ENTRY = "single_screen_prompt_quiet", "prompt_quiet_hook"
+# The passes over the GUI's group list that the pad update's blocks call (single_screen_scan.c): placed with the prompt
+# block, the first of the chain, so every block chained after it finds them
+SCAN_BLOCK = "single_screen_scan"
+HELP_LINE_HOOK = 0x298560
+HELP_LINE_ORIGINAL = struct.pack("<I", 0xE92D0030)      # push {r4, r5}
+QUIET_MESSAGES = 16                  # single_screen_prompt.s quiet_messages' room (QUIET_MAX of the C block)
+QUIET_KINDS = 2                      # FUN_00298560's kinds: 0 the common files, 1 the scene's (the lobby's table)
 
 # The Canteen's pay choice (FUN_009fcd68, its cursor; one caller): the call of the cursor step takes the pad's left and
 # right as up and down (block single_screen_pay)
@@ -183,6 +197,42 @@ def prompt_stay_bottom(path: Path = SETTINGS_FILE) -> tuple[str, ...]:
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
         raise ValueError("single_screen.json, prompt_stay_bottom: a list of group names")
     return tuple(names)
+
+
+@dataclass(frozen=True)
+class PromptQuiet:
+    """The curated `prompt_quiet`: the ui006 groups a yes / no prompt leaves on the touch screen while its question is
+    one of `messages` ((kind, file, message) as FUN_00298560 takes them: the help line the question is)."""
+    groups: tuple[str, ...] = ()
+    messages: tuple[tuple[int, int, int], ...] = ()
+
+
+def prompt_quiet(path: Path = SETTINGS_FILE) -> PromptQuiet:
+    """The curated `prompt_quiet` of single_screen.json (none: every question brings every group up)."""
+    record = json.loads(Path(path).read_text(encoding="utf-8")).get("prompt_quiet")
+    if record is None:
+        return PromptQuiet()
+    where = "single_screen.json, prompt_quiet"
+    if (not isinstance(record, dict) or set(record) != {"groups", "messages"}
+            or not isinstance(record["messages"], list)):
+        raise ValueError(f"{where}: groups and messages, nothing else")
+    messages = []
+    for item in record["messages"]:
+        if not isinstance(item, dict) or not {"kind", "file", "message"} <= set(item) <= {
+                "kind", "file", "message", "text"} or any(
+                isinstance(item[key], bool) or not isinstance(item[key], int) for key in ("kind", "file", "message")):
+            raise ValueError(f"{where}, messages: kind, file and message numbers each (and a text)")
+        if not (0 <= item["kind"] < QUIET_KINDS and 0 <= item["file"] < 0x100 and 0 <= item["message"] < 0x10000):
+            raise ValueError(f"{where}, messages: kind 0 or 1, file 0-255, message 0-65535")
+        messages.append((item["kind"], item["file"], item["message"]))
+    if len(messages) > QUIET_MESSAGES:
+        raise ValueError(f"{where}: {len(messages)} messages, the block holds {QUIET_MESSAGES}")
+    return PromptQuiet(_strings(record["groups"], f"{where}, groups"), tuple(messages))
+
+
+def quiet_word(kind: int, file: int, message: int) -> int:
+    """A help line as the block notes it (single_screen_prompt_quiet.c, help_written)."""
+    return kind << 24 | file << 16 | message
 
 
 # The description panel (ui006_help00 / help01) on the top screen: the block scans the GUI's group list once for the
@@ -407,11 +457,7 @@ def patch_screens(code: bytes, layouts) -> bytes:
         if name not in SCREEN_PATCHES:
             raise CodeSpaceError(f"no screen patch for layout {name!r}")
         for address, old, new in SCREEN_PATCHES[name]:
-            at = address - BASE_ADDRESS
-            if out[at:at + len(old)] != old:
-                raise CodeSpaceError(f"{name} at {address:#x}: {out[at:at + len(old)].hex()} is not the update's "
-                                     f"{old.hex()} (another executable, or already patched)")
-            out[at:at + len(new)] = new
+            versions.apply_edit(out, address, old, new, name)
     return bytes(out)
 
 
@@ -485,17 +531,28 @@ def prompt_menu_tables(code: bytes, menu: creation.CreationPrompt) -> tuple[byte
 
 
 def patch_prompt_screen(code: bytes, stay_bottom=(), layout: Layout | None = None,
-                        menu: creation.CreationPrompt | None = None, top: HelpTop | None = None) -> bytes:
+                        menu: creation.CreationPrompt | None = None, top: HelpTop | None = None,
+                        quiet: PromptQuiet | None = None) -> bytes:
     """`code` (extended) where ui006, loaded on the bottom screen, is on the top one while a yes / no prompt is open,
     except its groups named in `stay_bottom` (left alone); with `menu` (the curated creation prompt) also while one of
     its groups is shown, each ui006 group then at the place `menu` gives it; with `top` (the curated help_top) the
-    description panel alone goes to the first free place of `top` while a touch menu is open."""
+    description panel alone goes to the first free place of `top` while a touch menu is open; with `quiet` (the curated
+    prompt_quiet) a prompt whose question is one of its messages leaves its groups on the touch screen (block
+    single_screen_prompt_quiet, which the prompt block calls: placed in every case, and FUN_00298560 hooked when there
+    is a message). The scan block (the group list's passes, which the prompt block and the blocks chained after it
+    call) is placed too."""
     layout = layout or load_layout()
     block = layout.block("single_screen_prompt")
     data = bytearray(block.data)
     menu = menu or creation.CreationPrompt()
+    quiet = quiet or PromptQuiet()
     tables = help_tables(code, top or HelpTop(), menu)
     _hashes, shift = prompt_menu_tables(code, menu)
+    try:
+        quiet_mask = prompt_stay_mask(code, quiet.groups)
+    except CodeSpaceError as error:
+        raise CodeSpaceError(f"prompt_quiet: {error}") from None
+    words = [quiet_word(*message) for message in quiet.messages]
 
     def put(symbol: str, value: bytes) -> None:
         at = layout.symbol("single_screen_prompt", symbol) - block.address
@@ -513,9 +570,18 @@ def patch_prompt_screen(code: bytes, stay_bottom=(), layout: Layout | None = Non
     put("scan_table", tables.scan)
     put("quest_kinds", struct.pack("<I", tables.quest_kinds))
     put("quest_places", struct.pack("<I", tables.quest_places))
+    put("quiet_mask", struct.pack("<I", quiet_mask))
+    put("quiet_count", struct.pack("<I", len(words)))
+    put("quiet_messages", struct.pack(f"<{QUIET_MESSAGES}I", *words, *[0] * (QUIET_MESSAGES - len(words))))
     out = bytearray(code)
     layout.place(out, "single_screen_prompt", bytes(data))
+    note_gui_fields(out, layout, "single_screen_prompt")
+    layout.place(out, QUIET_BLOCK)
+    layout.place(out, SCAN_BLOCK)
     layout.hook(out, PAD_UPDATE_HOOK, layout.symbol("single_screen_prompt", "prompt_screen"), calls=PAD_UPDATE_CALLEE)
+    if words:
+        layout.hook(out, HELP_LINE_HOOK, layout.symbol(QUIET_BLOCK, QUIET_ENTRY), original=HELP_LINE_ORIGINAL,
+                    link=False)
     return bytes(out)
 
 
@@ -541,10 +607,13 @@ def patch_pay_pad(code: bytes, layout: Layout | None = None) -> bytes:
     return bytes(out)
 
 
-def supports_single_screen(code: bytes) -> bool:
-    """True if every byte the mode changes is the game's own (the canonical executable, not yet patched)."""
+def supports_single_screen(code: bytes, version: str | None = None, original: bytes | None = None) -> bool:
+    """True if every byte the mode changes is the game's own (the canonical executable, not yet patched). `version`
+    and `original` (the player's version key and executable) let the screen bytes that a version keeps elsewhere in
+    a hole of its map count when that version's executable holds them
+    (interface/single_screen/executable/single_screen_versions.py)."""
     try:
-        return (all(code[a - BASE_ADDRESS:a - BASE_ADDRESS + len(old)] == old
+        return (all(versions.edit_fits(code, a, old, version, original)
                     for edits in SCREEN_PATCHES.values() for a, old, _new in edits)
                 and all(code[a - BASE_ADDRESS:a - BASE_ADDRESS + 4] == old for a, old in CHARACTER_LITERALS)
                 and code[BAR_SHIFT_AT_BOTTOM - BASE_ADDRESS:][:8] == BAR_SHIFT_ORIGINAL
@@ -558,6 +627,8 @@ def supports_single_screen(code: bytes) -> bool:
                 and code[PRIORITY_HOOK - BASE_ADDRESS:PRIORITY_HOOK - BASE_ADDRESS + 4] == PRIORITY_ORIGINAL
                 and code[PAD_UPDATE_HOOK - BASE_ADDRESS:PAD_UPDATE_HOOK - BASE_ADDRESS + 4]
                 == branch_word(PAD_UPDATE_HOOK, PAD_UPDATE_CALLEE, link=True)
+                and code[HELP_LINE_HOOK - BASE_ADDRESS:HELP_LINE_HOOK - BASE_ADDRESS + 4] == HELP_LINE_ORIGINAL
+                and view_mode.supports_view_mode(code)
                 and supports_layout_choice(code)
                 and supports_layout_load(code)
                 and quests.supports_arena_choice(code)
@@ -584,7 +655,8 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     """`code` (extended) in single-screen mode, with the curated settings: their `top_screen` layouts loaded on the
     top screen, the groups of `offsets` (name hash -> priority offset,
     interface/single_screen/layout/single_screen.priority_offsets of the placed layouts) drawn in front, ui006 on the
-    top screen while a prompt is open, the touch menu bar's shift at 0, the choose-character models moved right, the
+    top screen while a prompt is open (the key hint left down in a sort question: `prompt_quiet`), the touch menu bar's
+    shift at 0, the choose-character models moved right, the
     new game's touch-panel layout choice skipped (B: interface/single_screen/executable/single_screen_layout.py) and a
     save's layout replaced by B when a quest loads (interface/single_screen/executable/single_screen_panels.c), the
     Canteen's pay choice moving with the
@@ -594,7 +666,8 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     included), and the GUI manager's null pool made larger for the panes the layouts add
     (interface/single_screen/executable/single_screen_pools.py). With `engine_table` (interface/game_gui/build.py: the
     arranged layouts), the game GUI engine places the arranged blocks
-    (interface/game_gui/game_gui.py)."""
+    (interface/game_gui/game_gui.py) and the box's View Mode draws only the curated `view_mode.keep` of the main GUI on
+    the top screen (interface/single_screen/executable/single_screen_view_mode.py)."""
     layout = layout or load_layout()
     out = patch_pools(patch_character_models(patch_screens(code, top_screen_layouts()), character_shift()),
                       gui_pool_nulls())
@@ -603,7 +676,7 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     out = creation.patch_creation_boards(out, layout=layout)
     out = creation.patch_creation_pad(out, layout)
     out = patch_priorities(out, offsets, layout)
-    out = patch_prompt_screen(out, prompt_stay_bottom(), layout, creation.creation_prompt(), help_top())
+    out = patch_prompt_screen(out, prompt_stay_bottom(), layout, creation.creation_prompt(), help_top(), prompt_quiet())
     out = patch_layout_load(patch_layout_choice(out), layout)
     out = patch_board_page(out, board_page_shift())
     out = patch_page_counters(out, page_counter_shifts())
@@ -619,4 +692,6 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     out = patch_card_info(out, PAD_UPDATE_HOOK, layout)
     if engine_table is not None:
         out = patch_game_gui(out, engine_table, layout, PAD_UPDATE_HOOK)
+        # the box's View Mode draws only the curated groups on the top screen (the engine's view decides it)
+        out = view_mode.patch_view_mode(out, view_mode.view_mode_keep(), layout)
     return out

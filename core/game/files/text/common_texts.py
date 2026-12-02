@@ -1,4 +1,4 @@
-"""Edits of the message files of `<lang>/data/core_common.arc`, in the five languages.
+"""Edits of the message files of `<lang>/data/core_common.arc` (MH4G: `data/core_common.arc`), in every language.
 
 Every name, description and menu text of the game's common interface lives in a message file (LMD) of this archive, and
 the game finds a message by its index, with no limit in the executable (the lookup only checks the index against the
@@ -15,13 +15,20 @@ list (the gear's descriptions, which the executable finds by their count) extend
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.text.lmd import LMD_TYPE_HASH, Lmd, parse_lmd, write_lmd
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")  # the RomFS language folders
-COMMON_ARC = "{lang}/data/core_common.arc"
+LANGUAGES = game_layout.TEXT_LANGUAGES      # the keys of a curated text; the RomFS ones are the layout's `languages`
+COMMON_ARC_NAME = "core_common.arc"
 
-Texts = Mapping[str, str]   # language (eng, fre, ger, ita, spa) -> text; a missing language shows the English one
+# language (eng, fre, ger, ita, spa, and jpn once translated) -> text; a missing language shows the English one
+Texts = Mapping[str, str]
+
+
+def common_arc(lang: str) -> str:
+    """The RomFS path of core_common.arc of `lang`, a language of the current game layout."""
+    return game_layout.lang_arc(lang, COMMON_ARC_NAME)
 
 
 class CommonTextError(ValueError):
@@ -31,10 +38,10 @@ class CommonTextError(ValueError):
 def complete_texts(texts: Texts, what: str) -> dict[str, str]:
     if "eng" not in texts:
         raise CommonTextError(f"{what}: the English text is the fallback of the other languages and must be given")
-    unknown = set(texts) - set(LANGUAGES)
+    unknown = set(texts) - set(LANGUAGES) - {game_layout.JPN}
     if unknown:
         raise CommonTextError(f"{what}: unknown languages {sorted(unknown)}")
-    return {lang: texts.get(lang) or texts["eng"] for lang in LANGUAGES}
+    return {lang: game_layout.text(texts, lang) for lang in game_layout.languages()}
 
 
 class CommonTexts:
@@ -46,26 +53,31 @@ class CommonTexts:
 
     def __init__(self) -> None:
         # language -> message file stem -> message index -> text
-        self._messages: dict[str, dict[str, dict[int, str]]] = {lang: {} for lang in LANGUAGES}
+        self._messages: dict[str, dict[str, dict[int, str]]] = {lang: {} for lang in game_layout.languages()}
 
     def __bool__(self) -> bool:
-        return any(self._messages[lang] for lang in LANGUAGES)
+        return any(self._messages.values())
 
     def put(self, stem: str, index: int, texts: Texts) -> None:
         """Message `index` of the file `stem` (e.g. "emExp", "itemName") in every language."""
+        self._put(stem, index, complete_texts(texts, f"{stem} {index}"))
+
+    def _put(self, stem: str, index: int, by_language: Mapping[str, str]) -> None:
+        """`put` for a text complete_texts gave already (one per language of the game's layout: MH4G's `jpn` alone
+        holds no `eng` key, so it cannot be completed twice)."""
         if index < 0:
             raise CommonTextError(f"{stem}: message {index}")
-        for lang, text in complete_texts(texts, f"{stem} {index}").items():
-            self._messages[lang].setdefault(stem, {})[index] = text
+        for lang, text in by_language.items():
+            self._messages.setdefault(lang, {}).setdefault(stem, {})[index] = text
 
     def update(self, other: "CommonTexts") -> None:
-        for lang in LANGUAGES:
-            for stem, messages in other._messages[lang].items():
-                self._messages[lang].setdefault(stem, {}).update(messages)
+        for lang, edits in other._messages.items():
+            for stem, messages in edits.items():
+                self._messages.setdefault(lang, {}).setdefault(stem, {}).update(messages)
 
     def stems(self) -> list[str]:
         """The message files with edits."""
-        return sorted({stem for lang in LANGUAGES for stem in self._messages[lang]})
+        return sorted({stem for edits in self._messages.values() for stem in edits})
 
     def check_list(self, stem: str, lang: str, lmd: Lmd) -> None:
         """Raises CommonTextError if the message file `stem` of `lang` (parsed as `lmd`) cannot take the edits. The
@@ -74,7 +86,7 @@ class CommonTexts:
 
     def apply(self, arc: bytes, lang: str) -> bytes:
         """`arc`, the core_common.arc of `lang`, with the edits made. Returned unchanged without edits."""
-        edits = self._messages[lang]
+        edits = self._messages.get(lang)
         if not edits:
             return arc
         parsed = parse_arc(arc)
@@ -82,7 +94,7 @@ class CommonTexts:
         for stem, messages in edits.items():
             entry = entries.get(f"{stem}_{lang}")
             if entry is None:
-                raise CommonTextError(f"no message file {stem}_{lang} in {COMMON_ARC.format(lang=lang)}")
+                raise CommonTextError(f"no message file {stem}_{lang} in {common_arc(lang)}")
             lmd = parse_lmd(entry.data)
             self.check_list(stem, lang, lmd)
             for index in sorted(messages):
@@ -100,9 +112,9 @@ class CommonTexts:
         so far (the base game's copy, or the one an earlier feature wrote: the HUD, the icons, a ported monster's
         name), so every feature keeps what the ones before wrote."""
         out = {}
-        for lang in LANGUAGES:
-            if self._messages[lang]:
-                path = COMMON_ARC.format(lang=lang)
+        for lang in game_layout.languages():
+            if self._messages.get(lang):
+                path = common_arc(lang)
                 out[path] = self.apply(read(path), lang)
         return out
 
@@ -110,7 +122,7 @@ class CommonTexts:
 def common_text_paths(mod_dir: Path) -> list[Path]:
     """Every file `CommonTexts.files` can leave in a mod folder (core_common.arc of each language: other features
     write the same files, so a run removes them all before writing; pipeline.write_interface_files)."""
-    return [Path(mod_dir) / "romfs" / COMMON_ARC.format(lang=lang) for lang in LANGUAGES]
+    return [Path(mod_dir) / "romfs" / common_arc(lang) for lang in game_layout.languages()]
 
 
 def remove_common_text_files(mod_dir: Path) -> None:

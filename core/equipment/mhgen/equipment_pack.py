@@ -11,6 +11,7 @@ MH4U loads a part's cloth physics (CTC, and CCL for helms) only when a per-model
 has them (CLOTH_TABLES, read by FUN_00af7a88, FUN_00af7724 and FUN_00af76bc).
 """
 
+import functools
 import hashlib
 import json
 import re
@@ -24,7 +25,7 @@ from pathlib import Path
 from core.game.data.paths import CURATED_DIR
 from core.game.executable.romfs import RomFS
 from core.game.files.arc import Arc, ArcEntry, parse_arc, write_arc
-from core.equipment.mhgen import convert
+from core.equipment.mhgen import convert, xx_gimmick
 from core.equipment.mhgen.felyne_face import draw_display_parts, hide_additive, hide_display_parts
 from core.equipment.mhgen.sound import SOUND_TYPES, sound_renamer, weapon_sounds as own_weapon_sounds
 
@@ -126,14 +127,41 @@ def weapon_sounds(sounds: Arc, cls: str, model: int) -> list[ArcEntry]:
             for e in sounds.entries if e.type_hash in SOUND_TYPES]
 
 
+# A weapon's sounds are named by its sound number, which for a pack weapon is its id (tables.own_sound_numbers inside
+# the class's table, sound_number.s past it). 0xFF is the game's "no sound", so a pack weapon at id 255 (MH4G's Sword
+# & Shield fill every other id) is named by WIDE_SOUND, a number past every model's, which sound_number_wide.s gives it.
+WIDE_SOUND_MODEL, WIDE_SOUND = 0xFF, 0x100
+
+
+def sound_number(model: int) -> int:
+    """The sound number of a pack weapon at id `model`."""
+    return WIDE_SOUND if model == WIDE_SOUND_MODEL else model
+
+
+GLOW_KEPT_FILE = CURATED_DIR / "glow_kept.json"
+
+
+def load_glow_kept(path=GLOW_KEPT_FILE) -> dict[str, tuple[int, ...]]:
+    """weapon class -> the XX models whose painted glow the pack keeps (curated)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {cls: tuple(models) for cls, models in data["weapons"].items()}
+
+
+@functools.lru_cache(maxsize=1)
+def _glow_kept() -> dict[str, tuple[int, ...]]:
+    return load_glow_kept()
+
+
 def weapon_arc(source: bytes, source_shaders, target_shaders, folder: str, model: int,
                sounds: Arc | None = None, new_model: int | None = None, own_sounds: Arc | None = None,
                donor_used: list | None = None) -> Arc:
     """MHGen weapon archive `source` (folder wNN, model `model`) as MH4U's, at model `new_model` (default:
     the same), with its own sounds (`own_sounds`, MHGen's sound archive of the model; sound.weapon_sounds) or,
     without them or when they do not convert, those of MH4U weapon archive `sounds` of the same class
-    (`donor_used`, when given, then gets a True appended). Its additive meshes are hidden (felyne_face.hide_additive:
-    the white glow over the weapon)."""
+    (`donor_used`, when given, then gets a True appended), named by the sound number of `new_model` (sound_number).
+    Its additive meshes are hidden (felyne_face.hide_additive:
+    the white glow over the weapon), but the painted
+    glow of a curated model (glow_kept.json; "Painted glows kept")."""
     cls = WEAPON_FOLDERS[folder]
     new_model = model if new_model is None else new_model
     old_folder, new_folder = f"weapon\\{folder}\\{cls}{model:03d}\\", f"weapon\\{cls}\\{cls}{new_model:03d}\\"
@@ -145,15 +173,17 @@ def weapon_arc(source: bytes, source_shaders, target_shaders, folder: str, model
         return new_folder + number.sub(f"{new_model:03d}", path[len(old_folder):])
 
     arc = _renamed(convert.convert_arc(parse_arc(source), source_shaders, target_shaders), rename)
-    hide_additive(arc, target_shaders[1])
+    keep = (convert.PAINTED_MATERIAL,) if model in _glow_kept().get(cls, ()) else ()
+    hide_additive(arc, target_shaders[1], keep)
+    number = sound_number(new_model)
     if own_sounds is not None:
         try:
-            arc.entries += own_weapon_sounds(own_sounds, cls, model, new_model, sounds)
+            arc.entries += own_weapon_sounds(own_sounds, cls, model, number, sounds)
             return arc
         except ValueError:
             pass  # the donor's then
     if sounds is not None:
-        arc.entries += weapon_sounds(sounds, cls, new_model)
+        arc.entries += weapon_sounds(sounds, cls, number)
         if donor_used is not None:
             donor_used.append(True)
     return arc
@@ -260,33 +290,47 @@ class PackIds:
     MH4U id it is written at, `xx_only` the same for the looks only MH XX has, which the pack carries only where
     `armor_models` (armor model numbers) or `every_xx_only` say so. `previews`: (weapon class, source model) -> the id
     of the copy of a weapon with parts shown only in the craft display that the Layered Gear screens' preview wears
-    (DisplayParts)."""
+    (DisplayParts). `moved`: (slot, source model) -> the id a game version writes it at instead of its row's, because
+    that version's own files take the row's id (the file's `versions`)."""
     ids: Mapping[tuple[str, int], int]
     xx_only: Mapping[tuple[str, int], int]
     armor_models: frozenset[int] = frozenset()
     every_xx_only: bool = False
     previews: Mapping[tuple[str, int], int] = field(default_factory=dict)
+    moved: Mapping[tuple[str, int], int] = field(default_factory=dict)
 
     def in_pack(self, slot: str, source: int) -> bool:
         return (slot, source) in self.ids or self.every_xx_only or (slot in ARMOR_PARTS and source in self.armor_models)
 
-    def listed(self, slot: str) -> dict[int, int]:
-        """The sources of `slot` the pack plans at the id the table gives them."""
+    def rows(self, slot: str) -> dict[int, int]:
+        """The sources of `slot` the pack carries at the id of their row, before a version's moves: the id that names
+        a look in every version (looks.gen_looks' `key_ids`)."""
         rows = {s: m for (sl, s), m in self.ids.items() if sl == slot}
         rows.update({s: m for (sl, s), m in self.xx_only.items() if sl == slot and self.in_pack(sl, s)})
         return rows
+
+    def listed(self, slot: str) -> dict[int, int]:
+        """The sources of `slot` the pack plans at the id the table gives them in this version."""
+        return {s: self.moved.get((slot, s), m) for s, m in self.rows(slot).items()}
 
     def held_back(self, slot: str) -> set[int]:
         """The XX-only sources of `slot` the pack does not carry."""
         return {s for (sl, s) in self.xx_only if sl == slot and not self.in_pack(sl, s)}
 
 
-def load_pack_ids(path=PACK_IDS_FILE) -> PackIds:
+def load_pack_ids(path=PACK_IDS_FILE, version: str | None = None) -> PackIds:
+    """The table of ids for game `version` (a game_layout name; default: the run's, game_layout.current()): its rows
+    with the version's moves (`versions`) applied."""
+    if version is None:
+        from core.game.files import game_layout
+        version = game_layout.current().name
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     sections = {name: {(slot, source): model for slot, row in data.get(name, {}).items()
                        for source, model in parse_ids(row).items()} for name in ("ids", "xx_only", "preview")}
+    moved = {(slot, source): model for slot, row in data.get("versions", {}).get(version, {}).items()
+             for source, model in parse_ids(row).items()}
     return PackIds(sections["ids"], sections["xx_only"], frozenset(data["in_pack"]["armor_models"]),
-                   bool(data["in_pack"]["all"]), sections["preview"])
+                   bool(data["in_pack"]["all"]), sections["preview"], moved)
 
 
 # ----- weapons with parts shown only in the craft display ---------------------------------------------------------
@@ -342,6 +386,9 @@ class PackModel:
     source: int  # the model id in the game it is made from
     model: int   # the MH4U id it is written at (both genders for armor)
     game: str = "gen"   # the game whose archive it is made from: "gen" (MH Generations) or "xx" (MH XX)
+    # the genders whose archive it has (armor): "mf", or one for a piece MH XX made for one gender only (its id is
+    # still free in both; the other gender's file is never written)
+    genders: str = GENDERS
 
 
 def plan_pack(sources: Signatures, m4: Signatures, leave_out: Collection[tuple[str, int]] = frozenset(),
@@ -350,8 +397,9 @@ def plan_pack(sources: Signatures, m4: Signatures, leave_out: Collection[tuple[s
     weapons, all of game "xx".
 
     A model goes in when its signature (the model itself) is none of MH4U's for its slot and none of an
-    earlier model's, and it is not in `leave_out` ((slot, model), e.g. tables.gimmickless); armor goes in pairs, a
-    part whose male or female model is new, at one id for both genders. The table of `ids` (default: the curated
+    earlier model's, and it is not in `leave_out` ((slot, model)); armor goes in pairs, a
+    part whose male or female model is new, at one id for both genders; a part XX made for one gender only goes in
+    with that gender alone (`PackModel.genders`), at an id free in both. The table of `ids` (default: the curated
     one) gives the id of every model it lists, and a listed id that an MH4U file uses raises; a model the table
     lacks is planned after the listed ones, at its own id where MH4U and the pack have no file and otherwise at the
     lowest free one. The XX-only looks the table holds back are not planned."""
@@ -372,16 +420,17 @@ def plan_pack(sources: Signatures, m4: Signatures, leave_out: Collection[tuple[s
 
         def rounds(_slot: str, found: set[int], listed=listed) -> list[set[int]]:
             return [found & set(listed), found - set(listed)]
-        plan += [replace(p, game="xx") for p in _plan_slot(slot, *args, rounds, listed)]
+        plan += [replace(p, game="xx") for p in _plan_slot(slot, *args, rounds, listed, one_gender=True)]
     return plan
 
 
 def plan_rounds(gen: Signatures, m4: Signatures, leave_out: Collection[tuple[str, int]] = frozenset(),
-                later: Sequence[Collection[tuple[str, int]]] = ()) -> list[PackModel]:
+                later: Sequence[Collection[tuple[str, int]]] = (), one_gender: bool = False) -> list[PackModel]:
     """The planner that made the table of ids (research/porting/xx_delta_gear.py, `rounds`): every new model, armor
     then weapons, at its own id where MH4U has no file and otherwise at the lowest free one; the models of `later`
     ((slot, model) per round) are planned after the others, round by round, so that they move no id the rounds
-    before them gave."""
+    before them gave. `one_gender`: an armor part XX made for one gender only is planned too (plan_pack's rule; the
+    first table's rounds left them out)."""
     def kept(slot: str, models: dict) -> dict:
         return {model: None if (slot, model) in leave_out else s for model, s in models.items()}
 
@@ -392,26 +441,36 @@ def plan_rounds(gen: Signatures, m4: Signatures, leave_out: Collection[tuple[str
     plan = []
     for part in ARMOR_PARTS:
         plan += _plan_slot(part, [kept(part, gen.get((g, part), {})) for g in GENDERS],
-                           [m4.get((g, part), {}) for g in GENDERS], ARMOR_IDS, rounds)
+                           [m4.get((g, part), {}) for g in GENDERS], ARMOR_IDS, rounds, one_gender=one_gender)
     for cls in WEAPON_FOLDERS.values():
         plan += _plan_slot(cls, [kept(cls, gen.get((cls,), {}))], [m4.get((cls,), {})], WEAPON_IDS, rounds)
     return plan
 
 
+_ABSENT = object()   # no file of that gender (a part XX made for the other gender only)
+
+
 def _plan_slot(slot: str, gen: list[dict], m4: list[dict], limit: int, rounds,
-               listed: Mapping[int, int] | None = None) -> list[PackModel]:
+               listed: Mapping[int, int] | None = None, one_gender: bool = False) -> list[PackModel]:
+    """The models of one slot: `gen` holds a signature dict per gender (one for a weapon class), None for a model that
+    does not convert or is left out. With `one_gender` a source one gender lacks is planned with the others alone."""
     listed = listed or {}
     known = [set(models.values()) for models in m4]
     used = set().union(*m4)
-    plan, seen = [], set()
-    for sources in rounds(slot, set.intersection(*(set(models) for models in gen))):
+    plan, seen, genders_of = [], set(), {}
+    found = (set().union if one_gender else set.intersection)(*(set(models) for models in gen))
+    for sources in rounds(slot, found):
         chosen = []
         for source in sorted(sources):
-            signatures = tuple(models[source] for models in gen)
-            if None in signatures or signatures in seen or all(s in k for s, k in zip(signatures, known)):
+            signatures = tuple(models.get(source, _ABSENT) for models in gen)
+            present = [(s, k) for s, k in zip(signatures, known) if s is not _ABSENT]
+            if (any(s is None for s, _ in present) or signatures in seen
+                    or all(s in k for s, k in present)):
                 continue
             seen.add(signatures)
             chosen.append(source)
+            if len(gen) == len(GENDERS) and len(present) < len(GENDERS):
+                genders_of[source] = "".join(g for g, s in zip(GENDERS, signatures) if s is not _ABSENT)
         for source in chosen:
             if source in listed:
                 if listed[source] in used or not 0 < listed[source] < limit:
@@ -426,30 +485,53 @@ def _plan_slot(slot: str, gen: list[dict], m4: list[dict], limit: int, rounds,
             if model is None:
                 continue  # no free id left in this round: the model stays out of the pack
             used.add(model)
-            plan.append(PackModel(slot, source, model))
+            plan.append(PackModel(slot, source, model, genders=genders_of.get(source, GENDERS)))
     return plan
 
 
 def identical_models(gen: Signatures, m4: Signatures, plan: list[PackModel]) -> dict[tuple[str, int], tuple]:
     """(slot, MHGen model) -> the models that MHGen model is, for each model `plan` left out as MH4U's or an
     earlier pack model's: (male, female) for armor, (model,) for weapons; the lowest MH4U id when several are
-    alike. Models that do not convert or that `plan` left out for another reason are not in it."""
+    alike; 0 for the gender of a part XX made for the other gender only. Models that do not convert or that `plan`
+    left out for another reason are not in it."""
     packed = {(p.slot, p.source) for p in plan}
     out = {}
     for slot, genders in [(part, [(g, part) for g in GENDERS]) for part in ARMOR_PARTS] + \
             [(cls, [(cls,)]) for cls in WEAPON_FOLDERS.values()]:
         pack_models = [p for p in plan if p.slot == slot]
-        for source in sorted(set.intersection(*(set(gen.get(key, {})) for key in genders))):
+        for source in sorted(set().union(*(set(gen.get(key, {})) for key in genders))):
             if (slot, source) in packed:
                 continue
             models = []
             for key in genders:
+                if source not in gen.get(key, {}):
+                    models.append(0)
+                    continue
                 wanted = gen[key][source]
                 twins = sorted(model for model, s in m4.get(key, {}).items() if s == wanted and wanted is not None)
-                repeats = [p.model for p in pack_models if wanted is not None and gen[key][p.source] == wanted]
+                repeats = [p.model for p in pack_models if wanted is not None and gen[key].get(p.source) == wanted]
                 models.append((twins or repeats or [None])[0])
-            if None not in models:
+            if None not in models and any(models):
                 out[(slot, source)] = tuple(models)
+    return out
+
+
+def look_key_ids(plan: Sequence[PackModel], same: Mapping[tuple[str, int], tuple], ids: PackIds
+                 ) -> dict[tuple[str, int], int]:
+    """(slot, XX model) -> the id that names its look (looks.gen_looks) where the game version wears it at another id
+    than its row's: a model the version moved (`ids.moved`), and one the version's own files have (`same`, MH4G's
+    hammer 95 is MH4G's own 95) while the rows, made against MH4U's files, give it an id of the pack (200). So a look
+    has one name in every version, which the curated and generated data of the looks key by. Empty on MH4U."""
+    rows = {slot: ids.rows(slot) for slot in SLOT_ORDER}
+    out = {}
+    for p in plan:
+        row = rows[p.slot].get(p.source)
+        if row is not None and row != p.model:
+            out[(p.slot, p.source)] = row
+    for (slot, source), twins in same.items():
+        row = rows[slot].get(source)
+        if row is not None and any(twin and twin != row for twin in twins):
+            out[(slot, source)] = row
     return out
 
 
@@ -562,14 +644,17 @@ def mhgen_signatures(gen, shaders, only: Collection[tuple[str, int]] | None = No
 
 def write_pack(data_dir, gen, m4, plan: list[PackModel], shaders, xx=None,
                sources: dict[str, tuple[str, ...]] | None = None,
-               displays: Sequence[DisplayParts] = ()) -> dict[tuple[str, str, int], int]:
+               displays: Sequence[DisplayParts] = (),
+               gimmicks: Mapping[tuple[str, int], int] | None = None) -> dict[tuple[str, str, int], int]:
     """Write the archive of every model of `plan` into `data_dir` (romfs/data) and return the cloth bits the
     armor needs ((gender, part, model) -> bits, for moved_cloth_tables). The models of game "xx" are read from
     `xx` (MH XX's RomFS), the others from `gen`, which may be None when the plan has none of those; `shaders`: the
     shader records of MH Generations' package and MH4U's (None for Generations' without `gen`). `sources`, when
     given, receives for each archive made from `xx` its mod path (romfs/data/...) -> the files of `xx` it read, in
     order (xx_sources). A weapon of `displays` hides its parts shown only in the craft display, and its preview copy
-    is written beside it, drawing them."""
+    is written beside it, drawing them. A weapon of `gimmicks` ((class, id) -> MH XX's gimmick type, tables.
+    ExecutableNeeds.xx_gimmicks) carries XX's motion lists of its type, converted (xx_gimmick.xx_lists), at its id's
+    paths (xx_gimmick.our_path)."""
     folders = {cls: folder for folder, cls in WEAPON_FOLDERS.items()}
     xx_shaders = (convert.shader_records(xx.read(SHADER_PACKAGE)), shaders[1]) if xx is not None else None
     display_of = {(d.slot, d.source): d for d in displays}
@@ -582,7 +667,7 @@ def write_pack(data_dir, gen, m4, plan: list[PackModel], shaders, xx=None,
         else:
             source, source_shaders = gen, shaders
         if p.slot in ARMOR_PARTS:
-            for gender in GENDERS:
+            for gender in p.genders:
                 read = mhgen_armor_file(gender, p.slot, p.source)
                 arc = armor_arc(source.read(read), *source_shaders, gender, p.slot, p.source, new_model=p.model)
                 target = mh4u_armor_file(gender, p.slot, p.model)
@@ -598,15 +683,23 @@ def write_pack(data_dir, gen, m4, plan: list[PackModel], shaders, xx=None,
             own = mhgen_sound_file(folder, p.source)
             read = [mhgen_weapon_file(folder, p.source)]
             data = source.read(read[0])
-            if source.exists(own):
+            if has_own := source.exists(own):
                 read.append(own)
             display = display_of.get((p.slot, p.source))
+            lists = {}
+            if (gimmick := (gimmicks or {}).get((p.slot, p.model))) is not None:
+                lists = xx_gimmick.xx_lists(source, folder, gimmick)
+                if not lists:
+                    raise ValueError(f"{p.slot} {p.source}: MH XX has no motion list of gimmick type {gimmick}")
+                read.append(xx_gimmick.GIMMICK_ARC.format(folder=folder, type=gimmick))
             for model in (p.model, display.preview) if display else (p.model,):
                 arc = weapon_arc(data, *source_shaders, folder, p.source, sounds=sounds, new_model=model,
-                                 own_sounds=parse_arc(source.read(own)) if len(read) > 1 else None,
+                                 own_sounds=parse_arc(source.read(own)) if has_own else None,
                                  donor_used=(used := []))
                 if display:
                     (draw_display_parts if model == display.preview else hide_display_parts)(arc, display.groups)
+                arc.entries += [ArcEntry(xx_gimmick.our_path(p.slot, model, side), xx_gimmick.MOTION_LIST, data_)
+                                for side, data_ in sorted(lists.items())]
                 target = mh4u_weapon_file(folder, model)
                 (data_dir / target.split("/")[-1]).write_bytes(write_arc(arc))
                 if sources is not None and p.game == "xx":

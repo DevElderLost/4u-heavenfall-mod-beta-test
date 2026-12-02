@@ -1,13 +1,15 @@
 /* The libctru side of installing the mod as a title: SD card files with 64-bit offsets (the dump is over 2 GB, past
- * what newlib's stdio seeks), AM's two ways in (a CIA, or piece by piece), the builder's threads, and the installed
- * titles. Everything with real logic is in core/install/title/c/, core/install/launcher/c/ and find.c, which the PC
- * tests build; this file only wraps the console's services and can be checked only on a console. */
+ * what newlib's stdio seeks), AM's two ways in (a CIA, or piece by piece), and the installed titles; the builder's
+ * threads are ctr_stream.h's. Everything with real logic is in core/install/title/c/, core/install/launcher/c/ and
+ * find.c, which the PC tests build; this file only wraps the console's services and can be checked only on a
+ * console. */
 #ifndef CTR_TITLE_H
 #define CTR_TITLE_H
 
 #include <3ds.h>
 #include <stdint.h>
 
+#include "ctr_stream.h"
 #include "find.h"
 #include "romfs.h"
 #include "stream.h"
@@ -42,16 +44,6 @@ Result ctr_parts_write_result(const CtrParts *p);         /* AM's answer to the 
 /* AM's pending (unfinished) imports of `title_id` on the SD card, deleted: an import left by a cut or refused try makes
  * the next one's TMD or CIA answer "already exists" (0xC8E083FC). The number deleted, -1 when AM did not answer. */
 int ctr_pending_clear(uint64_t title_id, char *log_line, size_t cap);
-
-/* The fast builder's threads: a StreamSync over libctru's LightLock and CondVar, and a Stream run with its reading and
- * hashing stages on threads of their own (the reading one also applies the patch set; the hashing one on core 2 of a
- * New 3DS) and its writing stage, whose progress callback draws, on the calling thread. */
-typedef struct {
-    LightLock lock;
-    CondVar cond;
-} CtrSync;
-void ctr_sync_init(CtrSync *c, StreamSync *s);
-int ctr_stream_run(Stream *s);
 
 int ctr_title_installed(uint64_t title_id);               /* in the SD card's title list */
 /* The game data title opened as the game opens it (archive 0x2345678A): its RomFS read

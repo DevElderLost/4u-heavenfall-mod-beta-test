@@ -19,11 +19,20 @@
  *   layered_box_out     0xA9A398  "bx lr", FUN_00a9a38c's default, the box's way out of a state (back to its menu, or
  *                       closed by force): BOX_STATE's takes the screens down (layered_box_down)
  *   layered_box_menu    0x9FD8C8  "bl FUN_00a55a20", the box menu's commands: then the line's panes and help
+ *   layered_box_choices 0xA46764  "strb r1, [r4, #0xB]", FUN_00a46694's A on line 4 or 6, its choices' count (5):
+ *                       Change Appearance's (line 6) gets a sixth, Remove Layered Gear
+ *   layered_box_remove_pick  0x9CA28C  "b 0x9CA31C", FUN_009c9ee0's default of Change Appearance's choices (past the
+ *                       game's five): ours opens Remove Layered Gear's list (layered_box_remove)
+ *
+ * Remove Layered Gear: the sixth choice of Change
+ * Appearance's list, at every box that shows that line, in every mod with Layered Gear. Its row is in the layout
+ * (box_row.py), its text and help written by layered_box_commands; A opens a list of what to take off (Felynes, Weapons,
+ * Armor) in BOX_STATE, as the line's entry opens, and B there comes back to the box's menu on the choice.
  *
  * Two blocks: this file is resident (a unit of layered_selector): the
  * stubs, which stay where the game's hooks point, the line's place and the line count's store. The line's panes and
  * help (layered_box_commands) and the screens' setup and teardown (box_screens_open, box_screens_close) are layered_menu.c,
- * in the town block layered_town: layered_box_menu and the stubs below call it, and layered_box_entry, layered_box_frame
+ * in the town block layered_town: layered_box_menu and the stubs below call it, and layered_box_entry, layered_box_remove, layered_box_frame
  * and layered_box_down.
  */
 
@@ -65,7 +74,7 @@ ARM void layered_box_opened(u32 frame, u32 box)
     box_frame_setup(frame, box);
     u32 count = menu[MENU_COUNT];
     layered_box.line = NO_LINE;
-    if (place_of(menu[MENU_KIND], count)) {
+    if (!layered_gone() && place_of(menu[MENU_KIND], count)) {   /* off from the launcher: the game's lines alone */
         layered_box.line = count;
         menu[MENU_COUNT] = count + 1;
     }
@@ -77,7 +86,7 @@ __asm__(
     "   .section .text.layered_hooks, \"ax\", %progbits\n"
     "   .arm\n"
     "   .global layered_box_other, layered_box_key, layered_box_pick, layered_box_open, layered_box_state\n"
-    "   .global layered_box_out, layered_box_menu\n"
+    "   .global layered_box_out, layered_box_menu, layered_box_choices, layered_box_remove_pick\n"
     /* FUN_009fd87c's call of the box menu's commands (r0 the scene, r1 the menu): on to the town block's, with the game's
        return address (it is a call: r12 is free) */
     "layered_box_menu:\n"
@@ -125,6 +134,22 @@ __asm__(
     "   mov     r0, r5\n"
     "   mov     r1, r4\n"
     "   bl      layered_box_entry\n"
+    "   b       box_menu_done\n"
+    /* FUN_00a46694's store of the opened line's choice count (r1 5: lines 4 and 6; sb the line, never ours here: the
+       stub above made it 7, r4 the menu): Change Appearance's one more, Remove Layered Gear */
+    "layered_box_choices:\n"
+    "   cmp     sb, #" STR(APPEARANCE_LINE) "\n"
+    "   moveq   r1, #" STR(APPEARANCE_CHOICES) "\n"
+    "   strb    r1, [r4, #" STR(MENU_CHOICES) "]\n"
+    "   bx      lr\n"
+    /* the default of Change Appearance's choices: r0 the choice (ours past the game's five), r4 the menu, r5 the scene;
+       on to the game's end of the choice */
+    "layered_box_remove_pick:\n"
+    "   cmp     r0, #" STR(REMOVE_CHOICE) "\n"
+    "   bne     box_menu_done\n"
+    "   mov     r0, r5\n"
+    "   mov     r1, r4\n"
+    "   bl      layered_box_remove\n"
     "   b       box_menu_done\n"
     /* a state past the game's: r1 the state, r4 the menu, r5 the scene; r0 to the states' end (2: back to the menu) */
     "layered_box_state:\n"

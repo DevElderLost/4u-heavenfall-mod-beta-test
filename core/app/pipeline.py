@@ -31,7 +31,7 @@ American; the program does it for the player):
 The original files are never modified; every run starts from them.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -48,6 +48,8 @@ from core.equipment.mhgen.xx_sources import write_sources
 from core.equipment.new_gear.new_items import supports_new_items
 from core.equipment.new_gear.new_texts import CommonTexts
 from core.game.executable.romfs import RomFS
+from core.game.files import game_layout
+from core.interface.mh4g_english import run as mh4g_english
 from core.game.executable.code_bin import is_container
 from core.game.executable.containers import kept_reads
 from core.game.executable import pack_loader, packs as code_packs, session, titles
@@ -57,6 +59,7 @@ from core.interface.mod_settings.mod_options import (
     OPTION_IDS, available_options, patch_mod_options, supports_mod_options,
 )
 from core.interface.mod_settings.menu_files import menu_page_files
+from core.interface.mod_settings.app_rows import app_rows, write_app_rows
 from core.game.executable.memory_boot import check_rows_current, patch_memory_boot
 from core.game.executable import port_manifest
 from core.game.executable.output import remove_exefs, write_exefs
@@ -75,7 +78,7 @@ from core.interface.font.blank_glyphs import font_files
 from core.interface.hud.anchors import interface_anchors, remove_backdrop_files
 from core.interface.hud.build import hud_files, remove_hud_files
 from core.interface.hud.build import hint_files
-from core.interface.hud.code_patch import patch_interface
+from core.interface.hud.code_patch import patch_interface, supports_target_face
 from core.interface.hud.scale import NO_EDGE
 from core.interface.radial_menu.radial_draw import wheel_files
 from core.interface.radial_menu.radial_menu import patch_radial_menu, supports_radial_menu
@@ -83,6 +86,9 @@ from core.interface.single_screen.layout.single_screen import remove_single_scre
 from core.interface.damage_numbers.damage_numbers import patch_damage_numbers
 from core.interface.damage_numbers.layout import damage_numbers_files, remove_damage_numbers_files
 from core.interface.horn_songs.horn_songs import patch_horn_songs
+from core.interface.hud_elements.hud_elements import (
+    available_elements, patch_hud_elements, supports_hud_elements, wrap_minimap_files,
+)
 from core.interface.horn_songs.layout import horn_songs_files, remove_horn_songs_files
 from core.interface.weapon_tree.tree_layout import weapon_tree_files
 from core.interface.weapon_tree.tree_texts import message_base as tree_message_base
@@ -127,6 +133,9 @@ class RunResult:
     single_screen_paths: list[Path] = field(default_factory=list)  # single-screen layouts
     interface_patched: bool = False  # the executable carries the interface patches
     notices: list[str] = field(default_factory=list)  # features left out (no ROM, or not on this game version)
+    # the version map's patch sites the player's version lacks (version_notices): the code's own list, never the
+    # player's (a feature they would miss says so itself in `notices`, B272)
+    version_gaps: list[str] = field(default_factory=list)
     game_version: str | None = None  # the version the executable was built from (game/executable/versions.py key)
     packs: dict[str, bytes] = field(default_factory=dict)  # the code packs of the player's version (pack -> image)
     pack_paths: list[Path] = field(default_factory=list)  # their files in the mod's RomFS (packs.write_files)
@@ -171,14 +180,16 @@ def write_interface_files(result: RunResult, rom: RomFS | None, settings: Settin
                           radial_wheel: bool = False,
                           item_marks: bool = False,
                           box_appearance: bool = False,
-                          appearance_peek: bool = False) -> tuple[dict[int, int], bytes | None, bytes | None]:
+                          appearance_peek: bool = False,
+                          hud_minimap: bool = False) -> tuple[dict[int, int], bytes | None, bytes | None]:
     """The HUD size's, the START menu page's (`menu_texts`), the new items' names (`gear_texts`: the rare materials of
     MH XX's monsters), Layered Gear's (with MH XX's looks: `gen_looks`; the Felynes': `felynes`), the Rare Materials
     Exchange's, the Smithy's weapon tree's (`weapon_tree`: its messages and its panes in the facility menu's layout),
     Damage Numbers', the Hunting Horn's songs' and the item wheel's layouts (`damage_numbers`, `horn_songs`,
     `radial_wheel`: its picture in core_quest and, with `menu_texts`, Edit Slots' in core_common), the
     single-screen mode's RomFS files, the item marks' texture (`item_marks`), Change Appearance's
-    layout in the lobby's ARC (`box_appearance`), its L cue and word (`appearance_peek`), and with the game's
+    layout in the lobby's ARC (`box_appearance`), its L cue and word (`appearance_peek`), HUD Layout's wrappers of
+    the minimap's layouts (`hud_minimap`: every map ARC and the icons' ui250), and with the game's
     files always the font's (its blank characters, away from its glyphs). They may change the same ARCs, so each is
     made on the previous
     one's copies and everything is written once; files of an earlier run are removed first (they would still be
@@ -219,6 +230,8 @@ def write_interface_files(result: RunResult, rom: RomFS | None, settings: Settin
         own |= horn_songs_files(rom, {**hud, **names, **texts, **own}, settings.hud_scale.factor, edge)
     if radial_wheel and rom is not None:    # the item wheel's, one size whatever the HUD's
         own |= wheel_files(rom, {**hud, **names, **texts, **own})
+    if hud_minimap and rom is not None:     # HUD Layout's minimap: a null around its groups' children
+        own |= dict(wrap_minimap_files(rom, {**hud, **names, **texts, **own}))
     # Change Appearance at every item box: the room's ui415 in the lobby's ARC, which every town area's stage list
     # names (interface/mod_settings/box_appearance.py); before the single-screen mode, which places it as the room's
     if box_appearance and rom is not None:
@@ -251,12 +264,17 @@ def write_interface_files(result: RunResult, rom: RomFS | None, settings: Settin
     return offsets, engine_table, anchors
 
 
+@game_layout.during_run
 @kept_reads()
+@mh4g_english.translated
 def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | None = None,
         code_path: Path | None = None, stage: Callable[[str], None] | None = None, record: RunRecord | None = None,
         xx_rom: Path | None = None, console: bool = False, probe: Probe | None = None,
-        title_build: bool = False, port: bool = False) -> RunResult:
-    """`game` is the player's base game (European or American). The executable is his own: the game's, or
+        title_build: bool = False, port: bool = False, rows_left_out: Collection[str] = (),
+        android: bool = False, keep: Collection[str] = ()) -> RunResult:
+    """`game` is the player's base game (European or American, or Monster Hunter 4G 1.2 (Rev 1): its files where that
+    game has them, game/files/game_layout.py, and in English its translation, interface/mh4g_english). The executable is
+    his own: the game's, or
     `code_path`'s (a code.bin or game file of any version with a map, for developers and tests). It is laid out as the
     canonical one, every patcher works on that image, and the patched image is carried back onto his bytes
     (game/executable/player_code.py): an executable of no known version raises versions.UnsupportedVersion before any
@@ -273,17 +291,24 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     the game from the game data title and the mod's files from its own RomFS first (install/title/split_romfs.py), and
     its exheader may open the game data title. `port`: the mod is for a recompiled game, built from an update it runs
     (`code_path`: USA v1.3.0 or EUR v1.1.0), with the file naming our code for the recompiler
-    (game/executable/port_manifest.py). `probe`: a developer probe's own patch, after the mod's (Probe). A module
-    whose switch is off in `settings` has every field of it at the game's own value (presets.apply_modules) and no row
-    in the START menu's page. Layered Gear's new items are defined in every run, its module on or off, so the
-    executable is written even with every module off."""
+    (game/executable/port_manifest.py); like a title it has the Cheats group behind the flag file, whatever the
+    settings' switch. `rows_left_out`: options (keys of the START menu's page) the mod leaves out whole: no row, no hook
+    (the app of a recompiled game has its own frame rate, bloom and 3D settings). `android`: the mod is Heavenfall for
+    Android's: the game reads the app's options file once a launch through the sidecars, which turns Layered Gear, its
+    looks by rank, the Rare Materials Exchange, the Jukebox, its MH XX songs and the quality-of-life module off and the
+    intro skip on without another build. `probe`: a
+    developer probe's own patch, after the mod's (Probe). A module whose switch is off in `settings` has every field
+    of it at the game's own value (presets.apply_modules) and no row in the START menu's page. Layered Gear's new items
+    are defined in every run, its module on or off, so the executable is written even with every module off. `keep`:
+    names of a module that is off which the mod keeps all the same (Heavenfall for Android's two-screen mod keeps the
+    lock-on: `curated/android_settings.json`, `keep`)."""
     if console:
         raise ValueError("Heavenfall Beta makes no Luma3DS mod; its form for a real 3DS is an installed title")
     # The three modules (gui_presets.json install.modules): one that is off leaves the game as it is in all it holds.
     # Their switches are the player's, read before a console's settings: a console has no single-screen mode but keeps
     # the rest of that module, Select and Start
-    off = presets.module_off_fields(settings)
-    settings = presets.apply_modules(settings)
+    off = presets.module_off_fields(settings, keep) | set(rows_left_out)
+    settings = presets.apply_modules(settings, keep)
     screen_module = settings.single_screen
     if title_build:
         settings = settings.for_console()
@@ -301,7 +326,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     # the installed title reads the game from the game data title: its build refuses an executable that cannot
     if title_build and not (player.exheader is not None and supports_split_romfs(code)):
         raise ValueError("the installed title's build needs the game ROM and its executable's RomFS mount")
-    notices = version_notices(player.version)
+    # a feature left out says so itself below (left_out); the map's unpaired sites are the code's list (B272)
+    notices: list[str] = []
+    version_gaps = version_notices(player.version)
     # The options a player changes in the game (the START menu's Mod Settings, interface/mod_settings/mod_options.py):
     # every mod carries them, with the Settings values as the defaults of a character with no choice. The page needs the
     # executable's extension (the exheader)
@@ -309,11 +336,14 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     # the save's sidecars (below), whose code also reads the launcher's cheats flag
     with_sidecar = player.exheader is not None and supports_beta_sidecar(code)
     # A 3DS title has the Cheats group behind that flag (More > Cheats turns it on and off without a new title), never
-    # by the settings' switch, which is the emulator's
-    cheats_gate = title_build and with_sidecar
-    shown = replace(settings, cheats_enabled=False) if title_build else settings
+    # by the settings' switch, which is the emulator's. So has a build
+    # for a recompiled game (Heavenfall for Android: its app writes the flag file before each start)
+    gated_build = title_build or port
+    cheats_gate = gated_build and with_sidecar
+    shown = replace(settings, cheats_enabled=False) if gated_build else settings
+    # (the row Kick (SELECT) only with Select's kick, part of the single-screen module)
     menu_options = [key for key in available_options(code, shown, title_build, cheats_gate=cheats_gate)
-                    if key not in off] if in_menu else []
+                    if key not in off and (screen_module or key != "select_kick")] if in_menu else []
     if not in_menu:
         notices.append(left_out("Mod Settings", "the cheats, the lock-on with L and holding A are left out",
                                 NEEDS_ROM if player.exheader is None else NOT_AVAILABLE))
@@ -321,6 +351,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     target_switch = "touchless_target" in menu_options
     damage = in_menu and "damage_numbers" in menu_options     # its layout and its page's option
     horn = in_menu and "horn_songs" in menu_options           # the Hunting Horn's songs: the same, on by default
+    # HUD Layout (interface/hud_elements/): the songs wherever they are, the minimap on an emulator only (every map
+    # layout goes in the mod), both with the card file's hooks
+    hud = available_elements(minimap=not title_build, horn=horn) if in_menu and supports_hud_elements(code) else ()
     world_sharpness = in_menu and "world_sharpness" in menu_options     # the World-style sharpness gauge: only code
     item_marks = in_menu and any(key in menu_options for key in ITEM_MARKS_OPTIONS)   # code and its texture
     # Change Appearance at every item box: its layout in the lobby's ARC and every town area's stage list, with the
@@ -340,7 +373,7 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
         notices.append(left_out("item wheel", "the C-stick does not use items", NOT_AVAILABLE))
     patch_interface_code = settings.hud_scale != HudScale.FULL or target_switch
     # the touch screen's menus on the top screen (interface/single_screen/executable/single_screen.py, single_screen.py)
-    single_screen = settings.single_screen and supports_single_screen(code)
+    single_screen = settings.single_screen and supports_single_screen(code, player.version.key, player.original)
     if settings.single_screen and not single_screen:
         notices.append(left_out("single screen", "the touch screen's menus stay on it", NOT_AVAILABLE))
     cheats = wants_cheats(settings) and supports_cheats(code)
@@ -360,10 +393,17 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     select_plain = (not screen_module and (layered or "skip_death_camera" in menu_options
                                            or "skip_monster_intro" in menu_options)
                     and supports_select_kick(code))
+    # Heavenfall for Android's switches: the START
+    # menu's frame reads the app's options file through the sidecars; the features it turns off or on read its answer
+    # (Layered Gear with what is its: the XX trades, the Meownster scraps, the looks by rank, the Rare Materials
+    # Exchange; the Jukebox and its MH XX songs; the quality-of-life module's rows, the item wheel and Change
+    # Appearance's L; the intro skip)
+    launcher = android and with_sidecar and in_menu
     # a new character starts at the arrival in Val Habar, without the prologue on the sand ship: the Caravaneer's
     # first talk, the registration and the caravan's tutorial stay the game's (gameplay/new_game_skip/new_game_skip.py;
-    # gui_presets.json install.intro_skip_stop)
-    intro = settings.skip_intro and supports_new_game_skip(code)
+    # gui_presets.json install.intro_skip_stop). An Android build has it always, with the quality-of-life module:
+    # the app's switch turns it on
+    intro = (settings.skip_intro or (launcher and settings.quality_of_life)) and supports_new_game_skip(code)
     if settings.skip_intro and not intro:
         notices.append(left_out("skip intro", "new games start with the prologue", NOT_AVAILABLE))
     exchange = layered and settings.rare_exchange and supports_rare_exchange(code)
@@ -398,7 +438,8 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     announce("write")
     output_dir = mod_folder(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    result = RunResult(output_dir=output_dir, seed=settings.seed, notices=notices, mod_title=game_mod_title(game))
+    result = RunResult(output_dir=output_dir, seed=settings.seed, notices=notices, version_gaps=version_gaps,
+                       mod_title=game_mod_title(game))
     # the models of MH XX's looks (a pack of archives), and the Felynes' looks: the game's own, and MH XX's
     made_from_xx: dict[str, tuple[str, ...]] = {}    # the MH XX files each archive was made from (xx_sources)
     if prepared:
@@ -406,7 +447,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     else:
         remove_pack_files(output_dir)
     felynes = felyne_looks.run_catalog(RomFS(game).exists if layered else None,
-                                       RomFS(xx_rom).exists if prepared else None)
+                                       RomFS(xx_rom).exists if prepared else None,
+                                       xx_names=felyne_pack.xx_felyne_names(RomFS(xx_rom))
+                                       if prepared and game_layout.current().untranslated else None)
     felyne_looks_pack = felyne_looks.convert_looks(RomFS(xx_rom), RomFS(game), felynes) if felynes else None
     felyne_pack.remove_files(output_dir)
     code_packs.remove_files(output_dir)     # the code packs of an earlier run (written with the executable)
@@ -418,7 +461,7 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     screen_offsets, engine_table, anchors = write_interface_files(
         result, RomFS(game), settings, patch_interface_code, single_screen, in_menu, target_switch, layered, exchange,
         gen_looks, added.texts if added else None, felynes, damage, horn, tree, wheel, item_marks, box_appearance,
-        appearance_peek)
+        appearance_peek, "minimap" in hud)
     jukebox_plan = None
     if with_jukebox:    # on what the interface left in the lobby's ARCs; the game's own songs and the shipped ones
         game_files = RomFS(game)
@@ -443,35 +486,46 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
             or jukebox_plan is not None or with_sidecar or added or title_build or probe is not None):
         remove_exefs(output_dir)  # nothing to patch; a patch left by an earlier run would still be applied
         port_manifest.remove(output_dir)
+        write_app_rows(output_dir, None)
     else:
+        rows_file = None
         with session.recording(notes):
             patched = added.code if added else code
             if materials:   # the Wyporium's trades of XX's new materials (gameplay/wyporium/trades.py)
-                patched = patch_trades(patched, materials, by_rank=settings.layered_by_rank)
+                patched = patch_trades(patched, materials, by_rank=settings.layered_by_rank, launcher=launcher)
             book = added.book if added else None    # the new items by name
             item_ids = {book.english[key]: item for key, item in book.ids.items()} if book else None
             if intro:       # the character creation's last call
-                patched = patch_new_game_skip(patched, prologue_only=presets.intro_skip_stop() == "arrival")
+                patched = patch_new_game_skip(patched, prologue_only=presets.intro_skip_stop() == "arrival",
+                                              launcher=launcher)
             if layered:
                 if felyne_looks_pack:
                     patched = felyne_pack.patch_executable(patched, felyne_looks_pack.needs)
                 # the page's Layered Gear row (its place: the block reads that value) shows or hides the looks
                 switch = OPTION_IDS["layered_looks"] if in_menu and "layered_looks" in menu_options else None
                 patched = patch_layered_equipment(patched, gen=gen_looks, felynes=felynes, item_ids=item_ids,
-                                                  by_rank=settings.layered_by_rank, switch=switch)
+                                                  by_rank=settings.layered_by_rank, switch=switch, launcher=launcher)
                 if materials and materials.expedition:
                     # the run has XX's looks, so it has the foreign scraps: each Meownster Hunters expedition
                     # brings one more
-                    patched = patch_meownster_scrap(patched, materials.expedition, materials.scrap_ids())
+                    patched = patch_meownster_scrap(patched, materials.expedition, materials.scrap_ids(),
+                                                    launcher=launcher)
             if exchange:
-                patched = patch_rare_exchange(patched, item_ids=item_ids)
+                patched = patch_rare_exchange(patched, item_ids=item_ids, launcher=launcher)
             if select_start or select_plain:
-                patched = patch_select_kick(patched, plain=select_plain)
+                kick_row = OPTION_IDS["select_kick"] if select_start and "select_kick" in menu_options else None
+                patched = patch_select_kick(patched, plain=select_plain, option=kick_row)
             if wheel:       # its blocks, its picture's entry and its screens, which the page's Radial Menu row opens
-                patched = patch_radial_menu(patched)
+                patched = patch_radial_menu(patched, launcher=launcher)
             if in_menu:
+                # an Android build's: the quality-of-life module's rows, which the launcher's options can take off
+                module = presets.modules().get("quality_of_life", ()) if launcher else ()
                 patched = patch_mod_options(patched, settings, menu_options, aspect=settings.aspect_on, wheel=wheel,
-                                            cheats_gate=cheats_gate)
+                                            cheats_gate=cheats_gate, launcher=launcher, module=module,
+                                            hud=hud)
+                # the app's Mod Settings: the page's rows and the mailbox the game keeps for it (app_rows.py)
+                rows_file = app_rows(settings, menu_options, wheel=wheel, cheats_gate=cheats_gate,
+                                     module=module) if launcher else None
             if appearance_peek:     # the hunter edit's calls of its View Mode, to the block patch_mod_options placed
                 patched = patch_appearance_peek(patched, peek_word)
             if tree:        # the START menu's row chooses the view: its gates stand before the tree's entries
@@ -479,7 +533,11 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
             if cheats:
                 patched = patch_cheats(patched, settings, anchors=anchors)
             if patch_interface_code:
-                patched = patch_interface(patched, settings.hud_scale.factor, target_switch, target_switch,
+                face = target_switch and supports_target_face(patched)
+                if target_switch and not face:  # the version loads the stage map another way: the switch stays
+                    notices.append(left_out("target face", "the target switch works, the face is not shown on the top "
+                                            "screen", NOT_AVAILABLE))
+                patched = patch_interface(patched, settings.hud_scale.factor, target_switch, face,
                                           settings.hud_edge, gated=target_switch)
                 result.interface_patched = True
             if single_screen:
@@ -489,7 +547,7 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
             if box_appearance and supports_stage_lists(patched):
                 patched = patch_stage_lists(patched)
             if jukebox_plan is not None:    # the Jukebox's engine, the card's hooks and the house Felyne's menu
-                patched = jukebox.patch_executable(patched, jukebox_plan)
+                patched = jukebox.patch_executable(patched, jukebox_plan, launcher=launcher)
             if with_sidecar:    # after the layered store's and the Jukebox's card hooks: it splits what they wrote
                 patched = patch_beta_sidecar(patched)
             if damage:     # after the target face: its loader and freer hooks go on to the face's
@@ -500,6 +558,9 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                 patched = patch_world_sharpness(patched)
             if item_marks:          # another one; no ported monsters' items in this edition
                 patched = patch_item_marks(patched, ported=False)
+            # HUD Layout: its data and the card file's hooks (its code is in patch_mod_options' block), the minimap's
+            # frame another entry of the same hooks
+            patched = patch_hud_elements(patched, hud, settings.hud_scale.factor, settings.hud_edge)
             if prepared:    # the executable's tables for the pack's models
                 patched = patch_executable(patched, prepared.needs)
             if title_build:     # the installed title's: the game data as `rom:`, its own RomFS first
@@ -509,11 +570,11 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
             patched = pack_loader.patch_run(patched, notes, probe.layout if probe is not None else None)
             # the heap sizes at boot, made for the executable's end: last of its patches (docs/how_it_works.md, "The
             # executable"); a probe's diagnostics after it come out of the root heap's margin
-            patched = patch_memory_boot(patched, extensible=player.exheader is not None)
+            patched = patch_memory_boot(patched, extensible=player.exheader is not None, version=player.version.key)
             if probe is not None:
                 patched = probe.patch(patched)
             else:
-                check_rows_current(patched, extensible=player.exheader is not None)
+                check_rows_current(patched, extensible=player.exheader is not None, version=player.version.key)
         # The patches carried onto the player's own executable, and the whole code.bin written with his game's
         # exheader (extended when a block is in the extension)
         built = player.carry(patched, notes, probe.layout if probe is not None else None)
@@ -523,11 +584,13 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
             port_manifest.write(output_dir, built.code, player.original, player.version.key, images=built.packs)
         else:
             port_manifest.remove(output_dir)    # an earlier run's: it names that run's code
+        write_app_rows(output_dir, rows_file)   # an Android build's (None: an earlier run's removed)
         result.game_version = player.version.key
         result.packs = built.packs
         result.pack_paths = code_packs.write_files(output_dir, built.packs)    # read from `rom:` (`mod:` in a title)
     result.settings_path = output_dir / f"settings_{settings.seed}.json"
     save_run(result.settings_path, settings, record or RunRecord())
+    mh4g_english.write_missing(game, output_dir)    # MH4G in English: the archives the run did not write
     return result
 
 

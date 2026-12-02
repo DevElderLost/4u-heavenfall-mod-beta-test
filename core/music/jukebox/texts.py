@@ -18,8 +18,9 @@ import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
-from core.music.jukebox.catalogue import LANGUAGES, Catalogue, Track, map_names, message_reader, track_names
+from core.music.jukebox.catalogue import Catalogue, Track, map_names, message_reader, track_names
 
 MENU_FILE = CURATED_DIR / "jukebox_menu.json"
 # The menu's messages, in the order of jukebox.h's JM_* (jukebox_data.messages)
@@ -94,17 +95,18 @@ def wide_texts(catalogue: Catalogue, curated: Mapping | None = None) -> list[tup
 
     sizes = [sum(t.category == c.key and not t.retired for t in catalogue.tracks) for c in catalogue.categories]
     widest = str(max([catalogue.limits["tracks"], *sizes]))
-    for lang in LANGUAGES:
-        check("line", lang, texts["line"][lang], widths["line"])
+    pick = game_layout.pick
+    for lang in game_layout.languages():
+        check("line", lang, pick(texts["line"], lang), widths["line"])
         check("number", lang, widest, widths["number"])
         for key in menu["rows"]:
             for width in (widths["row"], widths["title"]):
-                check(key, lang, _filled(key, texts[key][lang], catalogue), width)
+                check(key, lang, _filled(key, pick(texts[key], lang), catalogue), width)
         for category in catalogue.categories:
             for width in (widths["row"], widths["title"]):
-                check(f"category:{category.key}", lang, category.name[lang], width)
+                check(f"category:{category.key}", lang, pick(category.name, lang), width)
         for key in menu["help"]:
-            lines = texts[key][lang].split("\n")
+            lines = pick(texts[key], lang).split("\n")
             if len(lines) > widths["help"]["lines"]:
                 found.append((key, lang, len(lines), widths["help"]["lines"]))
             for line in lines:
@@ -131,9 +133,9 @@ def menu_messages(lang: str, catalogue: Catalogue, lists: Sequence[tuple[str, Se
     `names`: {track id: {language: name}}."""
     menu = load_menu(curated)
     row, cut = menu["widths"]["row"], menu["cut"]
-    out = [menu["texts"][key][lang] for key in TEXT_KEYS]
+    out = [game_layout.pick(menu["texts"][key], lang) for key in TEXT_KEYS]
     by_key = {c.key: c for c in catalogue.categories}
-    out += [cut_to(by_key[key].name[lang], row, cut) for key, _members in lists]
+    out += [cut_to(game_layout.pick(by_key[key].name, lang), row, cut) for key, _members in lists]
     out += [cut_to(names[t.id][lang], row, cut) for _key, members in lists for t in members]
     return out
 
@@ -168,7 +170,7 @@ def add_messages(arc: bytes, lang: str, messages: Sequence[str], first: int) -> 
 
 def room_paths() -> list[str]:
     """Every copy of Room_s the game reads (RomFS paths)."""
-    return [f"{lang}/data/{arc}" for lang in LANGUAGES for arc in ROOM_ARCS]
+    return [game_layout.lang_arc(lang, arc) for lang in game_layout.languages() for arc in ROOM_ARCS]
 
 
 def jukebox_menu_texts(read: Callable[[str], bytes], catalogue: Catalogue, tracks: Iterable[Track],
@@ -183,7 +185,7 @@ def jukebox_menu_texts(read: Callable[[str], bytes], catalogue: Catalogue, track
     raw = {path: read(path) for path in room_paths()}
     counts = set()
     for path, arc in raw.items():
-        lmd = _room(arc, path.split("/")[0])[2]
+        lmd = _room(arc, game_layout.split_lang_arc(path)[0])[2]
         if lmd is None:
             raise MenuTextError(f"no {ROOM_STEM} in {path}")
         counts.add(lmd.message_count)
@@ -193,7 +195,7 @@ def jukebox_menu_texts(read: Callable[[str], bytes], catalogue: Catalogue, track
     first = counts.pop()
     files = {}
     for path, arc in raw.items():
-        lang = path.split("/")[0]
+        lang = game_layout.split_lang_arc(path)[0]     # MH4G: data/core_lobby.arc is jpn's
         files[path] = add_messages(arc, lang, menu_messages(lang, catalogue, lists, names, curated), first)
     categories, at = [], 0
     for index, (_key, group) in enumerate(lists):

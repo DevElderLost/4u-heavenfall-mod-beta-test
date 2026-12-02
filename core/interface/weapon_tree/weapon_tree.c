@@ -10,6 +10,9 @@
  *                                        state byte becomes 7; the forge's own entry (0x9ADC1C) runs on in every case
  *   weapon_tree_smithy_update  0x9AD684  word 7 of the Smithy's state jump table (0x9AD668), which the game never sets:
  *                                        weapon_tree_update every frame of state 7, then the switch's end (0x9AE280)
+ *   weapon_tree_smithy_frame   0x9AE280  "ldr r0, [r7]", the first instruction of FUN_009ad59c's state switch's end, every
+ *                                        frame: the preload's slice in the Smithy's menus (preload_frame), then that
+ *                                        load
  *   weapon_tree_smithy_end     0x9BB1B4  FUN_009bb1ac's first call (the Smithy's end): the tree taken down first
  *   weapon_tree_upgrade        0x9BDC70  "bl FUN_00a02048" of Upgrade's A on a box weapon: the tree on that copy
  *                                        (weapon_tree_from_box), else the game's list
@@ -29,6 +32,7 @@
  */
 
 #include "weapon_tree.h"
+#include "../../game/executable/save_layout.h"     /* SAVE_DATA, SAVE_OBJ: the save object's places, by version */
 
 /* ----- the game's calls ----------------------------------------------------------------------------------- */
 
@@ -151,9 +155,8 @@ extern const u32 materials_groups[];   /* ui402's groups: the materials box */
 #define RECIPE_SHORT 0x08
 #define GEAR_HAD 0               /* FUN_00c1fe40's arrays */
 #define GEAR_NEW 2
-#define SAVE_DATA 0x5C           /* the save object: its data, */
-#define SAVE_MONEY 0x90          /* zenny, */
-#define SAVE_WORN 0x9C           /* the weapon worn's reference (as FUN_00a38488 reads it) */
+#define SAVE_MONEY SAVE_OBJ(0x90)    /* zenny, */
+#define SAVE_WORN SAVE_OBJ(0x9C)     /* the weapon worn's reference (as FUN_00a38488 reads it) */
 #define BOX_AT 0x173E            /* the save data: the equipment box, a reference a slot */
 #define REF_SIZE 0x1C            /* a reference: + 0 type, + 2 id */
 #define REF_ID 2
@@ -409,8 +412,9 @@ static void read_weapons(void)
     }
 }
 
-/* The children of real weapons, and the create recipes: listed by the forge, payable now. */
-static void read_links(u32 obj)
+/* The children of real weapons, and the create recipes: listed by the forge, payable now. The answers of the table's
+   first `kept` recipes are the preload's (preload_kept), the others asked now. */
+static void read_links(u32 obj, u32 kept)
 {
     u16 kids[UPGRADE_KIDS];
     for (u32 id = 0; id < S->count; id++) {
@@ -423,7 +427,7 @@ static void read_links(u32 obj)
     u32 index = 0;
     for (const u8 *recipe; (recipe = class_recipe(&index)) != 0; index++) {
         struct weapon *w = &S->w[rd16(recipe + RECIPE_ID)];
-        u32 state = recipe_state(obj, S->type, index, 0);
+        u32 state = index < kept ? P->answer[index] : recipe_state(obj, S->type, index, 0);
         w->info |= I_RECIPE;
         if (!(state & RECIPE_HIDDEN))
             w->flags |= W_LISTED;
@@ -1788,6 +1792,90 @@ static __attribute__((noinline)) void keys(u32 obj, u8 *st)
     }
 }
 
+/* ----- the preload -------------------------------
+ * The class's A built the whole tree in its frame, and FUN_009be7bc's answers for the class's create recipes were most
+ * of it (each counts the materials in the item box and the pouch and the box's free slots). Every frame of the
+ * Smithy's two menus (the end of its state switch) answers the table's next recipes, a curated slice, whatever their
+ * class; the A takes the answers kept and asks the rest at once. The answers read only the save data: its byte 0x18
+ * and the money, the item and equipment boxes, the pouch, the items obtained once, and the box's slots (FUN_009be7bc,
+ * FUN_009e6c3c, FUN_00c21b18, FUN_00c22978, FUN_00c1bef8, read instruction by instruction). Their sums are taken when
+ * the answers begin and again at the A: any change since (a purchase, Upgrade, anything) has every answer asked anew. */
+
+#define STATE_SMITHY 1           /* the Smithy's states: its own menu (STATE_MENU the class menu) */
+#define SUM_RANGES 4
+/* the save data's ranges the answers read, as words (data and save 4-aligned) */
+static const u16 sum_ranges[SUM_RANGES][2] = {
+    {0x18, 0x38},                /* the byte 0x18 (FUN_002f221c's kind), the money at 0x34 */
+    {0x15C, 0xBB50},             /* the item box (0x15E, 1400 x 4) and the equipment box (0x173E, 1500 x 0x1C) */
+    {0xCAF4, 0xCB74},            /* the pouch: 32 x 4 */
+    {0xF220, 0xF314},            /* the items obtained once: a bit each, items 1 to 0x790 */
+};
+
+/* Two sums of the inputs (the second of the first's running values, so a word moved changes it), and the box's slots */
+static void inputs_sum(u32 *sum)
+{
+    const u8 *data = save_data();
+    u32 a = box_slots(save_control, data), b = a;
+    for (u32 r = 0; r < SUM_RANGES; r++) {
+        const u32 *p = (const u32 *)(data + sum_ranges[r][0]), *end = (const u32 *)(data + sum_ranges[r][1]);
+        for (; p < end; p++) {
+            a += *p;
+            b += a;
+        }
+    }
+    sum[0] = a;
+    sum[1] = b;
+}
+
+/* The answers kept for this moment: how many of the table's first recipes, none when the inputs changed since they
+   began (then the menus begin anew). */
+static u32 preload_kept(void)
+{
+    u32 sum[2];
+    if (P->phase == P_IDLE)
+        return 0;
+    inputs_sum(sum);
+    if (sum[0] != P->sum[0] || sum[1] != P->sum[1]) {
+        P->phase = P_IDLE;
+        return 0;
+    }
+    return P->next;
+}
+
+/* Every frame of the Smithy, at the end of its state switch. Its two menus: the first frame takes the sums, each next
+   one answers a slice. Any other screen: answers begun are dropped (begun anew back in the menus), answers finished
+   stay (Upgrade's way into the tree takes them; the sums check them). A recipe of a weapon class answers as the forge
+   asks it (its own type), one of no weapon (an id past its class) 0, never taken. */
+static __attribute__((noinline)) void preload_frame(u32 obj, const u8 *st)
+{
+    if (st[0] != STATE_SMITHY && st[0] != STATE_MENU) {
+        if (P->phase == P_RUN)
+            P->phase = P_IDLE;
+        return;
+    }
+    if (P->phase == P_DONE)
+        return;
+    if (P->phase == P_IDLE) {
+        inputs_sum(P->sum);
+        P->next = 0;
+        P->phase = P_RUN;
+        return;
+    }
+    for (u32 n = WD->preload_recipes; n; n--) {
+        u32 index = P->next;
+        const u8 *recipe = index < PRELOAD_RECIPES ? create_recipe(equipment_control, RECIPE_WEAPON, index) : 0;
+        if (!recipe || recipe[0] == RECIPE_END) {
+            P->phase = P_DONE;
+            return;
+        }
+        u32 type = recipe[0];
+        P->answer[index] = type >= FIRST_TYPE && type < FIRST_TYPE + CLASSES
+                           && rd16(recipe + RECIPE_ID) < weapon_count(equipment_control, type)
+                           ? recipe_state(obj, type, index, 0) : 0;
+        P->next = index + 1;
+    }
+}
+
 /* ----- the entries ------------------------------------------------------------------------------------------ */
 
 /* A weapon class chosen in Forge Weapons (st + 7 its equipment type): the tree read and placed; 1 if it has a row, and
@@ -1801,7 +1889,7 @@ static __attribute__((noinline)) u32 enter(u32 obj, u8 *st)
     if (S->type < FIRST_TYPE || S->type >= FIRST_TYPE + CLASSES)
         return 0;
     read_weapons();
-    read_links(obj);
+    read_links(obj, preload_kept());
     read_box();
     read_upgrades();
     discover();
@@ -1880,10 +1968,12 @@ __attribute__((noinline, optimize("no-jump-tables"))) static void update(u32 obj
     }
 }
 
-/* The Smithy ends (FUN_009bb1ac), also closed by force while state 7 is on: our groups hidden and the screen closed, so
-   nothing of the tree stays up on the next screen. Nothing else: the game is tearing the Smithy down itself. */
+/* The Smithy ends (FUN_009bb1ac), also closed by force while state 7 is on: the preload's answers dropped, our groups
+   hidden and the screen closed, so nothing of the tree stays up on the next screen. Nothing else: the game is tearing
+   the Smithy down itself. */
 static __attribute__((noinline)) void smithy_end(void)
 {
+    P->phase = P_IDLE;
     if (S->open == CLOSED)
         return;
     groups_show(0);
@@ -1968,6 +2058,11 @@ ARM void weapon_tree_update(u32 obj, u8 *st)
         new_pulse();
 }
 
+ARM void weapon_tree_preload_frame(u32 obj, const u8 *st)
+{
+    preload_frame(obj, st);
+}
+
 /* ----- the hooks -------------------------------------------------------------------------------------------- */
 
 __asm__(
@@ -1993,6 +2088,18 @@ __asm__(
     "   b       forge_join\n"
     /* "bl FUN_0027ff58" at 0x9BB1B4, FUN_009bb1ac's first call (the Smithy's end): the tree closed, then that call with
        the registers and the return as they were */
+    /* "ldr r0, [r7]" at 0x9AE280, the first instruction of the Smithy's state switch's end, every frame (bl): r4 = st,
+       r5 = obj, r7 = the address 0xEDBE90; r1-r3, r12 and lr kept (the stub's way back), the flags free. The preload's
+       frame, then that load */
+    "   .global weapon_tree_smithy_frame\n"
+    "weapon_tree_smithy_frame:\n"
+    "   push    {r0-r3, r12, lr}\n"
+    "   mov     r0, r5\n"
+    "   mov     r1, r4\n"
+    "   bl      weapon_tree_preload_frame\n"
+    "   pop     {r0-r3, r12, lr}\n"
+    "   ldr     r0, [r7]\n"
+    "   bx      lr\n"
     "   .global weapon_tree_smithy_end\n"
     "weapon_tree_smithy_end:\n"
     "   push    {r0-r3, r12, lr}\n"

@@ -66,9 +66,9 @@ static void page(HfSetupStep step) {
     switch (step) {
     case HF_SETUP_DUMP:
         put(v->heading, sizeof v->heading, T(HT_GUIDE_DUMP_TITLE));
-        put(v->state, sizeof v->state, T(HT_HOME_NEED_DUMP));
+        put(v->state, sizeof v->state, T(app.status.dump == DUMP_MH4G ? HT_HOME_DUMP_MH4G : HT_HOME_NEED_DUMP));
         v->tone = HF_TONE_WARN;
-        put(v->detail, sizeof v->detail, T(HT_GUIDE_DUMP_WHY));
+        put(v->detail, sizeof v->detail, T(app.status.dump == DUMP_MH4G ? HT_HOME_MH4G_HINT : HT_GUIDE_DUMP_WHY));
         gm9_copy(v);
         ui_button(v, T(HT_BTN_CHECK_AGAIN), W_CHECK, 1, 1);
         break;

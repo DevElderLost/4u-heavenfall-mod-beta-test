@@ -23,6 +23,7 @@ import struct
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from core.game.executable.canonical import TRAP
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, load_layout
 from core.equipment.tables import item_data as data
 from core.equipment.tables.item_data import FIRST_NEW_ID, MAX_NEW_ITEMS, RECORD_SIZE
@@ -79,6 +80,11 @@ def _word(code: bytes, at: int) -> int:
     return struct.unpack_from("<I", code, at - BASE_ADDRESS)[0]
 
 
+def _absent(code: bytes, at: int) -> bool:
+    """A table word the version of `code` has not (item_data.TABLE_WORDS_ABSENT): the trap word of its image."""
+    return at in data.TABLE_WORDS_ABSENT and _word(code, at) == TRAP
+
+
 def _put(code: bytearray, at: int, value: int) -> None:
     struct.pack_into("<I", code, at - BASE_ADDRESS, value)
 
@@ -99,7 +105,7 @@ def supports_new_items(code: bytes) -> bool:
     """True if the update's executable still has what `patch_items` changes: the pool words of the table, the two
     bounds, the first instructions of the bit array's readers and the words of the two junk-id fixes."""
     try:
-        return all(_word(code, at) == data.ITEM_TABLE for at in data.TABLE_WORDS) \
+        return all(_word(code, at) == data.ITEM_TABLE or _absent(code, at) for at in data.TABLE_WORDS) \
             and _word(code, data.NAME_BOUND[0]) == data.NAME_BOUND[1] \
             and _word(code, data.POUCH_BOUND[0]) == data.POUCH_BOUND[1] \
             and _word(code, data.OBTAINED_GET) == data.OBTAINED_GET_FIRST \
@@ -150,7 +156,8 @@ def patch_items(code: bytes, records: Sequence[ItemRecord | None], layout: Layou
     table = bytearray(code[_TABLE_OFFSET:_TABLE_OFFSET + data.ITEM_COUNT * RECORD_SIZE]) + packed
     layout.place(out, "item_table", bytes(table).ljust(data.TABLE_BYTES, b"\0"))
     for at in data.TABLE_WORDS:
-        _put(out, at, layout.address("item_table"))
+        if not _absent(code, at):
+            _put(out, at, layout.address("item_table"))
     for at, original in (data.NAME_BOUND, data.POUCH_BOUND):
         _put(out, at, _bound(original))
     for at, _, word in data.ID_PATCHES:

@@ -1,0 +1,126 @@
+{
+  "description": "MH XX's gimmick motions on the pack's weapons whose gimmick type MH4U has no motions for (core/equipment/mhgen/xx_gimmick.py builds the executable's table from this; core/equipment/mhgen/xx_gimmick.c plays it). Per MH4U class name: exclude, the hunter's weapon-list slots whose XX motion has another length than MH4U's hunter motion (the weapon plays slot 1 instead); clamp, those whose length differs by two frames (played at the hunter's frame, held at the motion's last); rules, XX's per-kind code (FUN_00a26288) as rows: on code layer 2 or 3 of sub-model sub (0 the main one), for the gimmick types listed (or every type but except_types), the first row that matches plays its slot; none matching, the layer plays nothing. A row matches when the hunter plays one of motions on the weapon list (none listed: any motion), at a frame from <= f < below (after: f > after), with every condition of when and, with by_charge, the charge level the slot is given for. Conditions: drawn, sheathed (FUN_00b08520), charging (the hammer's charge timer, W + 0x170 > 0), cooling (the Gunlance's Wyvern's Fire cooling, W + 0x5C > 0), clip_empty, clip_loaded (the bowgun's loaded shots, W + 0x514). charging, cooling and the clip are not sent online: their rows are skipped for the other hunters, and so is every row of a group marked local (the other branch of such a test). sub: the sub-model (default 0). play: the slot; clear: the layer plays nothing; keep: it goes on with what it plays. sync: the slot plays at the hunter's frame, held at the slot's last (else from frame 0 when it starts, on the gimmick's clock, looping as the motion says). Slots: the hunter's are decimal (XX's motion id less 5000), the code slots hexadecimal. display: XX's refinements of a weapon's display states by its display type (a pwl record's byte 4), as rows for the types listed: the first row that matches changes the frame's states (XX's state numbers) before their records apply. A row matches when every state of while is on, the hunter plays one of motions on the weapon list (none listed: any), at a frame below below (at or below through), and with off_back the weapon is not on the back; then the states of off go off, those of on on, and with by_charge the state given for the hammer's charge level (W + 0x174, sent online).",
+  "classes": {
+    "ham": {
+      "exclude": [],
+      "clamp": [103],
+      "rules": [
+        {"types": [13], "layer": 3, "description": "FUN_00a26288 kind 3, type 0xD (the flags of FUN_00a2c440 by the hunter's motion and frame, then the charge level: 0 slot 0xEE, 1 and 2 0xEF, 3 0xF0)", "rows": [
+          {"motions": [103, 131, 132, 133, 147, 148, 152, 157, 158, 234], "when": ["drawn", "charging"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}},
+          {"motions": [104], "below": 28, "when": ["drawn"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}},
+          {"motions": [106], "below": 95, "when": ["drawn"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}},
+          {"motions": [111], "below": 24, "when": ["drawn"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}},
+          {"motions": [136], "below": 20, "when": ["drawn"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}},
+          {"motions": [186], "below": 111, "when": ["drawn"], "by_charge": {"0": "0xEE", "1": "0xEF", "2": "0xEF", "3": "0xF0"}}
+        ]}
+      ],
+      "display": [
+        {"types": [6, 7], "description": "FUN_00a2c440, display types 6 and 7: drawn and not charging (state 9), during the swings below their frames, the charge state of the hammer's charge level (MH4U's own mode 5 has the same windows); 185-191 are motions MH4U's hunter lacks", "rows": [
+          {"motions": [103], "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [106], "below": 90, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [111], "below": 36, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [135], "below": 24, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [136], "below": 34, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [153], "below": 14, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [185, 189], "below": 30, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [186], "below": 111, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [190], "below": 24, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}},
+          {"motions": [191], "below": 54, "while": [9], "off": [9], "by_charge": {"0": 10, "1": 11, "2": 12, "3": 12}}
+        ]}
+      ]
+    },
+    "two": {
+      "exclude": [],
+      "clamp": [],
+      "rules": [],
+      "display": [
+        {"types": [7], "description": "FUN_00a2e5b4, display type 7 (Great Sword 177 alone in the pack; XX tests that model for the first four rows, and its list-7 motion 7051 below 156 is left out): drawn below the frame the blade reaches the back, sheathed from it; sheathed and off the back during the draw attacks 3 and 9, drawn. 95 and 252 are motions MH4U's hunter lacks", "rows": [
+          {"motions": [95], "below": 58, "on": [1, 9], "off": [0]},
+          {"motions": [95], "on": [0], "off": [1, 9]},
+          {"motions": [252], "below": 106, "on": [1, 9], "off": [0]},
+          {"motions": [252], "on": [0], "off": [1, 9]},
+          {"motions": [3, 9], "while": [0], "off_back": true, "on": [1, 9], "off": [0]}
+        ]}
+      ]
+    },
+    "sou": {
+      "exclude": [],
+      "clamp": [],
+      "rules": [],
+      "display": [
+        {"types": [4], "description": "FUN_00a2e1d4, display type 4: drawn, at the start of motions 2 and 105, the sheathed look (state 0, not 1 nor the demon state 0x18); sheathed and off the back during 255 (a motion MH4U's hunter lacks), drawn", "rows": [
+          {"motions": [2], "through": 22, "while": [1], "on": [0], "off": [1, 24]},
+          {"motions": [105], "through": 10, "while": [1], "on": [0], "off": [1, 24]},
+          {"motions": [255], "while": [0], "off_back": true, "on": [1], "off": [0]}
+        ]}
+      ]
+    },
+    "lan": {
+      "exclude": [119],
+      "clamp": [],
+      "rules": [
+        {"types": [5, 9], "layer": 3, "description": "FUN_00a26288 kind 4 (the Lance), types 5 and 9", "rows": [
+          {"motions": [60, 102, 149, 150, 152, 154, 222, 233], "play": "0xEE"},
+          {"motions": [120], "after": 40, "play": "0xEE"},
+          {"motions": [121], "below": 25, "play": "0xEE"},
+          {"motions": [103, 112], "play": "0xEF"},
+          {"motions": [121], "from": 25, "play": "0xEF"}
+        ]}
+      ]
+    },
+    "gun": {
+      "exclude": [],
+      "clamp": [],
+      "rules": [
+        {"except_types": [11], "layer": 3, "description": "FUN_00a26288 kind 0xC (the Gunlance), every type but 0xB", "rows": [
+          {"motions": [118], "play": "0xF0"}
+        ]},
+        {"except_types": [11], "layer": 2, "local": true, "description": "the player's flag 0x1000 (vt + 0x1AC) is MH4U's Wyvern's Fire cooling", "rows": [
+          {"when": ["cooling"], "play": "0xEE"},
+          {"play": "0xEF"}
+        ]}
+      ]
+    },
+    "bow": {
+      "exclude": [122, 123, 124, 125],
+      "clamp": [5],
+      "rules": [
+        {"layer": 2, "description": "FUN_00a25df0 (kind 0xE, the bow), every type", "rows": [
+          {"motions": [5, 60], "play": "0xEE"}
+        ]}
+      ]
+    },
+    "hbg": {
+      "exclude": [],
+      "clamp": [],
+      "rules": [
+        {"layer": 2, "description": "FUN_00a26288 kind 6, the Heavy Bowgun (class 4), every type", "rows": [
+          {"motions": [104, 130, 151, 153, 181], "when": ["drawn"], "clear": true},
+          {"motions": [101, 105, 108, 121, 141, 144, 178], "when": ["drawn"], "keep": true},
+          {"motions": [2, 199], "when": ["drawn", "clip_empty"], "play": "0xF1", "sync": true},
+          {"motions": [2, 199], "when": ["drawn", "clip_loaded"], "play": "0xF0", "sync": true},
+          {"motions": [195, 252], "when": ["drawn", "clip_empty"], "play": "0xF3", "sync": true},
+          {"motions": [195, 252], "when": ["drawn", "clip_loaded"], "play": "0xF2", "sync": true},
+          {"when": ["drawn", "clip_empty"], "play": "0xF8"},
+          {"when": ["drawn", "clip_loaded"], "play": "0xF9"},
+          {"motions": [3, 95, 195, 252], "when": ["sheathed", "clip_empty"], "play": "0xF3", "sync": true},
+          {"motions": [3, 95, 195, 252], "when": ["sheathed", "clip_loaded"], "play": "0xF2", "sync": true},
+          {"motions": [9], "when": ["sheathed", "clip_empty"], "play": "0xF5", "sync": true},
+          {"motions": [9], "when": ["sheathed", "clip_loaded"], "play": "0xF4", "sync": true},
+          {"motions": [196], "when": ["sheathed"], "play": "0xF9"}
+        ]},
+        {"types": [3], "layer": 3, "description": "type 3: slot 0xE6 while FUN_00a2ee84's first flag (drawn, and the draw and sheathe motions' frames)", "rows": [
+          {"motions": [233], "when": ["drawn"], "clear": true},
+          {"when": ["drawn"], "play": "0xE6"},
+          {"motions": [196, 252], "when": ["sheathed"], "play": "0xE6"},
+          {"motions": [95], "below": 110, "when": ["sheathed"], "play": "0xE6"},
+          {"motions": [195], "below": 103, "when": ["sheathed"], "play": "0xE6"},
+          {"motions": [255], "from": 20, "below": 324, "when": ["sheathed"], "play": "0xE6"}
+        ]}
+      ]
+    },
+    "swo": {"exclude": [], "clamp": [4], "rules": []},
+    "axe": {"exclude": [], "clamp": [4, 157], "rules": []},
+    "hue": {"exclude": [], "clamp": [108, 109, 110], "rules": []}
+  }
+}

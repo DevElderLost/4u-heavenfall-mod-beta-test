@@ -29,9 +29,10 @@ import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from core.game.files.text import common_texts
+from core.game.files import game_layout
+from core.game.files.text import common_texts, japanese
 from core.game.files.text.common_texts import (  # noqa: F401  (re-exported: the callers import them from here)
-    COMMON_ARC, LANGUAGES, CommonTextError, Texts, common_text_paths, complete_texts, remove_common_text_files,
+    LANGUAGES, CommonTextError, Texts, common_arc, common_text_paths, complete_texts, remove_common_text_files,
 )
 from core.game.files.text.lmd import Lmd
 from core.equipment.new_gear.gear_descriptions import HUNTER_LISTS
@@ -63,6 +64,8 @@ class TextList:
 
 DESCRIPTION_WIDTH = 38    # characters of a description's line (the game's lists hold 38; one string in 39)
 ARMOR_NAME, WEAPON_NAME, FELYNE_NAME, ITEM_NAME = 25, 23, 23, 24   # the longest names of the game's lists
+JAPANESE_NAME = 20          # MH4G's Japanese lists (items, Felyne pieces): their longest name, in cells
+JAPANESE_DESCRIPTION = 28   # MH4G's Japanese item and Felyne descriptions: their widest line, in cells
 
 # What a name may be, per kind of list and language: (characters, width) of the longest name MH4U's own lists hold
 # (measured over every retail name of the lists of the kind; tests/equipment/new_gear/test_new_texts.py recomputes it
@@ -131,21 +134,27 @@ _ADVANCE = {**dict(zip("abcdefghijklmnopqrstuvwxyz", _LOWER)), **dict(zip("ABCDE
                "«": 556, "»": 556, "º": 365, "ª": 365, "¿": 611, "¡": 333}}
 
 
+_EAST_ASIAN = {"W": 1000, "F": 1000, "H": 500}     # a Japanese text's characters: font_jpn's full and half advances
+
+
 def name_width(text: str) -> int:
     """The estimated width of `text` in 1/1000 em (Helvetica's advances; an accented letter counts as its base
-    letter). Only to compare names with the game's own (`NAME_LIMITS`), not pixels."""
+    letter; a Japanese full-width character is a whole em, a half-width one half). Only to compare names with the
+    game's own (`NAME_LIMITS`), not pixels."""
     total = 0
     for char in text:
         base = char if char in _ADVANCE else unicodedata.normalize("NFD", char)[0]
-        total += _ADVANCE.get(base, 600)
+        total += _ADVANCE.get(base) or _EAST_ASIAN.get(unicodedata.east_asian_width(char), 600)
     return total
 
 
 def name_fits(kind: str, lang: str, name: str) -> bool:
     """Whether `name` is no longer than the longest name of the game's lists of `kind` ("item", "weapon", "armor" or
     "felyne") in `lang`, in characters and in width."""
-    chars, width = NAME_LIMITS[kind][lang]
     name = name.strip()
+    if japanese.is_japanese(name):
+        return japanese.cells(name) <= JAPANESE_NAME
+    chars, width = NAME_LIMITS[kind][game_layout.rules_language(lang)]
     return len(name) <= chars and name_width(name) <= width
 
 
@@ -153,23 +162,36 @@ def fit_name(name: str, limit: int, width: int | None = None, lang: str = "eng")
     """`name` in `limit` characters (and, with `width`, `name_width` units) in language `lang`: a filler word dropped,
     the monster's name abbreviated, then the longest words cut right after a syllable with a dot (`name_cut`). The rank
     suffix and a "+" (short words) are kept. Cuts the games' own texts made inside a syllable are written in full
-    first."""
+    first. A Japanese name (MH XX's own, for MH4G's Japanese text) is measured in cells against MH4G's longest
+    (JAPANESE_NAME) and, too long, loses its end."""
+    if japanese.is_japanese(name):
+        return japanese.cut_cells(name.strip(), JAPANESE_NAME)
+
     def fits(text: str) -> bool:
         return len(text) <= limit and (width is None or name_width(text) <= width)
+    lang = game_layout.rules_language(lang)
     return name_cut.fit(name_cut.expand(name.strip(), lang), lang, fits)
 
 
 def tidy_names(names: Mapping[str, str], kind: str) -> dict[str, str]:
     """`names` ({language: name}) of a piece of `kind` ("item", "weapon", "armor" or "felyne") fitted to the game's box
     in each language (`NAME_LIMITS`): a name that already fits stays."""
-    return {lang: fit_name(text, *NAME_LIMITS[kind][lang], lang=lang) if lang in NAME_LIMITS[kind] else text
-            for lang, text in names.items()}
+    rules = game_layout.rules_language
+    return {lang: fit_name(text, *NAME_LIMITS[kind][rules(lang)], lang=lang) if rules(lang) in NAME_LIMITS[kind]
+            else text for lang, text in names.items()}
 
 def fit_description(text: str, width: int = DESCRIPTION_WIDTH, lines: int = 3) -> str:
     """A description as the game stores it: lines joined with "\\n" (MH Generations' use "\\r\\n"), at most `lines`
-    of `width` characters. A text whose lines already fit is kept as it is; otherwise its words are wrapped again.
-    Raises NewTextError if it does not fit `lines` lines."""
+    of `width` characters. A text whose lines already fit is kept as it is; otherwise its words are wrapped again (a
+    Japanese text: lines of JAPANESE_DESCRIPTION cells, japanese.wrap). Raises NewTextError if it does not fit `lines`
+    lines."""
     kept = text.replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+    if japanese.is_japanese(kept):
+        wrapped = japanese.wrap(kept, JAPANESE_DESCRIPTION)
+        if len(wrapped) > lines:
+            raise NewTextError(f"a Japanese description does not fit {lines} lines of {JAPANESE_DESCRIPTION} cells: "
+                               f"{kept!r}")
+        return "\n".join(wrapped)
     rows = kept.split("\n")
     if len(rows) <= lines and all(len(row) <= width for row in rows):
         return kept
@@ -202,9 +224,11 @@ class CommonTexts(common_texts.CommonTexts):
         info = LISTS[key]
         if fit:
             limits = NAME_LIMITS[name_kind(key)]
-            texts = {lang: fit_name(text, limits[lang][0], limits[lang][1], lang)
-                     for lang, text in complete_texts(texts, f"{key} {piece}").items()}
-        self.put(info.name_stem, piece, texts)
+            rules = game_layout.rules_language
+            self._put(info.name_stem, piece, {lang: fit_name(text, limits[rules(lang)][0], limits[rules(lang)][1], lang)
+                                              for lang, text in complete_texts(texts, f"{key} {piece}").items()})
+        else:
+            self.put(info.name_stem, piece, texts)
 
     def description(self, key: str, piece: int, texts: Texts) -> None:
         """The description of `piece`, wrapped in the game's lines (fit_description). Hunter gear: only for ids
@@ -212,7 +236,7 @@ class CommonTexts(common_texts.CommonTexts):
         info = LISTS[key]
         fitted = {lang: fit_description(text, lines=info.max_lines)
                   for lang, text in complete_texts(texts, f"{key} {piece}").items()}
-        self.put(info.exp_stem, info.description_message(piece), fitted)
+        self._put(info.exp_stem, info.description_message(piece), fitted)
 
     def piece(self, key: str, piece: int, names: Texts, descriptions: Texts) -> None:
         """Name and description of a new id."""
@@ -268,7 +292,7 @@ def level_names(first: Texts, count: int) -> list[dict[str, str]]:
     "Poetic Bell VI", in every language, each fitted to the game's box (`tidy_names`). The Roman numeral is kept whole
     when the name is cut (`fit_name`)."""
     first = complete_texts(first, "weapon line")
-    return [tidy_names({lang: f"{first[lang]} {_roman(n)}" for lang in LANGUAGES}, "weapon")
+    return [tidy_names({lang: f"{text} {_roman(n)}" for lang, text in first.items()}, "weapon")
             for n in range(1, count + 1)]
 
 

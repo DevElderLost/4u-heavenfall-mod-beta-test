@@ -5,7 +5,10 @@
 @ runs every frame in every scene; its call `bl FUN_005b8284` (0x694CE0) becomes a call here, which makes that call
 @ and then, once per frame, decides where ui006's ten groups are (the mode):
 @   MODE_PROMPT  a yes / no prompt is open (the owner's button slots 0 and 1 hold the kinds 3 ("Sí") and 6 ("No"),
-@                FUN_002921cc): all ten groups on the top screen at (0, 0), the layout's own place;
+@                FUN_002921cc): all ten groups on the top screen at (0, 0), the layout's own place, but those of
+@                `quiet_mask` while the help line last written is one of `quiet_messages` (the curated prompt_quiet: the
+@                sort questions leave the key hint, whose START Camera has nothing to do with them, on the touch screen;
+@                prompt_quiet, the C block single_screen_prompt_quiet, answers the mask or 0);
 @   MODE_MENU    a creation menu group is shown (ui800 / ui415 on the top screen: its help text and OK / Back buttons
 @   are ui006's) and no group of creation_prompt.unless is
 @                (BIT_NO_MENU: the Palico board's base, whose clothes chooser is the rooms' copy of ui415; "The Palico
@@ -20,7 +23,8 @@
 @                top screen at the place's x, y, the buttons, the cross and the rest on the bottom at (0, 0) (a place
 @                with NO_PANEL leaves the panel down too, and only its extra groups, e.g. "Mi set"'s key hints, go up).
 @ The modes after the first are decided by one scan of the GUI manager's group list (manager = *(gui + 0x100), list =
-@ *(manager + 0x154), 0x600 pointers): each shown group (bit 0x400 of group + 0x44) is looked up by its name hash in
+@ *(manager + 0x154), 0x600 pointers; gui_shown_bits, single_screen_scan.c B230): each shown group (bit 0x400 of group +
+@ 0x44) is looked up by its name hash in
 @ scan_table (hash, bits; a 0 hash ends it, the patcher's: at most 128 names), the bits of what is shown are or'd, plus
 @ flag_mask when the word screens_open (a forge-style screen is on) is set, and open_mask without the stay bit when
 @ the byte mod_settings_state + MOD_SETTINGS_OPEN is (the START menu's Mod Settings is open, which has a place of its
@@ -79,8 +83,12 @@ prompt_screen:
     ldrb    r1, [r4, #0x1FA]
     cmp     r0, #YES
     cmpeq   r1, #NO
-    beq     chosen
+    beq     prompt
     bl      decide                    @ r10 the mode, r9 the positions of a creation menu or a place
+    b       chosen
+prompt:
+    bl      prompt_quiet              @ MODE_PROMPT: r9 the groups its question leaves down (bit n: table entry n)
+    mov     r9, r0
 chosen:
     ldr     r7, =prompt_binder_table
     mov     r8, #0
@@ -107,6 +115,11 @@ next:
 whole:
     cmp     r10, #MODE_BOTTOM
     movne   ip, #1                    @ a prompt or a creation menu: all of them
+    cmp     r10, #MODE_PROMPT
+    bne     decided
+    mov     r1, #1
+    tst     r9, r1, lsl r8
+    movne   ip, #0                    @ but what the prompt's question leaves down
 decided:
     mov     r3, ip, lsl #1            @ r3: bit 1 up, bit 0 something of the group changed
     cmp     ip, #0
@@ -171,28 +184,12 @@ decide:
     ldr     r0, [r0, #0x154]
     cmp     r0, #0
     beq     flag
-    ldr     r8, =scan_table
-    mov     r2, #SLOTS
-slot:
-    ldr     r1, [r0], #4
-    cmp     r1, #0
-    beq     more
-    ldr     r3, [r1, #0x44]
-    tst     r3, #0x400
-    beq     more                      @ not shown
-    ldr     r3, [r1]
-    mov     r1, r8
-compare_hash:
-    ldr     r7, [r1], #4
-    ldr     ip, [r1], #4
-    cmp     r7, #0
-    beq     more                      @ the end of the table: not one of ours
-    cmp     r7, r3
-    bne     compare_hash
-    orr     r9, r9, ip
-more:
-    subs    r2, r2, #1
-    bne     slot
+    mov     r1, r0                    @ gui_shown_bits(table, list): the bits of the shown groups' names
+    ldr     r0, =scan_table           @ (single_screen_scan.c; it keeps r4-r11)
+    mov     r8, lr
+    bl      gui_shown_bits
+    mov     lr, r8
+    mov     r9, r0
 flag:
     ldr     r0, =screens_open         @ a forge-style screen (Layered Gear, the Rare Materials Exchange) is on
     ldrb    r0, [r0]
@@ -310,6 +307,15 @@ open_mask:
     .global help_count
 help_count:
     .word   0                         @ the patcher's: how many places help_places holds
+    .global quiet_mask
+quiet_mask:
+    .word   0                         @ the patcher's: bit n set: a quiet question leaves table entry n's group down
+    .global quiet_count
+quiet_count:
+    .word   0                         @ the patcher's: how many words quiet_messages holds
+    .global quiet_messages
+quiet_messages:
+    .space  64                        @ the patcher's: up to 16 help lines, kind << 24 | file << 16 | message
     .global quest_kinds
 quest_kinds:
     .word   0                         @ the patcher's: bit n set: game mode n (game control + 0x2B) is a quest

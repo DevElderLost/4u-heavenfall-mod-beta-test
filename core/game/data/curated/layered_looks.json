@@ -1,119 +1,162 @@
 {
- "description": "Layered equipment: the texts of the screens at the Smithy in the five game languages (RomFS folders), the words added to the look names, the cost of a look (recipes), the forge-style screens' rectangles, rows, priorities, colours and icons (forge_screen; a null is filled in when the screen opens; cursor: [frames held, rows a step] while up or down is held, at most 4, frames growing; weapon_preview_frames: the frames the cursor rests on a weapon's row before the model shows it, 1-255; box: the screens opened from the item box, which buy nothing and have no materials box: the model's rectangle and the left column's panes, START's and SELECT's cues moving down with the rectangle's bottom), and changes to the generated look lists (game/data/generated/layered_looks.json). Texts are ASCII or Latin letters only: the game's font may lack other symbols. A menu line is at most about 20 characters, a help text two lines of about 30. rank_unlocks: what opens a rank on the screens: a look shows only once its rank is open, whatever its own rule; low rank is always open, \"high\" opens the high rank looks (10325 is the Gathering Hall star 3 urgent that opens star 4; story flag 1573 is set when the Caravan girl's talk opens the Caravan star 7, the first quest of which, 701, needs only that flag), \"g\" the G rank looks (10725, the Hall star 7 urgent, opens Dundorma); an entry is a quest id (open when cleared; it must be in the game's cleared quest list) or {\"flag\": n} (open when story flag n is set); any one entry of a list opens its rank; 1 to 4 entries per rank. nothing: the armor look \"Nothing\" (the game's underwear on every part, free, first under every filter). extra_armor: looks no piece of the game wears (the key \"<male>-<female>\", the parts, rank 1-3, hunter, group, a name per language); Captain is model 250, which the RomFS has and no piece wears. relic_colours: weapon class -> a model of the RomFS no weapon wears -> a model of the relic weapon whose mesh it is with another texture: one more look of that relic, numbered next. alike: when a look is the same as an earlier one and leaves the run (an armor look for that sex, a weapon for everyone; equipment/layered/alike.py, repeats.py): every part's model difference (the farthest point) under model_percent and texture difference (the most different pixel) under texture_percent (percent; a recolour stays); close_percent: the model differences the build compares and reports as close, at least model_percent (tools/build/build_layered_alike.py writes game/data/generated/layered_alike.json; run it again after a change). left_out_models: the models of the RomFS no look offers, on purpose: bare (the hunter's own bare body, which the look Nothing draws), remade (an older model of a weapon XX remade; XX's is the look), filler (a placeholder with the test texture). monster_order, monster_words, monster_of: the order of the lists by monster, least to most powerful.",
+ "description": "Layered equipment: the texts of the screens at the Smithy in the five game languages (RomFS folders), the words added to the look names, the cost of a look (recipes), the forge-style screens' rectangles, rows, priorities, colours and icons (forge_screen; a null is filled in when the screen opens; cursor: [frames held, rows a step] while up or down is held, at most 4, frames growing (frames at 30 per second, in the game's time); weapon_preview_frames: the frames the cursor rests on a weapon's row before the model shows it, 1-127 (frames at 30 per second, in the game's time: as long at 60 frames per second); box: the screens opened from the item box, which buy nothing and have no materials box: the model's rectangle and the left column's panes, START's and SELECT's cues moving down with the rectangle's bottom), and changes to the generated look lists (game/data/generated/layered_looks.json). Texts are ASCII or Latin letters only: the game's font may lack other symbols. A menu line is at most about 20 characters, a help text two lines of about 30. rank_unlocks: what opens a rank on the screens: a look shows only once its rank is open, whatever its own rule; low rank is always open, \"high\" opens the high rank looks (10325 is the Gathering Hall star 3 urgent that opens star 4; story flag 1573 is set when the Caravan girl's talk opens the Caravan star 7, the first quest of which, 701, needs only that flag), \"g\" the G rank looks (10725, the Hall star 7 urgent, opens Dundorma); an entry is a quest id (open when cleared; it must be in the game's cleared quest list) or {\"flag\": n} (open when story flag n is set); any one entry of a list opens its rank; 1 to 4 entries per rank. nothing: the armor look \"Nothing\" (the game's underwear on every part, free, first under every filter). extra_armor: looks no piece of the game wears (the key \"<male>-<female>\", the parts, rank 1-3, hunter, group, a name per language); Captain is model 250, which the RomFS has and no piece wears. relic_colours: weapon class -> a model of the RomFS no weapon wears -> a model of the relic weapon whose mesh it is with another texture: one more look of that relic, numbered next. alike: when a look is the same as an earlier one and leaves the run (an armor look for that sex, a weapon for everyone; equipment/layered/alike.py, repeats.py): every part's model difference (surface_apart: the share of the surface farther than tolerance_percent of the box's diagonal) at most model_percent and texture difference (colour_difference: the mean colour of the largest textures' blocks) at most texture_percent (percent; a recolour stays), between an XX look and an earlier look of one monster family or of which one has no monster; close_percent: the model differences the build compares and reports as close, at least model_percent (tools/build/build_layered_alike.py writes game/data/generated/layered_alike.json; run it again after a change). decisions: the choices no rule gives (applied on loading by looks.load_alike, no build): remove (armor key -> {sexes, kept}, weapons class -> key -> kept, felyne key -> kept) and keep (armor key -> [sexes], weapons class -> [keys], felyne [keys]). left_out_models: the models of the RomFS no look offers, on purpose: bare (the hunter's own bare body, which the look Nothing draws), remade (an older model of a weapon XX remade; XX's is the look), filler (a placeholder with the test texture). monster_order, monster_words, monster_of: the order of the lists by monster, least to most powerful.",
  "rank_unlocks": {
   "high": [10325, {"flag": 1573}],
   "g": [10725]
  },
  "ui": {
-  "felynes": {"eng": "Felynes", "fre": "Felynes", "ger": "Felynes", "ita": "Felyne", "spa": "Felynes"},
-  "felyne_none": {"eng": "No Felyne is going with you.", "fre": "Aucun Felyne ne vous suit.", "ger": "Kein Felyne begleitet dich.", "ita": "Nessun Felyne ti segue.", "spa": "Ningún Felyne va contigo."},
-  "felyne_choose": {"eng": "Choose a Felyne.", "fre": "Choisissez un Felyne.", "ger": "Wähle ein Felyne.", "ita": "Scegli un Felyne.", "spa": "Elige un Felyne."},
-  "entry": {"eng": "Layered Gear", "fre": "Équipement spécial", "ger": "Dekorausrüstung", "ita": "Stile equipaggiamento", "spa": "Equipo superpuesto"},
+  "felynes": {"eng": "Felynes", "fre": "Felynes", "ger": "Felynes", "ita": "Felyne", "spa": "Felynes", "jpn": "オトモ"},
+  "felyne_none": {"eng": "No Felyne is going with you.", "fre": "Aucun Felyne ne vous suit.", "ger": "Kein Felyne begleitet dich.", "ita": "Nessun Felyne ti segue.", "spa": "Ningún Felyne va contigo.", "jpn": "同行するオトモがいません。"},
+  "felyne_choose": {"eng": "Choose a Felyne.", "fre": "Choisissez un Felyne.", "ger": "Wähle ein Felyne.", "ita": "Scegli un Felyne.", "spa": "Elige un Felyne.", "jpn": "オトモを選択してください。"},
+  "entry": {"eng": "Layered Gear", "fre": "Équipement spécial", "ger": "Dekorausrüstung", "ita": "Stile equipaggiamento", "spa": "Equipo superpuesto", "jpn": "重ね着装備"},
   "entry_help": {
    "eng": "Change how your armor and\nweapons look, piece by piece.",
    "fre": "Changez l'apparence de votre\narmure et de vos armes.",
    "ger": "Ändere das Aussehen deiner\nRüstung und Waffen.",
    "ita": "Cambia l'aspetto della tua\narmatura e delle tue armi.",
-   "spa": "Cambia el aspecto de tu\narmadura y de tus armas."
+   "spa": "Cambia el aspecto de tu\narmadura y de tus armas.", "jpn": "防具や武器の見た目を\n部位ごとに変更します。"
   },
-  "blank": {"eng": " ", "fre": " ", "ger": " ", "ita": " ", "spa": " "},
-  "weapons": {"eng": "Weapons", "fre": "Armes", "ger": "Waffen", "ita": "Armi", "spa": "Armas"},
-  "rank_low": {"eng": "LR", "fre": "RI", "ger": "NR", "ita": "GB", "spa": "RB"},
-  "rank_high": {"eng": "HR", "fre": "RS", "ger": "HR", "ita": "GA", "spa": "RA"},
-  "rank_g": {"eng": "G", "fre": "G", "ger": "G", "ita": "G", "spa": "G"},
-  "game_mh4u": {"eng": "MH4U", "fre": "MH4U", "ger": "MH4U", "ita": "MH4U", "spa": "MH4U"},
-  "game_gen": {"eng": "Generations", "fre": "Generations", "ger": "Generations", "ita": "Generations", "spa": "Generations"},
-  "game_all": {"eng": "All", "fre": "Tous", "ger": "Alle", "ita": "Tutti", "spa": "Todos"},
-  "armor": {"eng": "Armor", "fre": "Armures", "ger": "Rüstungen", "ita": "Armature", "spa": "Armaduras"},
+  "blank": {"eng": " ", "fre": " ", "ger": " ", "ita": " ", "spa": " ", "jpn": " "},
+  "weapons": {"eng": "Weapons", "fre": "Armes", "ger": "Waffen", "ita": "Armi", "spa": "Armas", "jpn": "武器"},
+  "rank_low": {"eng": "LR", "fre": "RI", "ger": "NR", "ita": "GB", "spa": "RB", "jpn": "下位"},
+  "rank_high": {"eng": "HR", "fre": "RS", "ger": "HR", "ita": "GA", "spa": "RA", "jpn": "上位"},
+  "rank_g": {"eng": "G", "fre": "G", "ger": "G", "ita": "G", "spa": "G", "jpn": "Ｇ級"},
+  "game_mh4u": {"eng": "MH4U", "fre": "MH4U", "ger": "MH4U", "ita": "MH4U", "spa": "MH4U", "jpn": "ＭＨ４Ｇ"},
+  "game_gen": {"eng": "Generations", "fre": "Generations", "ger": "Generations", "ita": "Generations", "spa": "Generations", "jpn": "ＭＨＸＸ"},
+  "game_all": {"eng": "All", "fre": "Tous", "ger": "Alle", "ita": "Tutti", "spa": "Todos", "jpn": "すべて"},
+  "armor": {"eng": "Armor", "fre": "Armures", "ger": "Rüstungen", "ita": "Armature", "spa": "Armaduras", "jpn": "防具"},
   "help_weapons": {
    "eng": "Choose how each weapon\nclass looks.",
    "fre": "Choisissez l'apparence de\nchaque type d'arme.",
    "ger": "Wähle das Aussehen jeder\nWaffenart.",
    "ita": "Scegli l'aspetto di ogni\ntipo di arma.",
-   "spa": "Elige el aspecto de cada\ntipo de arma."
+   "spa": "Elige el aspecto de cada\ntipo de arma.", "jpn": "武器種ごとの見た目を\n選びます。"
   },
   "help_armor": {
    "eng": "Choose how your armor\nlooks, piece by piece.",
    "fre": "Choisissez l'apparence de\nvotre armure, pièce par pièce.",
    "ger": "Wähle das Aussehen deiner\nRüstung, Teil für Teil.",
    "ita": "Scegli l'aspetto della tua\narmatura, pezzo per pezzo.",
-   "spa": "Elige el aspecto de tu\narmadura, pieza a pieza."
+   "spa": "Elige el aspecto de tu\narmadura, pieza a pieza.", "jpn": "防具の見た目を\n部位ごとに選びます。"
   },
   "help_felyne": {
    "eng": "Choose how your Felynes\nlook.",
    "fre": "Choisissez l'apparence de\nvos Felynes.",
    "ger": "Wähle das Aussehen deiner\nFelynes.",
    "ita": "Scegli l'aspetto dei tuoi\nFelyne.",
-   "spa": "Elige el aspecto de tus\nFelynes."
+   "spa": "Elige el aspecto de tus\nFelynes.", "jpn": "オトモの見た目を\n選びます。"
   },
   "help_row": {
    "eng": "A wear  Y try on  B back",
    "fre": "A porter  Y essai  B retour",
    "ger": "A tragen  Y Probe  B zurück",
    "ita": "A indossa  Y prova  B indietro",
-   "spa": "A llevar  Y probar  B volver"
+   "spa": "A llevar  Y probar  B volver", "jpn": "Ａ：装備　Ｙ：試着　Ｂ：戻る"
   },
   "help_row_weapons": {
    "eng": "A wear  B back",
    "fre": "A porter  B retour",
    "ger": "A tragen  B zurück",
    "ita": "A indossa  B indietro",
-   "spa": "A llevar  B volver"
+   "spa": "A llevar  B volver", "jpn": "Ａ：装備　Ｂ：戻る"
   },
   "help_filter": {
    "eng": "Left/Right change  B back",
    "fre": "Gau./Dr. changer  B retour",
    "ger": "Li./Re. ändern  B zurück",
    "ita": "Sx/Dx cambia  B indietro",
-   "spa": "Izq./Der. cambiar  B volver"
+   "spa": "Izq./Der. cambiar  B volver", "jpn": "十字ボタン左右：切替　Ｂ：戻る"
   },
   "dye_keys": {
    "eng": "A confirm  B back  L/R piece",
    "fre": "A valider  B retour  L/R pièce",
    "ger": "A OK  B zurück  L/R Teil",
    "ita": "A conferma  B indietro  L/R pezzo",
-   "spa": "A aceptar  B volver  L/R pieza"
+   "spa": "A aceptar  B volver  L/R pieza", "jpn": "Ａ：決定　Ｂ：戻る　Ｌ／Ｒ：部位"
   },
-  "select_key": {"eng": "SELECT", "fre": "SELECT", "ger": "SELECT", "ita": "SELECT", "spa": "SELECT"},
-  "owned_only": {"eng": "Owned", "fre": "Acquis", "ger": "Eigene", "ita": "Miei", "spa": "Míos"},
-  "zl_key": {"eng": "ZL", "fre": "ZL", "ger": "ZL", "ita": "ZL", "spa": "ZL"},
-  "relics": {"eng": "Relics", "fre": "Reliques", "ger": "Relikte", "ita": "Reliquie", "spa": "Reliquias"},
+  "select_key": {"eng": "SELECT", "fre": "SELECT", "ger": "SELECT", "ita": "SELECT", "spa": "SELECT", "jpn": "SELECT"},
+  "owned_only": {"eng": "Owned", "fre": "Acquis", "ger": "Eigene", "ita": "Miei", "spa": "Míos", "jpn": "所持"},
+  "zl_key": {"eng": "ZL", "fre": "ZL", "ger": "ZL", "ita": "ZL", "spa": "ZL", "jpn": "ＺＬ"},
+  "relics": {"eng": "Relics", "fre": "Reliques", "ger": "Relikte", "ita": "Reliquie", "spa": "Reliquias", "jpn": "発掘装備"},
   "help_relics": {
    "eng": "Buy the look of relic\nweapons and armor.",
    "fre": "Achetez l'apparence des\nreliques : armes et armures.",
    "ger": "Kaufe das Aussehen von\nReliktwaffen und -rüstungen.",
    "ita": "Acquista l'aspetto delle\nreliquie: armi e armature.",
-   "spa": "Compra el aspecto de las\narmas y armaduras reliquia."
+   "spa": "Compra el aspecto de las\narmas y armaduras reliquia.", "jpn": "発掘武器や発掘防具の\n見た目を購入します。"
   },
   "none_armor": {
    "eng": "You own no armor\nlooks.",
    "fre": "Vous n'avez aucune\napparence d'armure.",
    "ger": "Du hast kein Aussehen\nfür Rüstungen.",
    "ita": "Non hai nessun aspetto\ndi armatura.",
-   "spa": "No tienes ningún aspecto\nde armadura."
+   "spa": "No tienes ningún aspecto\nde armadura.", "jpn": "防具の見た目を\n持っていません。"
   },
   "none_weapons": {
    "eng": "You own no looks for\nthis weapon class.",
    "fre": "Vous n'avez aucune\napparence de ce type d'arme.",
    "ger": "Du hast kein Aussehen\nfür diese Waffenart.",
    "ita": "Non hai nessun aspetto\nper questo tipo di arma.",
-   "spa": "No tienes ningún aspecto\nde este tipo de arma."
+   "spa": "No tienes ningún aspecto\nde este tipo de arma.", "jpn": "この武器種の見た目を\n持っていません。"
   },
   "none_felyne": {
    "eng": "You own no looks for\nyour Felynes.",
    "fre": "Vous n'avez aucune\napparence pour vos Felynes.",
    "ger": "Du hast kein Aussehen\nfür deine Felynes.",
    "ita": "Non hai nessun aspetto\nper i tuoi Felyne.",
-   "spa": "No tienes ningún aspecto\npara tus Felynes."
+   "spa": "No tienes ningún aspecto\npara tus Felynes.", "jpn": "オトモの見た目を\n持っていません。"
+  },
+  "remove": {"eng": "Remove Layered Gear", "fre": "Retirer équip. spécial", "ger": "Dekorausr. ablegen", "ita": "Rimuovi stile equip.", "spa": "Quitar equipo superp.", "jpn": "重ね着を解除"},
+  "remove_help": {
+   "eng": "Take off Layered Gear looks.\nThey stay yours to wear again.",
+   "fre": "Retirez l'équipement spécial.\nVous pourrez le remettre.",
+   "ger": "Lege Dekorausrüstung ab.\nDu kannst sie wieder tragen.",
+   "ita": "Togli lo stile equip.\nPotrai rimetterlo dopo.",
+   "spa": "Quítate el equipo\nsuperpuesto sin perderlo.", "jpn": "重ね着の見た目を外します。\n外した見た目はまた着られます。"
+  },
+  "remove_felynes": {
+   "eng": "Take off the looks of\nall your Felynes.",
+   "fre": "Retirez l'apparence de\ntous vos Felynes.",
+   "ger": "Lege das Aussehen all\ndeiner Felynes ab.",
+   "ita": "Togli l'aspetto di tutti\ni tuoi Felyne.",
+   "spa": "Quita el aspecto de\ntodos tus Felynes.", "jpn": "すべてのオトモの\n見た目を外します。"
+  },
+  "remove_weapons": {
+   "eng": "Take off the looks of\nevery weapon class.",
+   "fre": "Retirez l'apparence de\ntous les types d'arme.",
+   "ger": "Lege das Aussehen aller\nWaffenarten ab.",
+   "ita": "Togli l'aspetto di tutti\ni tipi di arma.",
+   "spa": "Quita el aspecto de\ntodos los tipos de arma.", "jpn": "すべての武器種の\n見た目を外します。"
+  },
+  "remove_armor": {
+   "eng": "Take off the looks of\nevery armor piece.",
+   "fre": "Retirez l'apparence de\nchaque pièce d'armure.",
+   "ger": "Lege das Aussehen jedes\nRüstungsteils ab.",
+   "ita": "Togli l'aspetto di ogni\npezzo di armatura.",
+   "spa": "Quita el aspecto de\ncada pieza de armadura.", "jpn": "すべての防具の\n見た目を外します。"
+  },
+  "remove_done": {
+   "eng": "Taken off. Wear it again\nfrom Layered Gear.",
+   "fre": "Retiré. Remettez-le avec\nl'équipement spécial.",
+   "ger": "Abgelegt. Wieder anlegen\nunter Dekorausrüstung.",
+   "ita": "Tolto. Rimettilo dallo\nstile equipaggiamento.",
+   "spa": "Quitado. Podrás volver\na ponértelo.", "jpn": "外しました。重ね着装備から\nまた着られます。"
+  },
+  "remove_none": {
+   "eng": "You are wearing none of\nthose looks.",
+   "fre": "Vous ne portez aucune\nde ces apparences.",
+   "ger": "Du trägst keines\ndieser Aussehen.",
+   "ita": "Non indossi nessuno\ndi questi aspetti.",
+   "spa": "No llevas ninguno\nde esos aspectos.", "jpn": "それらの見た目は\n着ていません。"
   }
  },
- "ranks": {"eng": ["LR", "HR", "G"], "fre": ["RI", "RS", "G"], "ger": ["NR", "HR", "G"], "ita": ["GB", "GA", "G"], "spa": ["RB", "RA", "G"]},
+ "ranks": {"eng": ["LR", "HR", "G"], "fre": ["RI", "RS", "G"], "ger": ["NR", "HR", "G"], "ita": ["GB", "GA", "G"], "spa": ["RB", "RA", "G"], "jpn": ["下位", "上位", "Ｇ級"]},
  "hunters": {
   "eng": {"blademaster": "Blade", "gunner": "Gun"},
   "fre": {"blademaster": "Lame", "gunner": "Art"},
   "ger": {"blademaster": "Nah", "gunner": "Fern"},
   "ita": {"blademaster": "Spad", "gunner": "Art"},
-  "spa": {"blademaster": "Esp", "gunner": "Art"}
+  "spa": {"blademaster": "Esp", "gunner": "Art"}, "jpn": {"blademaster": "剣士", "gunner": "ガンナー"}
  },
  "names": {
   "122-122": {"ger": "Tod/Falter"},
@@ -215,11 +258,62 @@
  "groups": {},
  "extra_armor": [
   {"key": "250-250", "male": 250, "female": 250, "parts": ["body", "arms", "waist", "legs"], "rank": 2, "hunter": "both",
-   "group": "Captain", "names": {"eng": "Captain", "fre": "Capitaine", "ger": "Kapitän", "ita": "Capitano", "spa": "Capitán"}}
+   "group": "Captain", "names": {"eng": "Captain", "fre": "Capitaine", "ger": "Kapitän", "ita": "Capitano", "spa": "Capitán", "jpn": "キャプテン"}}
  ],
  "extra_weapons": {},
  "relic_colours": {"great_sword": {"42": 85}, "sword_and_shield": {"14": 64}, "hammer": {"47": 76}, "long_sword": {"14": 54}},
- "alike": {"model_percent": 20.0, "texture_percent": 1.0, "close_percent": 20.0},
+ "alike": {"model_percent": 20.0, "texture_percent": 5.0, "close_percent": 20.0, "tolerance_percent": 2.0, "decisions": {
+  "remove": {
+   "armor": {
+    "gen-123.123-119.119-81.81-62.62-81.81": {"sexes": ["female", "male"], "kept": "125-125"},
+    "gen-566.566-566.566-572.572-566.566": {"sexes": ["female", "male"], "kept": "566-582"},
+    "gen-636.636-247.247-247.247-247.247-247.247": {"sexes": ["female", "male"], "kept": "247-247"},
+    "gen-689.689-274.274-567.567-274.274-274.274": {"sexes": ["female", "male"], "kept": "274-274"},
+    "gen-694.694-641.641-275.275-249.249-275.275": {"sexes": ["female", "male"], "kept": "275-275"},
+    "gen-703.703-313.313-313.313-318.318-313.313": {"sexes": ["female", "male"], "kept": "313-313"},
+    "gen-707.707-702.702-523.523-523.523-523.523": {"sexes": ["female", "male"], "kept": "523-523"},
+    "gen-708.708-703.703-524.524-524.524-524.524": {"sexes": ["female", "male"], "kept": "524-524"},
+    "gen-712.712-565.565-565.565-565.565-565.565": {"sexes": ["female", "male"], "kept": "565-565"},
+    "gen-718.718-704.704-573.573-570.570": {"sexes": ["female", "male"], "kept": "581-581"},
+    "gen-719.719-705.705-577.577-571.571": {"sexes": ["male"], "kept": "582-566"}},
+   "weapons": {
+    "bow": {"bow-gen36": "bow-1"},
+    "dual_blades": {"dual_blades-gen97": "dual_blades-25"},
+    "gunlance": {"gunlance-gen77": "gunlance-6"},
+    "heavy_bowgun": {"heavy_bowgun-gen120": "heavy_bowgun-4"},
+    "hunting_horn": {"hunting_horn-gen130": "hunting_horn-8", "hunting_horn-gen145": "hunting_horn-9", "hunting_horn-gen158": "hunting_horn-10"},
+    "insect_glaive": {"insect_glaive-gen106": "insect_glaive-20", "insect_glaive-gen117": "insect_glaive-gen72"},
+    "lance": {"lance-gen180": "lance-gen112"},
+    "sword_and_shield": {"sword_and_shield-gen184": "sword_and_shield-12", "sword_and_shield-gen190": "sword_and_shield-20", "sword_and_shield-gen196": "sword_and_shield-26", "sword_and_shield-gen225": "sword_and_shield-131"}},
+   "felyne": {}
+  },
+  "keep": {
+   "armor": {
+    "gen-248.248-248.248-119.119-71.71-197.197": ["female", "male"],
+    "gen-249.249-315.315-123.123-79.79-198.198": ["female", "male"],
+    "gen-587.587-625.625-316.316-224.224-316.316": ["female"],
+    "gen-594.594-594.594-594.594-594.594-594.594": ["female"],
+    "gen-611.611-611.611-611.611-611.611-611.611": ["male"],
+    "gen-758.758-751.751-641.641-636.636-638.638": ["female", "male"],
+    "gen-759.759-752.752-645.645-637.637-639.639": ["female", "male"]},
+   "weapons": {
+    "bow": ["bow-gen150", "bow-gen165"],
+    "charge_blade": ["charge_blade-gen110", "charge_blade-gen111", "charge_blade-gen114"],
+    "dual_blades": ["dual_blades-gen172", "dual_blades-gen182"],
+    "great_sword": ["great_sword-gen172", "great_sword-gen18", "great_sword-gen188", "great_sword-gen196", "great_sword-gen200"],
+    "gunlance": ["gunlance-gen145", "gunlance-gen168", "gunlance-gen183"],
+    "hammer": ["hammer-gen180", "hammer-gen185", "hammer-gen186", "hammer-gen194"],
+    "heavy_bowgun": ["heavy_bowgun-gen103", "heavy_bowgun-gen147", "heavy_bowgun-gen148"],
+    "hunting_horn": ["hunting_horn-gen161"],
+    "insect_glaive": ["insect_glaive-gen118", "insect_glaive-gen13", "insect_glaive-gen82"],
+    "lance": ["lance-gen157", "lance-gen181"],
+    "light_bowgun": ["light_bowgun-gen123", "light_bowgun-gen151"],
+    "long_sword": ["long_sword-gen145", "long_sword-gen148", "long_sword-gen171", "long_sword-gen177", "long_sword-gen184", "long_sword-gen187"],
+    "switch_axe": ["switch_axe-gen162", "switch_axe-gen163"],
+    "sword_and_shield": ["sword_and_shield-gen132", "sword_and_shield-gen183", "sword_and_shield-gen188", "sword_and_shield-gen195", "sword_and_shield-gen204", "sword_and_shield-gen212", "sword_and_shield-gen217", "sword_and_shield-gen224", "sword_and_shield-gen230", "sword_and_shield-gen233", "sword_and_shield-gen235", "sword_and_shield-gen236"]},
+   "felyne": ["felyne-323"]
+  }
+ }},
  "left_out_models": {
   "armor": {
    "body": {"60": "bare", "61": "bare", "62": "bare", "63": "bare", "70": "bare", "71": "bare"},
@@ -232,7 +326,26 @@
    "switch_axe": {"16": "remade", "104": "filler"}
   }
  },
- "nothing": {"names": {"eng": "Nothing", "fre": "Rien", "ger": "Nichts", "ita": "Niente", "spa": "Nada"}},
+ "xx_extra_parts": {
+  "861": {"part": "wst", "names": {"eng": "Plesioth Faulds X", "fre": "Tassette Plesioth X", "ger": "Plesioth-Beinzeug X",
+                                   "ita": "Falda Plesioth X", "spa": "Muslera Plesioth X", "jpn": "ガノスＸフォールド"}},
+  "862": {"part": "wst", "names": {"eng": "Plesioth Coat X", "fre": "Taille Plesioth X", "ger": "PlesiothWaffenrockX",
+                                   "ita": "Fiancale Plesioth X", "spa": "Cota de Plesioth X", "jpn": "ガノスＸコート"}}
+ },
+ "xx_extra_series": [
+  {"model": 689, "parts": ["body", "arm", "leg"], "genders": "mf", "hunter": "both", "rarity": 6,
+   "names": {"eng": ["", "Daisy Vest", "Daisy Cuffs", "", "Daisy Boots"],
+             "fre": ["", "Veste marguerite", "Poignets marguerite", "", "Bottes marguerite"],
+             "ger": ["", "Margeriten-Weste", "Margeriten-Stulpen", "", "Margeriten-Stiefel"],
+             "ita": ["", "Gilè margherita", "Polsini margherita", "", "Stivali margherita"],
+             "spa": ["", "Chaleco margarita", "Puños margarita", "", "Botas margarita"], "jpn": ["", "デイジーベスト", "デイジーカフス", "", "デイジーブーツ"]}}
+ ],
+ "xx_left_out_models": {
+  "armor": {"body": {"60": "bare", "61": "bare"}},
+  "weapons": {},
+  "felyne": {"head": {"0": "bare"}, "body": {"0": "bare"}}
+ },
+ "nothing": {"names": {"eng": "Nothing", "fre": "Rien", "ger": "Nichts", "ita": "Niente", "spa": "Nada", "jpn": "装備なし"}},
  "monster_order": {
   "small": ["Aptonoth", "Apceros", "Kelbi", "Popo", "Anteka", "Mosswine", "Bullfango", "Moofah", "Larinoth",
             "Slagtoth", "Gargwa", "Rhenoplos", "Altaroth", "Konchu", "Bnahabra", "Vespoid", "Hornetaur", "Remobra",

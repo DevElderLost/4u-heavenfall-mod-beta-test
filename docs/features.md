@@ -8,7 +8,7 @@
 - Shops, equipment sets, the Melding Pot, Palico menus, help screens, tutorials and the Arena are also displayed on the top screen, along with the Gathering Hall's menus, Guild Cards, friends, chat and gestures.
 - Character creation also takes place on the top screen, and you can enter character names using the D-pad.
 - In towns and Gathering Halls, X opens the World Map on the top screen, while L displays the town map. Whether the
-  town map is up on arriving is chosen in the game: START, third page, Mod Settings, Interface, Minimap (L): Shown
+  town map is up on arriving is chosen in the game: START, third page, Mod Settings, Interface, HUD, Minimap (L): Shown
   (the default) or Hidden.
 - In a Gathering Hall, a box in the top-left corner displays each hunter's weapon, name, Hunter Rank and ticket.
 - On the Guild Card, Y hides the menus surrounding the hunters so you can take pictures (press X while editing the card).
@@ -23,6 +23,7 @@
 
 - Select kicks, and only Start opens the menu.
 - If you set the game's own **START** option to **Kick** (Options, page 2), they swap in quests: Start kicks, and Select opens and closes the menu.
+- Each character can turn it off in the game: START, third page, Mod Settings, QoL, Kick (SELECT): No. With the game's START option at Menu, Select then opens the menu as in the original game; with Kick nothing changes.
 - It belongs to the **Single screen** tab of the **Options** page: with that module off, Select works as in the original game (Layered Gear's color window still opens with SELECT).
 
 **Skipping the death camera**
@@ -77,9 +78,9 @@
 
 **Damage numbers**
 
-- Each of your hits shows its damage over the monster: gold on a weak spot, white elsewhere, grey when it bounces off. Poison is grey; blast and a mount's finish are gold.
+- Each of your hits shows its damage over the monster, and so do the bombs you place and the ballistae, cannons and Dragonator you fire: gold on a weak spot, white elsewhere, grey when it bounces off.
 - Three styles: Wilds, Rise and Classic, each with its own mark for critical hits.
-- They are off by default. Turn them on in the **Options** page or in the game: START, third page, Mod Settings, Interface, Damage Numbers, which also has the style, the size, how long they stay and Show All Damage (every hit on the monster, not only yours). Felynes' damage never shows.
+- They are off by default. Turn them on in the **Options** page or in the game: START, third page, Mod Settings, Interface, HUD, Damage Numbers, which also has the style, the size, how long they stay and Show All Damage: every hit on the monster, not only yours (other hunters', monsters'), and poison (grey), blast and a mount's finish (gold). Felynes' damage never shows.
 
 **Hunting Horn songs**
 
@@ -89,7 +90,7 @@
 - A song whose effect you have (from your horn or another hunter's) is green until the effect runs out, and purple once
   that effect had its encore (the song played again while it was on); it blinks in the last five seconds. A weaker
   version of an effect you have stronger is coloured too; instant songs (healing, Sonic Waves) never are.
-- In the game: START, third page, Mod Settings, Interface, Hunting Horn Songs. Show Horn Songs turns the list off (on by
+- In the game: START, third page, Mod Settings, Interface, HUD, Hunting Horn Songs. Show Horn Songs turns the list off (on by
   default); Highlight colours the song's name (Text, the default) or its band (Background).
 
 **World-style sharpness gauge** (by Jamo, from the mod "MH4U MH4G World Style Sharpness Indicator", used with permission)
@@ -97,7 +98,7 @@
 - In a quest with a blade, the sharpness bar shrinks as its colour wears down, as in Monster Hunter World, and fills
   again when you sharpen. Its colours are brighter and steady, and the gauge's frame is darker.
 - It works with HD texture packs: the frame is the game's own picture, only darker.
-- In the game: START, third page, Mod Settings, Interface, World Sharpness (on by default).
+- In the game: START, third page, Mod Settings, Interface, HUD, World Sharpness (on by default).
 
 **Item marks**
 
@@ -106,7 +107,7 @@
   The star shows wherever the item's icon does: pouch, box, shops, combinations, the item bar and the item wheel.
 - On the quest rewards screen, rare materials (gems, plates, mantles, hearts and the like) glow and twinkle.
 - The marks are drawn into the game's own icon picture, so HD texture packs show them sharp too.
-- In the game: START, third page, Mod Settings, Interface, Item Icons: Show Upgrade Stars and Rare Rewards (both on by
+- In the game: START, third page, Mod Settings, Interface, Menus, Item Icons: Show Upgrade Stars and Rare Rewards (both on by
   default), and Star Color (Yellow by default, or White).
 
 **Honing glow**
@@ -134,7 +135,7 @@
 - Choosing a weapon in Upgrade Equipment opens its tree with that weapon as the one upgraded. Bowguns and Insect
   Glaives keep the game's own screens there.
 - X switches between stats, try on and comparison; L and R turn the stats' page, as in the game's forge; B goes back.
-- It is on by default. In the game: START, third page, Mod Settings, Interface, Smithy View: Tree, or List for the
+- It is on by default. In the game: START, third page, Mod Settings, Interface, Menus, Smithy View: Tree, or List for the
   game's own lists.
 
 **Jukebox**
@@ -169,12 +170,12 @@
 - The Wyporium has a new line, Rare Materials Exchange: hand over common items of the monsters that drop a rare material until you have given enough, and it goes to your Item Box.
 - With Monster Hunter XX's game (optional), Layered Gear also offers the looks of its weapons and armor, and the Wyporium trades the new rare materials those looks cost. Its Felyne costumes with no head piece (Happy, Navirou and others) show the costume's own head over any head look; a Felyne weapon that changes when drawn always shows its drawn form.
 - In multiplayer, the other players with this mod see your Layered Gear and your Felyne's, and you see theirs. A player who lacks one of your looks (without Monster Hunter XX's game, say) or plays without the mod sees your real gear; everyone can still play together.
-- Each character can hide the looks in the game: START, third page, Mod Settings, Interface, Layered Gear: No. Your hunter, your Felynes and the other players then show their real gear, and the others see yours. Everything bought, worn and dyed stays for Yes (the default), and the Smithy's Layered Gear line stays open. In town it changes at once; in a quest, at the next one.
+- Each character can hide the looks in the game: START, third page, Mod Settings, Interface, Menus, Layered Gear: No. Your hunter, your Felynes and the other players then show their real gear, and the others see yours. Everything bought, worn and dyed stays for Yes (the default), and the Smithy's Layered Gear line stays open. In town it changes at once; in a quest, at the next one.
 - You can turn Layered Gear off on the **Options** page: you wear your real gear and see the other players' real gear. Your save keeps what you bought, wore and dyed, and the new materials in your Item Box, for when you turn it on again.
 
 **A smaller HUD**
 
-- The HUD elements displayed over the game (clock, health, stamina, sharpness, item selector, minimap, talk windows during quests, etc.) can be scaled down, moving towards their respective corners. Available sizes are 90%, 80%, 70% and 60%. The default size is 70%.
+- The HUD elements displayed over the game (clock, health, stamina, sharpness, item selector, minimap, talk windows during quests, etc.) can be scaled down, moving towards their respective corners. Available sizes are 90%, 80%, 70%, 60% and 50%. The default size is 70%.
 
 **Built-in cheats**
 

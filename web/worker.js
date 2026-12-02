@@ -5,6 +5,10 @@
 //         built {result, blob, seconds, memory}; failed {message}
 // `keys`: the player's key files (aes_keys.txt or 3dskeys.txt, maybe seeddb.bin) as an array of Files, empty for none:
 // an encrypted game is read with them.
+//   in:   start {build}; check {file, language}; checkXx {file, language};
+//         build {file, xx, personal, language, gameLanguage}
+//   out:  started {seconds}; checked {result}; checkedXx {result}; stage {stage};
+//         built {result, blob, seconds, memory, read: {pieces, bytes} of the game files}; failed {message}
 import { Engine, GAME_FOLDER, XX_FOLDER } from "./engine.js";
 
 let engine;
@@ -46,12 +50,13 @@ function checkXx({ file, keys, language }) {
   self.postMessage({ type: "checkedXx", result: engine.checkXx(mounted(file, XX_FOLDER), language) });
 }
 
-// `xx`: MH XX's File, or null
-function build({ file, xx, keys, personal, language }) {
+// `xx`: MH XX's File, or null; `gameLanguage`: Monster Hunter 4G's text language, or null
+function build({ file, xx, keys, personal, language, gameLanguage = null }) {
   const began = performance.now();
   useKeys(keys);
   const stage = (name) => self.postMessage({ type: "stage", stage: name });
-  const { result, bytes } = engine.build(mounted(file), personal, language, stage, xx && mounted(xx, XX_FOLDER));
+  const { result, bytes } = engine.build(mounted(file), personal, language, stage, xx && mounted(xx, XX_FOLDER),
+                                         gameLanguage);
   const blob = bytes && new Blob([bytes], { type: "application/zip" });
   self.postMessage({ type: "built", result, blob, seconds: (performance.now() - began) / 1000,
                      memory: engine.memory(), read: { ...engine.read } });

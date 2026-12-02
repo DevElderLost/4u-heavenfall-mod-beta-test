@@ -4,6 +4,11 @@ functions from the game's menu code.
  * The third page: mod_menu_page fills the page's record each frame, as FUN_005e8050 does for its own pages. Its first row
  * has our action (mod_line_action) and description (mod_menu_description); the rest of the rows stay grey.
  *
+ * Under it, the touch screen's buttons the page has a row for (touch_rows.c): only the ones usable now, packed, so its
+ * rows 1 on, their actions and descriptions, are touch_rows.c's; a pick that closes the menu is a sub-screen of one
+ * frame (LEVEL_CLOSE) whose return value closes it as the game's sub-screens do, and one that opens a panel's list is
+ * the small list of LEVEL_TOUCH, beside its row.
+ *
  * A on the row: mod_menu_pick makes the menu a sub-screen of our kind, so FUN_005f6ae4 calls mod_menu_frame each frame.
  * The sub-screen has two levels, in mod_settings_state:
  *   - a list: the game's small list (FUN_00611b10, FUN_005e87b4, FUN_0060fbc0, FUN_005e84f0, as its kind 0xE uses them)
@@ -15,6 +20,7 @@ functions from the game's menu code.
  *     own for 2 to 5 rows, ui020's of ours for 1 and 6 to 10, which this code shows in place of the game's while the
  *     list is open (and hides again on every way out: the game's own lists use the same groups). A list of 11 to 20
  *     rows has two pages: Left and Right turn them, and the menu's title bar says "1/2" or "2/2" instead of its "3/3";
+ *     A row may open nothing (SCREEN_INFO): it only shows its description, as each credit of Mod Settings > Other;
  *   - a screen: the aspect ratios (aspect_list.c) or an option's values (option_list.c), on the game's big list. The
  *     mod_list_* functions drive that widget (its groups, title, ten rows, cursor and pager) as FUN_0060bf60 and
  *     FUN_0061ae20 do for Weapon Controls, with ui020's two rows more, in the game's frame of eight rows or ui020's of
@@ -26,6 +32,9 @@ functions from the game's menu code.
  *
  * A 3DS title's top list leaves out its last rows, the Cheats group, until the launcher's flag file allows the cheats
  * (list_count, mod_options.c mod_cheats_allowed): the page is then exactly the one of a mod built with them.
+ * An Android build's lists leave out the rows of a feature its launcher's options turned off (mod_entry.launcher,
+ * mod_options.c mod_launcher_off), at any place in a list: its rows on the page are the shown ones (entry_at,
+ * list_count), and the cursor counts only those, so the page is the one of a build without the feature.
  *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM, linked with mod_settings.ld where it places the
  * block); the game's functions and variables are named in blocks.py GAME_SYMBOLS.
@@ -36,10 +45,12 @@ typedef unsigned short u16;
 typedef unsigned char u8;
 typedef short s16;
 
+#include "touch_rows.h"
+
 #define ACTION 0x14             /* mod_settings.py ACTION */
 #define KIND 0x2F               /* mod_settings.py KIND */
-#define MAX_LISTS 14            /* mod_settings.py MAX_LISTS */
-#define MAX_TABLE 80            /* mod_settings.py MAX_TABLE */
+#define MAX_LISTS 24            /* mod_settings.py MAX_LISTS */
+#define MAX_TABLE 96            /* mod_settings.py MAX_TABLE */
 #define SUBLIST_ROWS 5          /* mod_settings.py SUBLIST_ROWS: the game's own lines of its small list */
 #define PAGE_LIST_ROWS 10       /* mod_settings.py LIST_PAGE_ROWS: a page of a small list */
 #define BIG_GAME_ROWS 8         /* the game's own lines of its big list; ui020 has two more (ten_rows.py) */
@@ -48,6 +59,10 @@ typedef short s16;
 #define SCREEN_ASPECT 0         /* mod_settings.py SCREENS */
 #define SCREEN_OPTION 1
 #define SCREEN_RADIAL 2         /* the item wheel's Radial Menu screen (radial_editor.c) */
+#define SCREEN_HUD 3            /* HUD Layout's editor of one element, the row's argument (hud_editor.c) */
+#define SCREEN_INFO 4           /* none: a row that only shows its description (a credit of Mod Settings > Other) */
+#define BACK_CANCEL 1           /* a screen's frame: back to the list with the cancel sound, */
+#define BACK_QUIET 2            /* or with none (the screen played its own) */
 #define NO_ACTION 0xFF          /* FUN_00600658: a line with no action, the error sound on A */
 #define PAGE 2                  /* the third page, +0x11 */
 
@@ -61,6 +76,7 @@ typedef short s16;
 #define M_ROWS 0xC              /* s16: the page's rows */
 #define M_PAGE_ENABLED 0x5A     /* u8: the third page's record (0x2A + page * 0x18) can take A */
 #define M_ROW_ENABLED 0xA2      /* u8: its first row's record can take A */
+#define M_ROW_SIZE 0x18         /* a row's record */
 #define M_LINES 0x440           /* the page's line table: 8 of (u16 file, u16 message) */
 #define M_LINE_MARKS 0x444      /* a table of marks on the page's lines: none */
 #define M_SUB_BASE 0x338        /* float: the small list cursor's y at its first row (FUN_005e87b4; FUN_005e84f0 reads it) */
@@ -84,13 +100,16 @@ typedef short s16;
 #define HELP_ON 1               /* FUN_002a4260(1, 0xB), as every sub-screen shows its description */
 #define HELP_PRIORITY 0xB
 
-/* The list widgets' binder (start_list_ui) */
+/* The list widgets' binder (start_list_ui): its groups (+4 k) are the same in every version; past them, the update's
+ * offsets plus the version's shift (list_ui_shift) */
 #define UI_BIG_CURSOR 0x44      /* the big list's cursor pane: its y at +0x2C */
-#define UI_TITLE 0x94           /* the big list's title, a pane ref */
-#define UI_ROWS 0x9C            /* the big list's first row, a pane ref */
-#define UI_CURSOR_PANE 0xEC     /* the big list's cursor, a pane ref */
-#define UI_ICONS 0xF4           /* the big list's icons: (group, null pane) */
-#define UI_CURSOR_ANIM 0x14C    /* the cursor's animation */
+#define UI_TITLE (0x94 + REFS_SHIFT)            /* the big list's title, a pane ref */
+#define UI_ROWS (0x9C + REFS_SHIFT)             /* the big list's first row, a pane ref */
+#define UI_CURSOR_PANE (0xEC + REFS_SHIFT)      /* the big list's cursor, a pane ref */
+#define UI_ICONS (0xF4 + REFS_SHIFT)            /* the big list's icons: (group, null pane) */
+#define UI_CURSOR_ANIM (0x14C + ANIMS_SHIFT)    /* the cursor's animation */
+#define REFS_SHIFT list_ui_shift[0]
+#define ANIMS_SHIFT list_ui_shift[1]
 #define GROUP_FRAME 0xD         /* the big list's groups, in the order FUN_0060bf60 shows them */
 #define GROUP_ICON_BACK 0x10
 #define GROUP_ROWS 0x12
@@ -101,7 +120,8 @@ typedef short s16;
 #define GROUP_SMALL_LINES 0xB
 #define GROUP_SMALL_CURSOR 10
 #define GROUP_Y 0x2C            /* a group's y (the binder holds a group's pointer at +4 k) */
-#define UI_LAST_LINE 0x8C       /* the small list's fifth line's pane ref, m_14 (+0x54 + 8 k, k = 7: table 0xF20320) */
+#define UI_LAST_LINE (0x8C + REFS_SHIFT)        /* the small list's fifth line's pane ref, m_14 (+0x54 + 8 k, k = 7:
+                                                 * table 0xF20320) */
 #define ROW_HEIGHT (-18)        /* the cursor's y per row (FUN_0060bf60) */
 #define NULL_SHOWN 0x24         /* a null's data: bit 0 shows it */
 #define LINE_COLOUR 0x38        /* a text pane's data: its colour; the null after it has it at +0x18 (FUN_005e84f0) */
@@ -134,11 +154,11 @@ enum { SMALL_FRAME_4, SMALL_FRAME_5, SMALL_STRIPS, SMALL_STRIPS_OURS, BIG_FRAME,
 
 struct mod_entry {
     u16 name, help;
-    u16 title;                  /* its screen's title */
+    u16 title;                  /* its screen's title; a list's row: the help while `arg`'s launcher options are off */
     u8 list;                    /* the list it opens, NO_LIST for a screen */
     u8 screen;
-    u8 arg;                     /* the screen's option */
-    u8 pad;
+    u8 arg;                     /* the screen's option; a list's row: the launcher's options of `title` (0: none) */
+    u8 launcher;                /* the launcher's options that take the row off the page while all are off (0: none) */
 };
 
 struct mod_list {
@@ -162,12 +182,13 @@ struct mod_settings_data {      /* the curated table (mod_settings.py settings_d
                                    (mod_options.c mod_cheats_allowed): 0 but in a 3DS title, which has the gate */
     u8 pad;
 };
-_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1026, "mod_settings.py settings_data");
-_Static_assert(sizeof(struct mod_settings_data) == 1028, "blocks.py MOD_SETTINGS_DATA_SIZE");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 900, "blocks.py MOD_SETTINGS_PANE_HASHES");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1016, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1226, "mod_settings.py settings_data");
+_Static_assert(sizeof(struct mod_settings_data) == 1228, "blocks.py MOD_SETTINGS_DATA_SIZE");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 1100, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1216, "blocks.py MOD_SETTINGS_PANE_HASHES");
 
-enum { LEVEL_LIST, LEVEL_SCREEN };
+enum { LEVEL_LIST, LEVEL_SCREEN, LEVEL_TOUCH, LEVEL_CLOSE };
+#define CLOSE_MENU 3            /* a sub-screen frame's return value: FUN_005f6ae4 closes the menu (+0 = 3) */
 
 struct mod_settings_state {
     u8 level;
@@ -186,6 +207,13 @@ extern struct mod_settings_state mod_settings_state;
 
 extern char start_list_ui[];
 extern char start_menu[];               /* the menu's object, the one the stubs pass as `menu` */
+
+/* How much later start_list_ui's fields sit in this version than in the update's: its pane refs from the texts' on
+ * (UI_TITLE, UI_ROWS, UI_CURSOR_PANE, UI_ICONS, UI_LAST_LINE), and its sprites' and animations' (UI_CURSOR_ANIM). 0 and
+ * 0, and 4 and 0xC in MH4G, whose binder (FUN_0056e0e4) binds one more group and one more null than the update's
+ * (FUN_0058e3ac); the patch notes them for that version (mod_settings.py LIST_UI_SHIFT). volatile: kept as words to
+ * patch. */
+const volatile u32 list_ui_shift[2] = {0, 0};
 extern void *common_files[];
 extern char *gui_control, *game_main;
 extern void *sound_control;
@@ -222,12 +250,16 @@ void item_icon_small(void *any, void *cell, int item);          /* FUN_00c0e268 
 
 int aspect_screen_open(int title);                              /* aspect_list.c */
 int aspect_screen_frame(u32 pressed, u32 keys);                  /* aspect_list.c */
-int option_screen_open(int option, int title);                  /* option_list.c */
+int option_screen_open(int option, int title, int help);        /* option_list.c */
 int option_screen_frame(u32 pressed, u32 keys);                 /* option_list.c */
 int mod_cheats_allowed(void);                                   /* mod_options.c: the gate's flag allowed them */
+int mod_launcher_off(unsigned int bits);                        /* mod_options.c: the launcher turned them all off */
 int radial_editor_open(int title);                              /* radial_editor.c, the item wheel's block: only */
 int radial_editor_frame(char *menu, u32 pressed, u32 keys);     /* called from its row, which a mod has with it */
 void radial_editor_leave(void);                                 /* ... and from the close, only with its screen open */
+int hud_editor_open(int element, int title);                    /* hud_editor.c, a unit of this block */
+int hud_editor_frame(char *menu, u32 pressed, u32 keys);
+void hud_editor_leave(void);
 
 static u32 word_at(const char *object, int at)
 {
@@ -408,26 +440,35 @@ static void close_small(void)
     start_sublist_close();
 }
 
-/* FUN_005e8050 on the third page, each frame: the rows, the line table, and what can take A */
+/* FUN_005e8050 on the third page, each frame: the rows, the line table (Mod Settings' line and the touch rows usable
+ * now: touch_rows.c), and what can take A (FUN_005e8050 cleared every row's record before) */
 void mod_menu_page(char *menu)
 {
+    const struct mod_settings_data *data = &mod_settings_data;
+    int rows = touch_page(menu, data->lines[0], data->file, data->placeholder), row;
+
     *(s16 *)(menu + M_ROWS) = PAGE_ROWS;
-    *(const void **)(menu + M_LINES) = mod_settings_data.lines;
+    *(const void **)(menu + M_LINES) = touch_lines();
     *(u32 *)(menu + M_LINE_MARKS) = 0;
     menu[M_PAGE_ENABLED] = 1;
-    menu[M_ROW_ENABLED] = 1;
+    for (row = 0; row <= rows; row++)
+        menu[M_ROW_ENABLED + M_ROW_SIZE * row] = 1;
 }
 
 /* FUN_00600658, a line its tables do not hold */
 int mod_line_action(int page, int row)
 {
-    return page == PAGE && row == 0 ? ACTION : NO_ACTION;
+    if (page != PAGE)
+        return NO_ACTION;
+    return row == 0 ? ACTION : touch_line_action(row);
 }
 
 /* FUN_0060fc2c, an action past the game's table */
-void mod_menu_description(void)
+void mod_menu_description(int action)
 {
-    facility_help(KIND_TEXT, mod_settings_data.file, mod_settings_data.line_help);
+    int help = action == ACTION ? mod_settings_data.line_help : touch_help(action);
+
+    facility_help(KIND_TEXT, mod_settings_data.file, help);
 }
 
 static const struct mod_list *current_list(void)
@@ -435,29 +476,79 @@ static const struct mod_list *current_list(void)
     return &mod_settings_data.lists[mod_settings_state.list];
 }
 
+/* The row of `entry` is on the page: none of the launcher's options took it off */
+static int entry_shown(const struct mod_entry *entry)
+{
+    return !mod_launcher_off(entry->launcher);
+}
+
+/* The entry of the list's shown row `row` (the rows the launcher's options took off are skipped) */
+static const struct mod_entry *entry_at(const struct mod_list *list, int row)
+{
+    const struct mod_entry *entries = &mod_settings_data.entries[list->first];
+    int n;
+
+    for (n = 0; n < list->count; n++)
+        if (entry_shown(&entries[n]) && row-- == 0)
+            return &entries[n];
+    return entries;
+}
+
+/* The shown row of the list's entry `at` (an index in the whole list): the shown rows before it */
+static int shown_row(const struct mod_list *list, int at)
+{
+    int n, row = 0;
+
+    for (n = 0; n < at && n < list->count; n++)
+        row += entry_shown(&mod_settings_data.entries[list->first + n]);
+    return row;
+}
+
 static const struct mod_entry *current_entry(void)
 {
-    return &mod_settings_data.entries[current_list()->first + mod_settings_state.cursor];
+    return entry_at(current_list(), mod_settings_state.cursor);
+}
+
+/* The row's description: a list's own, or the one without what the launcher's options took off (the Interface list's
+ * without the Radial Menu, mod_settings.py "help_off") */
+static int help_of(const struct mod_entry *entry)
+{
+    return entry->list != NO_LIST && entry->arg != 0 && mod_launcher_off(entry->arg) ? entry->title : entry->help;
 }
 
 static void show_entry_help(void)
 {
-    facility_help(KIND_TEXT, mod_settings_data.file, current_entry()->help);
+    facility_help(KIND_TEXT, mod_settings_data.file, help_of(current_entry()));
 }
 
-/* A list's rows on the page: the top list without its last cheats_rows (the Cheats group, whose list comes after it in
- * the table) while the cheats are not allowed */
+/* A list's rows on the page: its shown rows (entry_shown), of the top list without its last cheats_rows (the Cheats
+ * group, whose list comes after it in the table) while the cheats are not allowed */
 static int list_count(const struct mod_list *list)
 {
+    int count = list->count;
+
     if (list == &mod_settings_data.lists[0] && mod_settings_data.cheats_rows != 0 && !mod_cheats_allowed())
-        return list->count - mod_settings_data.cheats_rows;
-    return list->count;
+        count -= mod_settings_data.cheats_rows;
+    return shown_row(list, count);
 }
 
 /* 1 from the pick until the player leaves (mod_options.c reads the cheats' flag only while it is 0) */
 int mod_settings_open(void)
 {
     return mod_settings_state.open;
+}
+
+/* 1 when the table has the Radial Menu's row, which a mod has only with the item wheel (mod_settings.py load_settings'
+ * `wheel`): mod_options.c applies the app's requests of the wheel's fields only then */
+int mod_settings_has_wheel(void)
+{
+    int at;
+
+    for (at = 0; at < MAX_TABLE; at++)
+        if (mod_settings_data.entries[at].name != 0 && mod_settings_data.entries[at].list == NO_LIST &&
+            mod_settings_data.entries[at].screen == SCREEN_RADIAL)
+            return 1;
+    return 0;
 }
 
 static int list_pages(void)
@@ -528,10 +619,8 @@ static void small_cursor(void)
 /* Single-screen mode: the list goes up as far as its first page needs to stay clear of the description's place
  * (curated, by that page's rows), its frames' group, lines and cursor and the cursor's base together. Every page of a
  * list goes as far, so turning a page does not move it */
-static void small_raise(int rows)
+static void raise_rows(int rows, int tallest)
 {
-    int count = list_count(current_list());
-    int tallest = count < PAGE_LIST_ROWS ? count : PAGE_LIST_ROWS;
     float by = (float)mod_settings_data.raise[tallest - 1];
 
     if (by == 0.0f)
@@ -540,6 +629,13 @@ static void small_raise(int rows)
     raise_group(GROUP_SMALL_LINES, by);
     raise_group(GROUP_SMALL_CURSOR, by);
     *(float *)(start_menu + M_SUB_BASE) += by;
+}
+
+static void small_raise(int rows)
+{
+    int count = list_count(current_list());
+
+    raise_rows(rows, count < PAGE_LIST_ROWS ? count : PAGE_LIST_ROWS);
 }
 
 /* The small list of the current list, on the page of its cursor. Both this and FUN_005e86b0 set the whole widget, so a list
@@ -559,7 +655,7 @@ static void open_list(void)
         small_ours_up(rows);
     small_raise(rows);
     for (row = 0; row < rows; row++) {
-        int message = data->entries[list->first + first + row].name;
+        int message = entry_at(list, first + row)->name;
 
         if (row < SUBLIST_ROWS)
             start_sublist_text(row, KIND_TEXT, data->file, message);
@@ -572,13 +668,49 @@ static void open_list(void)
     show_entry_help();
 }
 
-/* A on the page's row, in the list's frame (FUN_005f6c8c): its sound comes after this, in the game's code */
-void mod_menu_pick(char *menu)
+/* A touch row's list (touch_rows.c) beside its row of the page: up to five rows, the game's frame of 2 to 5 rows or ours
+ * of one; a name row shows the name through the string slot */
+static void open_touch(void)
+{
+    int rows = touch_list_count(), row;
+
+    start_sublist_open(touch_list_beside(), rows);
+    if (mod_settings_data.small_frames[rows - 1] != 0)
+        small_ours_up(rows);
+    raise_rows(rows, rows);
+    for (row = 0; row < rows; row++) {
+        const u16 *name;
+        int length, message = touch_list_row(row, &name, &length);
+
+        if (name != 0)
+            text_slot(TEXT_SLOT, name, length);
+        start_sublist_text(row, KIND_TEXT, mod_settings_data.file, message);
+    }
+    start_sublist_cursor(mod_settings_state.cursor);
+    start_help_show(HELP_ON, HELP_PRIORITY);
+    facility_help(KIND_TEXT, mod_settings_data.file, touch_list_help());
+}
+
+/* A on the page's row, in the list's frame (FUN_005f6c8c): its sound comes after this, in the game's code. A touch row
+ * either opens its panel's list (LEVEL_TOUCH) or closes the menu, its screen opening after it (LEVEL_CLOSE) */
+void mod_menu_pick(char *menu, int action)
 {
     mod_settings_state.open = 1;
     menu[M_STATE] = 1;
     menu[M_SUBSTATE] = 0;
     menu[M_KIND] = KIND;
+    mod_settings_state.cursor = 0;
+    if (action != ACTION) {
+        if (touch_pick(action) == 0) {
+            mod_settings_state.level = LEVEL_CLOSE;
+            return;
+        }
+        mod_settings_state.level = LEVEL_TOUCH;
+        start_sublist_begin();
+        start_top_cursor(0);
+        open_touch();
+        return;
+    }
     mod_settings_state.level = LEVEL_LIST;
     mod_settings_state.list = 0;
     mod_settings_state.cursor = 0;
@@ -597,6 +729,10 @@ void mod_menu_closed(void)
     if (mod_settings_state.level == LEVEL_SCREEN &&
         mod_settings_state.screen == SCREEN_RADIAL) {
         radial_editor_leave();          /* the item wheel's picture off the top screen */
+        mod_settings_state.level = LEVEL_LIST;
+    }
+    if (mod_settings_state.level == LEVEL_SCREEN && mod_settings_state.screen == SCREEN_HUD) {
+        hud_editor_leave();             /* the element as it was when its screen opened */
         mod_settings_state.level = LEVEL_LIST;
     }
     small_ours_down();
@@ -702,7 +838,8 @@ static void fill_slot(int file, int message)
         text_slot(TEXT_SLOT, 0, 0);
 }
 
-static void row_ref(int row, u32 *ref)
+/* The pane ref of the big list's row `row` (also for a screen that writes a row's text itself) */
+void mod_list_row_ref(int row, u32 *ref)
 {
     u32 next[2];
 
@@ -735,6 +872,13 @@ static void hide_icon(int row)
     }
 }
 
+/* A description holding `text` (UTF-16, `length` characters: a number written by the screen) in its slot */
+void mod_list_number_help(int message, const u16 *text, int length)
+{
+    text_slot(TEXT_SLOT, text, length);
+    facility_help(KIND_TEXT, mod_settings_data.file, message);
+}
+
 /* A description holding another message of the menu's file */
 void mod_list_slot_help(int message, int text)
 {
@@ -747,7 +891,7 @@ void mod_list_text(int row, int message)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     text_common(ref, mod_settings_data.file, message);
     hide_icon(row);
 }
@@ -770,7 +914,7 @@ void mod_list_item(int row, int item)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     item_name(ref, item);
     show_icon(row, item);
 }
@@ -795,7 +939,7 @@ void mod_list_slot_text(int row, int message, int text)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     fill_slot(mod_settings_data.file, text);
     text_common(ref, mod_settings_data.file, message);
     hide_icon(row);
@@ -806,7 +950,7 @@ void mod_list_blank(int row)
 {
     u32 ref[2];
 
-    row_ref(row, ref);
+    mod_list_row_ref(row, ref);
     if (ref[1] == 0)
         return;
     text_set((void *)ref[1], (void *)ref[0], 0, 0, 0);
@@ -841,11 +985,13 @@ static int screen_frame(char *menu, u32 pressed)
     int screen = mod_settings_state.screen;
     int back = screen == SCREEN_OPTION ? option_screen_frame(pressed, keys)
              : screen == SCREEN_ASPECT ? aspect_screen_frame(pressed, keys)
+             : screen == SCREEN_HUD    ? hud_editor_frame(menu, pressed, keys)
                                        : radial_editor_frame(menu, pressed, keys);
 
     if (back) {
         mod_list_close();
-        play(SOUND_CANCEL);
+        if (back != BACK_QUIET)
+            play(SOUND_CANCEL);
         mod_settings_state.level = LEVEL_LIST;
         open_list();
     }
@@ -869,7 +1015,9 @@ static int list_frame(char *menu, u32 pressed)
     if (pressed & KEY_B) {
         play(SOUND_CANCEL);
         if (current_list()->parent != NO_LIST) {
-            go_to_list(current_list()->parent, current_list()->parent_row);
+            int parent = current_list()->parent;
+
+            go_to_list(parent, shown_row(&mod_settings_data.lists[parent], current_list()->parent_row));
             return 0;
         }
         mod_settings_state.open = 0;
@@ -879,7 +1027,7 @@ static int list_frame(char *menu, u32 pressed)
         start_sublist_end();
         return 2;
     }
-    if (pressed & KEY_A) {
+    if ((pressed & KEY_A) && current_entry()->screen != SCREEN_INFO) {     /* A on a row that only shows text: nothing */
         const struct mod_entry *entry = current_entry();
 
         if (entry->list != NO_LIST) {
@@ -892,9 +1040,11 @@ static int list_frame(char *menu, u32 pressed)
         if (entry->screen == SCREEN_ASPECT)
             opened = aspect_screen_open(entry->title);
         else if (entry->screen == SCREEN_OPTION)
-            opened = option_screen_open(entry->arg, entry->title);
+            opened = option_screen_open(entry->arg, entry->title, entry->help);
         else if (entry->screen == SCREEN_RADIAL)
             opened = radial_editor_open(entry->title);
+        else if (entry->screen == SCREEN_HUD)
+            opened = hud_editor_open(entry->arg, entry->title);     /* only in a quest: else the error sound */
 
         if (opened) {
             play(SOUND_DECIDE);
@@ -923,11 +1073,41 @@ static int list_frame(char *menu, u32 pressed)
     return 0;
 }
 
-/* FUN_005f6ae4's call for our kind: 0 stays in the sub-screen, 2 goes back to the page */
+/* A touch row's list: Up and Down go round its rows, A chooses a row (touch_rows.c runs it once the menu is closed) and
+ * closes the menu, B goes back to the page */
+static int touch_frame(char *menu, u32 pressed)
+{
+    u32 keys = pressed | (word_at(menu, M_REPEAT) & KEYS_REPEAT);
+    int row = mod_settings_state.cursor;
+
+    if (pressed & KEY_B) {
+        play(SOUND_CANCEL);
+        mod_settings_state.open = 0;
+        close_small();
+        start_top_cursor(1);
+        start_sublist_end();
+        return 2;
+    }
+    if (pressed & KEY_A) {
+        play(SOUND_DECIDE);
+        touch_list_choose(row);
+        return CLOSE_MENU;
+    }
+    if (keys & (KEY_UP | KEY_DOWN))
+        mod_settings_state.cursor = (u8)start_step(row, touch_list_count(), keys, KEY_UP, KEY_DOWN);
+    start_sublist_cursor(mod_settings_state.cursor);
+    return 0;
+}
+
+/* FUN_005f6ae4's call for our kind: 0 stays in the sub-screen, 2 goes back to the page, CLOSE_MENU closes the menu */
 int mod_menu_frame(char *menu)
 {
     u32 pressed = word_at(menu, M_PRESSED);
 
+    if (mod_settings_state.level == LEVEL_CLOSE)
+        return CLOSE_MENU;
+    if (mod_settings_state.level == LEVEL_TOUCH)
+        return touch_frame(menu, pressed);
     if (mod_settings_state.level == LEVEL_SCREEN)
         return screen_frame(menu, pressed);
     return list_frame(menu, pressed);

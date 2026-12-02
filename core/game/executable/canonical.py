@@ -73,22 +73,51 @@ def _canonical_of(version: VersionMap, address: int, what: str) -> int:
 
 
 def to_canonical(code: bytes, version: VersionMap) -> bytes:
-    """`code` (the decompressed code.bin of `version`) as the canonical executable of its game: the same length,
-    every byte at its canonical address. Branch slots at an odd address are Thumb BL/BLX pairs (at the address
-    minus one). The native kernel does it when it can, else _to_canonical."""
+    """`code` (the decompressed code.bin of `version`) as the canonical executable of its game: the canonical one's
+    length (`version.image_size`), every byte at its canonical address. Branch slots at an odd address are Thumb
+    BL/BLX pairs (at the address minus one). The native kernel does it when it can, else
+    _to_canonical."""
     if version.is_canonical:
         return bytes(code)
-    out = kernels.to_canonical(code, version, BASE, TRAP)
-    return out if out is not None else _to_canonical(code, version)
+    size = version.image_size(code)
+    if size == len(code):
+        out = kernels.to_canonical(code, version, BASE, TRAP)
+    elif size > len(code):
+        # A shorter version (MH4G): the kernel works on one length, so the code is given as long as the image. The
+        # zeros added past its end change nothing: no run copies them (_to_canonical leaves those bytes zero), and
+        # a slot there decodes as no branch or pointer, which the kernel refuses as Python does.
+        out = kernels.to_canonical(bytes(code) + bytes(size - len(code)), version, BASE, TRAP)
+    else:
+        out = None
+    out = out if out is not None else _to_canonical(code, version)
+    return _with_tables(out, code, version) if version.tables else out
+
+
+def _with_tables(image: bytes, code: bytes, version: VersionMap) -> bytes:
+    """`image` with each table the version holds otherwise (`VersionMap.tables`) at its canonical place, zeros after its
+    bytes, and each word pointing into one (`VersionMap.table_pointers`) translated: a patcher reads the version's
+    table where it reads the canonical one."""
+    out = bytearray(image)
+    for t in version.tables:
+        out[t.canonical - BASE:t.canonical - BASE + t.canonical_size] = \
+            code[t.version - BASE:t.version - BASE + t.size].ljust(t.canonical_size, b"\0")
+    for at, index in version.table_pointers:
+        t = version.tables[index]
+        word = struct.unpack_from("<I", code, at - BASE)[0]
+        if not t.version <= word <= t.version + t.size:
+            raise CanonicalError(f"{version.key}: the word at {at:#x} ({word:#x}) points into no table")
+        struct.pack_into("<I", out, _canonical_of(version, at, "table pointer") - BASE, t.canonical + word - t.version)
+    return bytes(out)
 
 
 def _to_canonical(code: bytes, version: VersionMap) -> bytes:
     """to_canonical in Python, for a version that is not canonical: the native kernel's twin. CanonicalError for a
     slot that does not fit the executable."""
-    end = BASE + len(code)
-    out = bytearray(len(code))
+    size = version.image_size(code)
+    end, version_end = BASE + size, BASE + len(code)
+    out = bytearray(size)
     for run in version.runs:
-        start, stop = max(run.start, BASE, BASE - run.delta), min(run.end, end, end - run.delta)
+        start, stop = max(run.start, BASE, BASE - run.delta), min(run.end, end, version_end - run.delta)
         if start < stop:
             out[start - BASE:stop - BASE] = code[start + run.delta - BASE:stop + run.delta - BASE]
     for slot in version.branch_slots:

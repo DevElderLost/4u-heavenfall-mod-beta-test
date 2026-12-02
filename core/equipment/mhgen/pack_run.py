@@ -14,23 +14,27 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc
 from core.app.edition import edition, migrate_legacy_user_folder
 from core.game.executable.romfs import RomFS
 from core.randomizer.equipment.models import ExtraModels
-from core.equipment.mhgen import convert, equipment_pack as pack, looks, tables
+from core.equipment.mhgen import convert, equipment_pack as pack, looks, tables, xx_gimmick
 from core.equipment.mhgen.equipment_pack import DisplayParts, PackModel
 from core.equipment.mhgen.gear_data import XX_FORMAT
-from core.equipment.layered.looks import load_looks
+from core.equipment.layered.looks import load_curated, load_looks
 from core.equipment.mhgen.looks import CLASS_KEYS, PART_KEYS, GenCatalog, GenLooks
 from core.equipment.mhgen.tables import ExecutableNeeds
 
-CACHE_VERSION = 13  # raise it when the plan, the needs or the catalog change for the same games (7: the pack from
+CACHE_VERSION = 18  # raise it when the plan, the needs or the catalog change for the same games (7: the pack from
                    # XX's files, with the table of ids and the model's game kept; 8: the catalog from XX, named by
                    # looks_names.json, whose bytes are part of the key; 9: every XX-only look in the pack;
                    # 10: a pack piece with no sound of its own is silent; 11: the catalog keeps XX's forge prices;
                    # 12: and XX's default colours of the pieces; 13: the weapons with parts shown only in the craft
-                   # display and their preview copies)
+                   # display and their preview copies; 14: the armor XX made for one gender, with its genders; 15: the
+                   # weapons whose gimmick type MH4U lacks, with XX's type: xx_gimmicks; 16: and XX's display states
+                   # of those that have them: xx_displays; 17: the catalog's Japanese names, XX's own text; 18: the
+                   # table of ids of the game version (MH4G's moves) and the looks' key ids: key_ids)
 RESIDENT = "loc/arc/resident.arc"  # MHGen's, with the weapons' pwl and the armor series (XX's: XX_FORMAT.resident)
 MANIFEST = "mhgen_pack_files.txt"  # in the mod folder: the archives the pack wrote into romfs/data
 DATA_DIR = Path("romfs") / "data"
@@ -46,16 +50,21 @@ class PreparedPack:
     kept_looks: GenLooks | None = field(default=None, compare=False)
     # the weapons of the plan with parts shown only in the craft display, with their preview copies' ids
     displays: tuple[DisplayParts, ...] = ()
+    # (slot, XX model) -> the id that names its look where the game version wears it at another (key_ids)
+    key_ids: dict = field(default_factory=dict)
 
     def preview_models(self) -> dict[tuple[str, int], int]:
         """(weapon class key, the look's model) -> the model the Layered Gear screens' preview wears for it."""
         return {(CLASS_KEYS[d.slot], d.worn): d.preview for d in self.displays}
 
     def extra_models(self) -> ExtraModels:
-        """The looks the pack adds, for the model shuffle: a pack armor model is a set named after MHGen's id."""
+        """The looks the pack adds, for the model shuffle: a pack armor model is a set named after MHGen's id. A piece
+        XX made for one gender is not one: the shuffle gives each extra model to both."""
         weapons: dict[str, list[int]] = {}
         armor: dict[str, dict[str, int]] = {}
         for p in self.plan:
+            if p.slot in PART_KEYS and p.genders != pack.GENDERS:
+                continue
             if p.slot in PART_KEYS:
                 armor.setdefault(PART_KEYS[p.slot], {})[f"mhgen{p.source}"] = p.model
             else:
@@ -69,23 +78,29 @@ class PreparedPack:
         if self.kept_looks is not None:
             return self.kept_looks
         mh4u = load_looks().weapons
-        return looks.gen_looks(self.catalog, self.plan, self.same,
+        curated = load_curated()
+        catalog = looks.with_extras(self.catalog, curated["xx_extra_parts"], curated["xx_extra_series"])
+        return looks.gen_looks(catalog, self.plan, self.same,
                                {key: {look.model for look in class_looks} for key, class_looks in mh4u.items()},
-                               self.preview_models())
+                               self.preview_models(), self.key_ids)
 
     def to_json(self) -> dict:
         needs = self.needs
         return {"version": CACHE_VERSION,
-                "plan": [[p.slot, p.source, p.model, p.game] for p in self.plan],
+                "plan": [[p.slot, p.source, p.model, p.game, p.genders] for p in self.plan],
                 "donors": [[*key, value] for key, value in needs.donors.items()],
                 "effects": [[*key, value.hex()] for key, value in needs.effects.items()],
                 "hair": [[*key, value] for key, value in needs.hair.items()],
                 "cloth": [[*key, value] for key, value in needs.cloth.items()],
                 "hair_shown": [[*key, list(value)] for key, value in needs.hair_shown.items()],
                 "armor_sounds": [[*key, value] for key, value in needs.armor_sounds.items()],
+                "xx_gimmicks": [[*key, value] for key, value in needs.xx_gimmicks.items()],
+                "xx_displays": [[*key, display, [[r.state, r.anim, list(r.shown), list(r.hidden)] for r in records]]
+                                for key, (display, records) in needs.xx_displays.items()],
                 "catalog": self.catalog.to_json(),
                 "same": [[*key, *value] for key, value in self.same.items()],
-                "displays": [[d.slot, d.source, d.worn, d.preview, list(d.groups)] for d in self.displays]}
+                "displays": [[d.slot, d.source, d.worn, d.preview, list(d.groups)] for d in self.displays],
+                "key_ids": [[*key, value] for key, value in self.key_ids.items()]}
 
     @classmethod
     def from_json(cls, data: dict) -> "PreparedPack":
@@ -96,11 +111,16 @@ class PreparedPack:
                                 hair={(g, m): d for g, m, d in data["hair"]},
                                 cloth={(g, part, m): bits for g, part, m, bits in data["cloth"]},
                                 hair_shown={(g, m): tuple(shown) for g, m, shown in data["hair_shown"]},
-                                armor_sounds={(g, part, m): s for g, part, m, s in data["armor_sounds"]})
+                                armor_sounds={(g, part, m): s for g, part, m, s in data["armor_sounds"]},
+                                xx_gimmicks={(c, m): t for c, m, t in data["xx_gimmicks"]},
+                                xx_displays={(c, m): (d, tuple(xx_gimmick.Display(s, a, tuple(on), tuple(off))
+                                                               for s, a, on, off in records))
+                                             for c, m, d, records in data["xx_displays"]})
         return cls(tuple(PackModel(*p) for p in data["plan"]), needs, GenCatalog.from_json(data["catalog"]),
                    {(slot, source): tuple(models) for slot, source, *models in data["same"]},
                    displays=tuple(DisplayParts(slot, source, worn, preview, tuple(groups))
-                                  for slot, source, worn, preview, groups in data["displays"]))
+                                  for slot, source, worn, preview, groups in data["displays"]),
+                   key_ids={(slot, source): model for slot, source, model in data["key_ids"]})
 
 
 def _shaders(gen, m4):
@@ -112,29 +132,35 @@ def _shaders(gen, m4):
 def prepare_pack(xx, m4, ids: pack.PackIds | None = None, names: Mapping | None = None,
                  display_groups: Mapping[tuple[str, int], tuple[int, ...]] | None = None) -> PreparedPack:
     """The pack of MH XX's romfs `xx` for MH4U's `m4` (RomFS): its plan (the table of ids, equipment_pack.plan_pack),
-    without the weapons whose moving parts MH4U cannot play, what the executable needs for it, the models the plan
-    left out as identical, the catalog of the looks (`names`: looks.load_names() by default) and the weapons with parts
-    shown only in the craft display (`display_groups`: the curated ones by default; equipment_pack.plan_display).
-    `ids`: another table of ids than the curated one."""
+    with the weapons whose gimmick type MH4U lacks (they play XX's motions), what the executable needs for it, the
+    models the plan left out as identical, the catalog of the looks (`names`: looks.load_names() by default) and the
+    weapons with parts shown only in the craft display (`display_groups`: the curated ones by default;
+    equipment_pack.plan_display), and the ids that name the looks of the models the game version wears elsewhere than
+    at their row's id (equipment_pack.look_key_ids).
+    `ids`: another table of ids than the curated one (default: the curated one of the run's game version)."""
+    ids = pack.load_pack_ids() if ids is None else ids
     shaders = _shaders(xx, m4)
     m4_signatures = pack.mh4u_signatures(m4)
     signatures = pack.mhgen_signatures(xx, shaders)
     resident = parse_arc(xx.read(XX_FORMAT.resident))
     records = tables.pwl_records(resident)
-    plan = pack.plan_pack(signatures, m4_signatures, tables.gimmickless(records, signatures, m4_signatures), ids)
+    # the weapons whose gimmick type MH4U lacks are in too: they play XX's motions (tables.ExecutableNeeds.xx_gimmicks)
+    plan = pack.plan_pack(signatures, m4_signatures, ids=ids)
     cloth = {}
     for p in plan:
         if p.slot in pack.ARMOR_PARTS:
-            for gender in pack.GENDERS:
+            for gender in p.genders:
                 source = parse_arc(xx.read(pack.mhgen_armor_file(gender, p.slot, p.source)))
                 if flags := pack.cloth_flags(p.slot, source):  # conversion keeps the cloth files
                     cloth[(gender, p.slot, p.model)] = flags
     sounds = tables.mhgen_armor_sounds(resident, XX_FORMAT.series_size, XX_FORMAT.series_shift)
     displays = pack.plan_display(plan, m4_signatures, ids, display_groups)
     needs = tables.display_needs(tables.executable_needs(plan, records, m4_signatures, tables.mhgen_hair_flags(xx),
-                                                         cloth, tables.hair_groups(m4), sounds), displays)
+                                                         cloth, tables.hair_groups(m4), sounds,
+                                                         xx_gimmick.xx_displays(xx)), displays)
     same = pack.identical_models(signatures, m4_signatures, plan)
-    return PreparedPack(tuple(plan), needs, looks.read_catalog(xx, names), same, displays=displays)
+    return PreparedPack(tuple(plan), needs, looks.read_catalog(xx, names), same, displays=displays,
+                        key_ids=pack.look_key_ids(plan, same, ids))
 
 
 def default_cache_dir() -> Path:
@@ -148,11 +174,12 @@ def default_cache_dir() -> Path:
 
 def cached_pack(xx_rom: Path, mh4u_rom: Path, cache_dir: Path | None = None,
                 open_romfs: Callable[[Path], object] = RomFS) -> PreparedPack:
-    """prepare_pack of the ROMs, from `cache_dir` when it holds it for these files (path, size, time) and the names
-    files' bytes (names, table of ids)."""
+    """prepare_pack of the ROMs, from `cache_dir` when it holds it for these files (path, size, time), the names
+    files' bytes (names, table of ids) and the run's game version (its table of ids)."""
     roms = [xx_rom, mh4u_rom]
     key = ([CACHE_VERSION] + [[str(p.resolve()), p.stat().st_size, p.stat().st_mtime_ns] for p in roms]
-           + [hashlib.sha256(path.read_bytes()).hexdigest() for path in (looks.NAMES_FILE, pack.PACK_IDS_FILE)])
+           + [hashlib.sha256(path.read_bytes()).hexdigest() for path in (looks.NAMES_FILE, pack.PACK_IDS_FILE)]
+           + [game_layout.current().name])
     name = hashlib.sha256(json.dumps(key).encode()).hexdigest()[:16]
     path = (cache_dir or default_cache_dir()) / f"mhgen_pack_{name}.json"
     if path.is_file():
@@ -184,12 +211,13 @@ def remove_pack_files(mod_dir: Path) -> None:
 
 
 def plan_file_names(plan, displays: Sequence[DisplayParts] = ()) -> list[str]:
-    """The names of the archives a plan's models are written to (romfs/data): two for an armor model, one for a
-    weapon's, and one for each preview copy of `displays`."""
+    """The names of the archives a plan's models are written to (romfs/data): one per gender for an armor model
+    (two, or one for a piece XX made for one gender), one for a weapon's, and one for each preview copy of
+    `displays`."""
     folders = {cls: folder for folder, cls in pack.WEAPON_FOLDERS.items()}
     names = []
     for p in plan:
-        files = ([pack.mh4u_armor_file(g, p.slot, p.model) for g in pack.GENDERS] if p.slot in pack.ARMOR_PARTS
+        files = ([pack.mh4u_armor_file(g, p.slot, p.model) for g in p.genders] if p.slot in pack.ARMOR_PARTS
                  else [pack.mh4u_weapon_file(folders[p.slot], p.model)])
         names += [file.split("/")[-1] for file in files]
     names += [pack.mh4u_weapon_file(folders[d.slot], d.preview).split("/")[-1] for d in displays]
@@ -207,5 +235,6 @@ def write_pack_files(mod_dir: Path, gen, m4, prepared: PreparedPack, xx=None, so
     names = plan_file_names(prepared.plan, prepared.displays)
     # LF on every system: the web page's mod is the program's, byte for byte
     (mod_dir / MANIFEST).write_bytes("".join(f"{name}\n" for name in names).encode("utf-8"))
-    pack.write_pack(data_dir, gen, m4, list(prepared.plan), _shaders(gen, m4), xx, sources, prepared.displays)
+    pack.write_pack(data_dir, gen, m4, list(prepared.plan), _shaders(gen, m4), xx, sources, prepared.displays,
+                    prepared.needs.xx_gimmicks)
     return names

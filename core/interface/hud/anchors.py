@@ -32,11 +32,12 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 from core.cheats.aspect_table import SETTINGS_FILE
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.game.files.gui.lanl import LANL_TYPE_HASH, Animations, Property, parse_lanl
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout, Pane, PaneKind, name_hash, parse_lyt
 from core.interface.game_gui import geometry
-from core.interface.hud.build import CODE_PATCH_LAYOUTS, HUD_LAYOUTS, LANGUAGES, MAP_ARC, GameFiles, short_name
+from core.interface.hud.build import CODE_PATCH_LAYOUTS, HUD_LAYOUTS, MAP_ARC, GameFiles, short_name
 from core.interface.hud.code_patch import FACE_ANCHOR, FACE_LAYOUT
 from core.interface.horn_songs.layout import ANCHOR as HORN_ANCHOR
 from core.interface.horn_songs.layout import NAME as HORN_LAYOUT
@@ -405,8 +406,8 @@ def stretch_arc(raw: bytes, edge: tuple[float, float], rules: AnchorRules) -> by
 def backdrop_paths(mod_dir: Path) -> list[Path]:
     """Every file `backdrop_files` can leave in a mod folder."""
     paths = []
-    for language in LANGUAGES:
-        folder = Path(mod_dir) / "romfs" / language / "data"
+    for language in game_layout.languages():
+        folder = Path(mod_dir) / "romfs" / game_layout.current().lang_dir(language)
         if folder.is_dir():
             paths += [path for path in folder.iterdir() if BACKDROP_ARC.fullmatch(path.name)]
     return paths
@@ -424,8 +425,8 @@ def backdrop_files(rom: GameFiles, files: Mapping[str, bytes], edge: tuple[float
     if edge == NO_EDGE:
         return
     for path in rom.walk():
-        parts = path.split("/")
-        if len(parts) == 3 and parts[0] in LANGUAGES and parts[1] == "data" and BACKDROP_ARC.fullmatch(parts[2]):
+        found = game_layout.split_lang_arc(path)
+        if found and BACKDROP_ARC.fullmatch(found[1]):
             raw = files.get(path) or rom.read(path)
             stretched = stretch_arc(raw, edge, rules)
             if stretched is not raw:

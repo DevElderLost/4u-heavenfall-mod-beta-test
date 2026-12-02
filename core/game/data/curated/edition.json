@@ -37,6 +37,7 @@
     "release_file": "HeavenfallBeta-android-release.json",
     "game_title": "0004000000126300",
     "update_title": "0004000E00126300",
-    "public": true
+    "public": true,
+    "variants": ["HUD90", "HUD80", "HUD70", "HUD60", "TwoScreens"]
   }
 }

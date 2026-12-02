@@ -37,8 +37,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout, Pane, PaneKind, parse_lyt
 from core.interface.single_screen.layout.single_screen import SETTINGS_FILE, _plain_null
 from core.interface.single_screen.layout.single_screen_frames import FRAME_SUFFIX, wrap_frames
@@ -511,7 +512,7 @@ def minimap_files(rom: GameFiles, files: Mapping[str, bytes] | None = None,
     minimap = minimap or minimap_settings()
     scale = arranged_scale(minimap) if scale is None else scale
     out = {}
-    for language in LANGUAGES:
-        path = f"{language}/data/{ARC_NAME}"
+    for language in game_layout.languages():
+        path = game_layout.lang_arc(language, ARC_NAME)
         out[path] = minimap_arc((files or {}).get(path) or rom.read(path), minimap, scale)
     return out

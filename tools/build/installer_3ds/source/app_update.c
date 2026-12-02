@@ -786,7 +786,8 @@ int update_run(int resuming, int reinstall) {
     if (plan.status == HF_PLAN_NEEDS_APP) { advise(HF_FAIL_NEEDS_APP, 0, 0); goto out; }
     if (plan.status != HF_PLAN_STEPS) { advise(HF_FAIL_OTHER, (int)plan.status, 0); goto out; }
     if (plan_has_title(&plan) && s->dump != DUMP_FOUND) {
-        advise(s->dump == DUMP_ENCRYPTED ? HF_FAIL_DUMP_ENCRYPTED : HF_FAIL_DUMP_MISSING, 0, 0);
+        advise(s->dump == DUMP_ENCRYPTED ? HF_FAIL_DUMP_ENCRYPTED : s->dump == DUMP_MH4G ? HF_FAIL_DUMP_MH4G
+               : HF_FAIL_DUMP_MISSING, 0, 0);
         goto out;
     }
 

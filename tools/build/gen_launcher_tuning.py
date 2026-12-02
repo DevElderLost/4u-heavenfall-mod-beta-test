@@ -26,6 +26,7 @@ FIELDS = (
     ("fps_task", "FPS_TASK", 1),
     ("input_hz", "INPUT_HZ", 1), ("safe_mode_frames", "SAFE_MODE_FRAMES", 1),
     ("restart_notice_s", "RESTART_NOTICE_MS", 1000),
+    ("install_log_s", "INSTALL_LOG_MS", 1000), ("install_stall_s", "INSTALL_STALL_MS", 1000),
 )
 
 
@@ -51,6 +52,9 @@ def render(tuning: Path = TUNING, theme: Path = THEME) -> str:
         out.append(f"#define HF_TUNE_{macro} {value * scale}u")
     if not 0 < values["finish_cap_permille"] < 1000:
         raise ValueError(f"{tuning}: finish_cap_permille must be between 1 and 999")
+    for key in ("install_log_s", "install_stall_s"):   # 0 would write a line at every look of the watch
+        if values[key] < 1:
+            raise ValueError(f"{tuning}: {key} must be at least 1")
     out += ["", "/* uimodel.h HfUiTuning, in its fields' order */",
             "#define HF_UI_TUNING_INIT {HF_TUNE_DOWNLOAD_KIB_S, HF_TUNE_INSTALL_KIB_S, HF_TUNE_FINISH_MS, "
             "HF_TUNE_FINISH_CAP_PERMILLE, \\",

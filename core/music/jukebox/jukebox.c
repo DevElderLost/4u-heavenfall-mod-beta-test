@@ -23,9 +23,13 @@
  * The one song (options.active JUKEBOX_SINGLE, options.song) plays in the same places and loops for ever: no pass is
  * counted and nothing fades; when it has no loop it starts again at its end, as a new song for the resume list.
  *
+ * An Android build's launcher can turn the jukebox off (jukebox_data.launcher; jukebox_off): the pick then hands the
+ * place's request back and the tick does not run, so no song of ours starts and the game's own music plays.
+ *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM; jukebox.ld).
  */
 #include "jukebox_lists.h"
+#include "../../interface/mod_settings/launcher_options.h"
 
 /* the game's functions and variables (blocks.py GAME_SYMBOLS) */
 extern u32 sound_driver;                        /* the variable holding the sound driver */
@@ -68,11 +72,27 @@ static int in_queue(u32 handle, u32 request)
     return handle != 0 && request != 0 && strq_request(handle, request) != 0;
 }
 
+/* An Android build's MH XX's song (JUKEBOX_XX_SONG; never in another build's data), whatever the launcher says */
+static int xx_song(int track)
+{
+    if (track < 0 || track >= D->tracks || track >= JUKEBOX_TRACK_ROOM)
+        return 0;
+    return D->requests[track] != JUKEBOX_NO_REQUEST && (D->requests[track] & JUKEBOX_XX_SONG) != 0;
+}
+
+int jukebox_track_gone(int track)
+{
+    return xx_song(track) && jukebox_xx_off();
+}
+
+/* The track's request; 0 when the build lacks it, as for MH XX's songs while the launcher has them off */
 static int track_request(int track)
 {
     if (track < 0 || track >= D->tracks || track >= JUKEBOX_TRACK_ROOM)
         return 0;
-    return D->requests[track] == JUKEBOX_NO_REQUEST ? 0 : D->requests[track];
+    if (D->requests[track] == JUKEBOX_NO_REQUEST || jukebox_track_gone(track))
+        return 0;
+    return D->requests[track] & ~JUKEBOX_XX_SONG;
 }
 
 static int listed(const u16 *list, int request)
@@ -201,9 +221,21 @@ static int wanted(u32 handle, int request)
     return song ? song : request;
 }
 
+/* launcher_options is read only in a build whose data says it has the launcher's gate: no other reserves it. The
+   Jukebox is of the quality-of-life module, so it goes with it too, as in a build without the module */
+int jukebox_off(void)
+{
+    return D->launcher && launcher_turned_off(LAUNCHER_OFF_JUKEBOX | LAUNCHER_OFF_QOL);
+}
+
+int jukebox_xx_off(void)
+{
+    return D->launcher && launcher_turned_off(LAUNCHER_OFF_XX_SONGS);
+}
+
 int jukebox_pick(u8 *manager, int request)
 {
-    if (request < 0)
+    if (request < 0 || jukebox_off())
         return request;
     int pick = wanted(W(manager, LOBBY_HANDLE), request);
     if (pick != request && pick == S->current) {
@@ -268,7 +300,8 @@ void jukebox_tick(u8 *manager)
 
 __attribute__((section(".text.entry"))) int jukebox_command_pick(u8 *manager, int which)
 {
-    jukebox_tick(manager);
+    if (!jukebox_off())
+        jukebox_tick(manager);
     return town_theme(manager, which);
 }
 

@@ -52,6 +52,7 @@
 #include "c/extras.h"
 #include "c/extras_tables.h"
 #include "c/heav.h"
+#include "../game/executable/save_layout.h"     /* the save object's places and the version's own differences */
 
 typedef uint8_t u8;
 typedef uint16_t u16;
@@ -81,8 +82,10 @@ typedef int32_t s32;
 #define ARCHIVE_SAVE   0        /* "data:" */
 #define ARCHIVE_EXTDATA 1       /* "extdata:" */
 
-/* The save object (*save_control): each slot's own Guild Card, whose identity the card file carries */
-#define SAVE_IDENTITY  (0x15260 + 0x7098C)
+/* The save object (*save_control): each slot's own Guild Card, whose identity the card file carries (SAVE_OWN_IDS; a
+ * Guild Card's own layout differs in MH4G: the identity is in userN at + USER_IDENTITY_AT) */
+#define SAVE_IDENTITY  SAVE_OWN_IDS
+#define USER_IDENTITY_AT ((u32)HF_EXTRAS_USER_IDENTITY_AT + (u32)save_layout.card)
 #define SAVE_SLOT_SIZE 0x1200
 
 #define USER_FILE      HF_EXTRAS_USER_SIZE          /* 0x13E00 */
@@ -93,7 +96,7 @@ typedef int32_t s32;
 #define SETS_AT        HF_EXTRAS_CARD_SETS_AT       /* the card's item and equipment sets (the game copies them) */
 #define SETS_SIZE      HF_EXTRAS_CARD_SETS_SIZE
 #define SLOTS          3
-#define SAVE_BOOK      0x15260  /* the save object's book: Guild Card n at + n * 0x1200 (FUN_002adc98 / 002adedc) */
+/* SAVE_BOOK: the save object's book, Guild Card n at + n * 0x1200 (FUN_002adc98 / 002adedc) */
 #define FILE_BOOK      0x18     /* the card file's: Guild Card n at + n * 0x1200 */
 #define CARD_STRIDE    0x1200
 
@@ -225,6 +228,7 @@ _Static_assert(HF_HEAV_SIZE + SENTINEL <= sizeof beta_sidecar_card, "hfheavN is 
 #define SITE_JOIN_CARD  4
 #define SITE_SWEEP      5
 #define SITE_CHEATS     6        /* the cheats' flag read (beta_cheats_flag) */
+#define SITE_OPTIONS    7        /* the launcher's options read (beta_launcher_options) */
 
 #define DONE           1        /* split: the sidecar written and the file clean; join: put back */
 #define NOTHING        2        /* split: nothing to set apart and no sidecar: none written */
@@ -287,6 +291,14 @@ static int same(const u8 *a, const u8 *b, u32 n)
 static u32 rd32(const u8 *p) { return (u32)p[0] | (u32)p[1] << 8 | (u32)p[2] << 16 | (u32)p[3] << 24; }
 
 #define U32(p, off) (*(volatile u32 *)((p) + (off)))
+
+/* MH4G's file task has a byte that says a transfer of hunters is on (save_layout.transfer: its offset, 0 in a version
+ * with none): the file buffers are then the transfer's own (other sizes, another hunter's id), and none of the four
+ * sites touches them */
+static int in_transfer(const u8 *task)
+{
+    return task != 0 && save_layout.transfer != 0 && ((const volatile u8 *)task)[save_layout.transfer] != 0;
+}
 
 /* ---- the state and its log ------------------------------------------------------------------------------------- */
 
@@ -489,7 +501,7 @@ static int heav_strip(u32 site, u32 slot, u8 *file, u32 size, u8 *side)
     u32 bits = 0;
     s32 io = 0;
     int code, held;
-    if (hf_heav_has(file, size) <= 0)
+    if (save_layout.no_heav || hf_heav_has(file, size) <= 0)    /* a version no older Heavenfall made files in */
         return 1;
     if (read_file(name_of(NAME_HEAV, slot, 0), side, HF_HEAV_SIZE, &io) == UNREADABLE) {
         note(site, slot, OLDER_KEPT, 0, 0, io, 0);
@@ -631,7 +643,7 @@ static u32 user_whole(struct slot *s, u8 *buf, int has, int joined)
 /* Every other hunter's image of the slot in its kept file (written when it does not hold them yet): 1, or 0 */
 static int keep_others(u32 slot, u8 *buf, const struct pair *user, const struct pair *card, u32 *bits, s32 *io)
 {
-    const u8 *identity = buf + HF_EXTRAS_USER_IDENTITY_AT;
+    const u8 *identity = buf + USER_IDENTITY_AT;
     u8 *other_user = newest_foreign(user, identity, slot), *other_card = newest_foreign(card, identity, slot);
     u8 *kept = buf + TAIL_KEPT;
     if (!other_user && !other_card)
@@ -772,6 +784,8 @@ static ARM u32 split_user(u8 *task, u8 *buf, u32 size)
     int has, target, carry, late = -1, joined = -1;
     u8 *identity, *image, *carried;
 
+    if (in_transfer(task))
+        return REFUSED;
     state_ready();
     if (slot >= SLOTS || size != USER_FILE || buf == 0) {
         note(SITE_SPLIT_USER, slot, REFUSED, 0, 0, 0, 0);
@@ -781,7 +795,7 @@ static ARM u32 split_user(u8 *task, u8 *buf, u32 size)
     S->saves++;
     s->flags = (s->flags & ~KEPT_OK) | PLAN;                /* this save's: the card split after it reads it */
     has = hf_extras_user_has(buf, USER_FILE);
-    identity = buf + HF_EXTRAS_USER_IDENTITY_AT;
+    identity = buf + USER_IDENTITY_AT;
     if (!io_ready(task)) {
         note(SITE_SPLIT_USER, slot, NO_IO, user_whole(s, buf, has, -1), has, 0, s->user_newest);
         return NO_IO;
@@ -813,7 +827,7 @@ static ARM u32 split_user(u8 *task, u8 *buf, u32 size)
             if (s->flags & TITLE_CONTENT)
                 s->flags |= ORIGINAL;                       /* as the title's join would have: kept before going clean */
         } else {
-            core = hf_extras_join_user(buf, USER_FILE, slot + 1, user.image[late], USER_IMAGE);
+            core = hf_extras_join_user_at(buf, USER_FILE, slot + 1, user.image[late], USER_IMAGE, USER_IDENTITY_AT);
             if (core < 0 && core != HF_EXTRAS_WHOLE && core != HF_EXTRAS_WHOLE_NEWER) {
                 note(SITE_SPLIT_USER, slot, CORE_FAILED, user_whole(s, buf, has, -1), core, 0, s->user_newest);
                 return CORE_FAILED;
@@ -853,7 +867,8 @@ static ARM u32 split_user(u8 *task, u8 *buf, u32 size)
     generation = s->user_newest + 1;
     bits |= (target ? BIT_B : 0) | (carried ? BIT_CARRY : 0);
     copy(buf + TAIL_COPY, buf, USER_FILE);                  /* put back if the sidecar cannot be written */
-    core = hf_extras_split_user(buf, USER_FILE, slot + 1, carried, USER_IMAGE, image, USER_IMAGE, generation);
+    core = hf_extras_split_user_at(buf, USER_FILE, slot + 1, carried, USER_IMAGE, image, USER_IMAGE, generation,
+                                   USER_IDENTITY_AT);
     if (core < 0) {
         note(SITE_SPLIT_USER, slot, CORE_FAILED, bits | user_whole(s, buf, has, joined), core, 0, generation);
         return CORE_FAILED;
@@ -942,7 +957,7 @@ static void book_in(u8 *save, const u8 *card)
 
 /* What heav_strip cleans in a card file (the book's gear and logs, the Felyne cards' gear) in the save object's copies
  * too: the load's reader copied every card before the join's site */
-#define SAVE_FELYNE_CARDS 0xCA2E8   /* save + 0x15260 + 0xB5088: the 50 Felyne cards (FUN_002adc98, 0x2ADDC8) */
+/* SAVE_FELYNE_CARDS: save + the book + 0xB5088: the 50 Felyne cards (FUN_002adc98, 0x2ADDC8) */
 #define FILE_FELYNE_CARDS 0x72118   /* the card file's */
 #define FELYNE_CARDS      50
 #define FELYNE_STRIDE     0x130
@@ -994,6 +1009,8 @@ ARM void beta_split_card(u8 *task, u8 *buf, u32 size)
     int has, target, carry, other_barred, other_held;
     u8 *identity, *image, *undo;
 
+    if (in_transfer(task))
+        return;
     state_ready();
     if (kind < KIND_CARD || slot >= SLOTS || size != CARD_FILE || buf == 0) {
         note(SITE_SPLIT_CARD, slot, REFUSED, 0, 0, 0, 0);
@@ -1138,6 +1155,8 @@ ARM void beta_join_user(u8 *task, u8 *buf)
     int has, picked, clean;
     u8 *image;
 
+    if (in_transfer(task))
+        return;
     state_ready();
     if (slot >= SLOTS || buf == 0) {
         note(SITE_JOIN_USER, slot, REFUSED, 0, 0, 0, 0);
@@ -1154,7 +1173,7 @@ ARM void beta_join_user(u8 *task, u8 *buf)
     s->disk_tail = hf_extras_tail_crc(buf);
     s->flags |= USER_TAG;
     has = hf_extras_user_has(buf, USER_FILE);
-    clean = hf_heav_mh4u_clean(buf, USER_FILE) == 1;      /* MH4U knows every byte of the file as read */
+    clean = save_layout.no_heav || hf_heav_mh4u_clean(buf, USER_FILE) == 1;    /* MH4U knows every byte of the file as read */
     mark = hf_extras_whole_mark(buf);
     s->title_mark = mark;
     /* what a split must know when this join cannot run (LATE: title_pick, and the original of a file with content) */
@@ -1173,7 +1192,7 @@ ARM void beta_join_user(u8 *task, u8 *buf)
     s->user_newest = pair_newest(&user);
     /* by the file itself: never an image whose own file never landed onto the file it was split from */
     picked = hf_extras_pick_file(user.image[0], USER_IMAGE, user.image[1], USER_IMAGE, HF_EXTRAS_USER, buf,
-                                 buf + HF_EXTRAS_USER_IDENTITY_AT, slot + 1);
+                                 buf + USER_IDENTITY_AT, slot + 1);
     if (picked != 0 && picked != 1) {
         core = HF_EXTRAS_NONE;
         what = NO_IMAGE;
@@ -1184,7 +1203,7 @@ ARM void beta_join_user(u8 *task, u8 *buf)
         bits |= picked ? BIT_B : 0;
         if (hf_extras_whole_kind(mark) == HF_EXTRAS_KEEP_FLAGGED && rd32(image + HF_EXTRAS_TAG_AT) != s->user_tag)
             what = KEEP_JOINED;
-        core = hf_extras_join_user(buf, USER_FILE, slot + 1, image, USER_IMAGE);
+        core = hf_extras_join_user_at(buf, USER_FILE, slot + 1, image, USER_IMAGE, USER_IDENTITY_AT);
         if (core >= 0)
             s->disk_gen = generation;                       /* the image the file on disk goes with: kept by a split */
         if (core > 0 && rd32(image + HF_EXTRAS_CRC_AT) == sealed) {
@@ -1224,7 +1243,8 @@ ARM void beta_join_user(u8 *task, u8 *buf)
 /* The card join's last step: what an older Heavenfall left set apart, the save object's copies cleaned too */
 static void join_card_older(u32 slot, u8 *buf, u8 *save)
 {
-    if (hf_heav_has(buf, CARD_FILE) > 0 && heav_strip(SITE_JOIN_CARD, slot, buf, CARD_FILE, beta_sidecar_card))
+    if (!save_layout.no_heav && hf_heav_has(buf, CARD_FILE) > 0 &&
+        heav_strip(SITE_JOIN_CARD, slot, buf, CARD_FILE, beta_sidecar_card))
         heav_card_in(save, buf);
 }
 
@@ -1239,6 +1259,8 @@ ARM void beta_join_card(void)
     int picked;
     const u8 *identity;
 
+    if (in_transfer(task))
+        return;
     state_ready();
     if (kind < KIND_CARD || slot >= SLOTS || buf == 0 || save == 0) {
         note(SITE_JOIN_CARD, slot, REFUSED, 0, 0, 0, 0);
@@ -1302,12 +1324,25 @@ ARM void beta_join_card(void)
     join_card_older(slot, buf, save);
 }
 
-/* ---- the cheats' flag (core/save/files.py CHEATS_FLAG) --------------- */
+/* ---- the launcher's files: the cheats' flag and the launcher's options (core/save/files.py CHEATS_FLAG,
+ * LAUNCHER_OPTIONS)
+ * ---------------------------------------------------------------------------------------------------- */
 
 #define CHEATS_FLAG_NAME    "hfcheat"       /* files.py CHEATS_FLAG, CHEATS_FLAG_SIZE, _MAGIC, _VERSION */
 #define CHEATS_FLAG_SIZE    16u
 #define CHEATS_FLAG_MAGIC   0x48434648u     /* "HFCH" */
 #define CHEATS_FLAG_VERSION 1u
+#define OPTIONS_NAME        "hfoption"      /* files.py LAUNCHER_OPTIONS, LAUNCHER_OPTIONS_SIZE, _MAGIC, _VERSION */
+#define OPTIONS_SIZE        16u
+#define OPTIONS_MAGIC       0x504F4648u     /* "HFOP" */
+#define OPTIONS_VERSION     1u
+#define OPTIONS_READ        0xFFu           /* files.py LAUNCHER_OFF_READ: the bits kept (launcher_options.h, a byte) */
+#define OPTIONS_ON_READ     0xFFu           /* files.py LAUNCHER_ON_READ: the last word's bits kept; the rest must be 0 */
+/* both files: the magic, the version, a value word, a last word (0 in the flag; the on-bits in the options) */
+#define LAUNCHER_FILE_SIZE  16u
+#if CHEATS_FLAG_SIZE != LAUNCHER_FILE_SIZE || OPTIONS_SIZE != LAUNCHER_FILE_SIZE
+#error "the launcher's files are 16 bytes each (files.py)"
+#endif
 #define THREAD_HANDLER      0x78            /* the file thread: the handler it runs, 0 when idle */
 #define STATUS_BUSY         1
 
@@ -1322,35 +1357,71 @@ static int flag_ready(void)
     return thread != 0 && U32(thread, THREAD_HANDLER) == 0 && m[M_STATUS] != STATUS_BUSY;
 }
 
-/* mod_options.c's question for a 3DS title's Cheats group (cheats_frame, once per few frames until it has an answer):
- * whether the launcher's flag file allows the cheats. 1 yes; 0 no, final: the file missing, or not a flag that allows
- * them (shorter than the flag, another magic or version, `allowed` other than 1, a last word other than 0); -1 not
- * now: the extdata not mounted yet (or off for the session), the file thread busy, or the file unreadable. `io`: the
- * read's result. The read is the sidecars' inline request (as read_file, SENTINEL bytes more than the flag); the
- * buffer is filled first, so a file shorter than the flag keeps the fill in its last word and allows nothing. Bytes of
- * a longer file past the flag are not looked at. */
-ARM int beta_cheats_flag(s32 *io)
+/* One of the launcher's files read into `file` (LAUNCHER_FILE_SIZE + SENTINEL bytes): 1 read; 0 no such file, final
+ * (noted at `site`); -1 not now: the extdata not mounted yet (or off for the session), the file thread busy, or the
+ * file there but unreadable now. `io`: the read's result. The read is the sidecars' inline request (as read_file,
+ * SENTINEL bytes more than the file); the buffer is filled first, so a shorter file keeps the fill in its last word,
+ * which is never a launcher's (launcher_file_ours). Bytes of a longer file past the 16 are not looked at. */
+static int launcher_file(const char *name, u32 site, u8 *file, s32 *io)
 {
-    u32 words[(CHEATS_FLAG_SIZE + SENTINEL) / 4];
-    u8 *flag = (u8 *)words, found;
+    u8 found;
     u32 i;
-    int allowed;
 
     *io = 0;
     if (!flag_ready())
         return -1;
     state_ready();
-    for (i = 0; i < CHEATS_FLAG_SIZE + SENTINEL; i++)
-        flag[i] = SENTINEL_BYTE;
-    *io = request(OP_READ, ARCHIVE_EXTDATA, CHEATS_FLAG_NAME, flag, CHEATS_FLAG_SIZE + SENTINEL);
+    for (i = 0; i < LAUNCHER_FILE_SIZE + SENTINEL; i++)
+        file[i] = SENTINEL_BYTE;
+    *io = request(OP_READ, ARCHIVE_EXTDATA, name, file, LAUNCHER_FILE_SIZE + SENTINEL);
     if (*io != 0) {
-        if (exists(ARCHIVE_EXTDATA, CHEATS_FLAG_NAME, &found) != 0 || found)
+        if (exists(ARCHIVE_EXTDATA, name, &found) != 0 || found)
             return -1;                                      /* there but unreadable now: read again later */
-        note(SITE_CHEATS, NO_SLOT, NOTHING, 0, 0, *io, 0);
+        note(site, NO_SLOT, NOTHING, 0, 0, *io, 0);
         return 0;
     }
-    allowed = rd32(flag) == CHEATS_FLAG_MAGIC && rd32(flag + 4) == CHEATS_FLAG_VERSION && rd32(flag + 8) == 1 &&
-              rd32(flag + 12) == 0;
+    return 1;
+}
+
+/* The file read is the launcher's: its magic and version, and a last word of 0 */
+static int launcher_file_ours(const u8 *file, u32 magic, u32 version)
+{
+    return rd32(file) == magic && rd32(file + 4) == version && rd32(file + 12) == 0;
+}
+
+/* mod_options.c's question for a 3DS title's Cheats group (cheats_frame, once per few frames until it has an answer):
+ * whether the launcher's flag file allows the cheats. 1 yes; 0 no, final: the file missing, or not a flag that allows
+ * them (shorter than the flag, another magic or version, `allowed` other than 1, a last word other than 0); -1 not
+ * now (launcher_file). */
+ARM int beta_cheats_flag(s32 *io)
+{
+    u32 words[(LAUNCHER_FILE_SIZE + SENTINEL) / 4];
+    u8 *flag = (u8 *)words;
+    int read = launcher_file(CHEATS_FLAG_NAME, SITE_CHEATS, flag, io), allowed;
+
+    if (read <= 0)
+        return read;
+    allowed = launcher_file_ours(flag, CHEATS_FLAG_MAGIC, CHEATS_FLAG_VERSION) && rd32(flag + 8) == 1;
     note(SITE_CHEATS, NO_SLOT, allowed ? DONE : REFUSED, 0, 0, 0, 0);
     return allowed;
+}
+
+/* mod_options.c's question for an Android build's launcher options (launcher_frame, once per few frames until it has
+ * an answer), 0 or more, final: the options the app's file turns off (files.py LAUNCHER_OFF_*, its bits OPTIONS_READ)
+ * with those it turns on above them (LAUNCHER_ON_*, OPTIONS_ON_READ, << 8); 0 for the file missing or not the
+ * launcher's (shorter, another magic or version, a last word past its low byte: a short file leaves the fill there),
+ * every option at its default, as a build without the file; -1 not now (launcher_file). The note's `core` is the
+ * answer. */
+ARM int beta_launcher_options(s32 *io)
+{
+    u32 words[(LAUNCHER_FILE_SIZE + SENTINEL) / 4];
+    u8 *file = (u8 *)words;
+    int read = launcher_file(OPTIONS_NAME, SITE_OPTIONS, file, io), ours, answer;
+
+    if (read <= 0)
+        return read;
+    ours = rd32(file) == OPTIONS_MAGIC && rd32(file + 4) == OPTIONS_VERSION && (rd32(file + 12) & ~OPTIONS_ON_READ) == 0;
+    answer = ours ? (int)((rd32(file + 8) & OPTIONS_READ) | (rd32(file + 12) & OPTIONS_ON_READ) << 8) : 0;
+    note(SITE_OPTIONS, NO_SLOT, ours ? DONE : REFUSED, 0, answer, 0, 0);
+    return answer;
 }

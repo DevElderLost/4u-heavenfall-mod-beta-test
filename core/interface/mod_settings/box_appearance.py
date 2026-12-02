@@ -23,12 +23,13 @@ lists do not reach keeps the six lines. The two halves go together (pipeline.py:
 import struct
 from collections.abc import Mapping
 
+from core.game.files import game_layout
 from core.game.executable.blocks import BOX_APPEARANCE_LISTS_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, load_layout, note_game_pointers
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout as LytLayout
 from core.game.files.gui.tex import TEX_TYPE_HASH
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 
 BLOCK = "box_appearance_lists"
 LAYOUT_NAME = "ui415"                       # the hunter's edit screen (pages, colours, camera)
@@ -59,7 +60,7 @@ class BoxAppearanceError(ValueError):
 # ---- the RomFS: ui415 in the lobby's ARC
 
 def _layout_entry(arc, lang: str) -> ArcEntry | None:
-    name = f"{lang}\\{LAYOUT_PATH}"
+    name = game_layout.entry(lang, LAYOUT_PATH)
     return next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == name), None)
 
 
@@ -85,8 +86,8 @@ def lobby_files(rom: GameFiles, files: Mapping[str, bytes] | None = None) -> dic
     the copy in `files` (an earlier step's) or to the game's; the room's ARC is read the same way."""
     files = files or {}
     out = {}
-    for lang in LANGUAGES:
-        room_path, path = f"{lang}/data/{ROOM_ARC}", f"{lang}/data/{LOBBY_ARC}"
+    for lang in game_layout.languages():
+        room_path, path = game_layout.lang_arc(lang, ROOM_ARC), game_layout.lang_arc(lang, LOBBY_ARC)
         room = files.get(room_path) or rom.read(room_path)
         out[path] = add_appearance_layout(files.get(path) or rom.read(path), room, lang)
     return out

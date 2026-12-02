@@ -36,12 +36,18 @@ TITLE = T("Instalar", "Install")
 # ---- texts ----------------------------------------------------------------------------------------------------------
 
 T_FILES = T("Archivos del juego", "Game files")
-T_FILES_HELP = T("Se leen sin modificarlos. Hace falta Monster Hunter 4 Ultimate, europeo o americano y ya descifrado "
-                 "(.3ds, .cia o los comprimidos de Azahar). El mod se instala para la región de tu Monster Hunter 4 "
-                 "Ultimate.",
-                 "They are only read, never changed. Monster Hunter 4 Ultimate is needed, European or American and "
-                 "already decrypted (.3ds, .cia or Azahar's compressed files). The mod is installed for the region of "
-                 "your Monster Hunter 4 Ultimate.")
+T_FILES_HELP = T("Se leen sin modificarlos. Hace falta Monster Hunter 4 Ultimate, europeo o americano, o Monster "
+                 "Hunter 4G 1.2 (Rev 1), japonés, ya descifrado (.3ds, .cia o los comprimidos de Azahar). El mod se "
+                 "instala para la región de tu juego.",
+                 "They are only read, never changed. Monster Hunter 4 Ultimate is needed, European or American, or "
+                 "Monster Hunter 4G 1.2 (Rev 1), Japanese, already decrypted (.3ds, .cia or Azahar's compressed "
+                 "files). The mod is installed for the region of your game.")
+T_MH4G = T("Monster Hunter 4G 1.2 (Rev 1)", "Monster Hunter 4G 1.2 (Rev 1)")
+T_MH4G_LANGUAGE = T("Idioma del juego", "Game language")
+T_MH4G_LANGUAGE_HELP = T("Monster Hunter 4G está en japonés. En inglés lleva la traducción de Klark231.",
+                         "Monster Hunter 4G is in Japanese. In English it carries Klark231's translation.")
+MH4G_LANGUAGES = {"eng": T("Inglés (traducción de Klark231)", "English (Klark231's translation)"),
+                  "jpn": T("Japonés (日本語)", "Japanese (日本語)")}
 T_XX_HELP = T("Con monstruos de otros juegos o con los modelos extra activados (página Opciones) hace falta además "
               "Monster Hunter XX, la versión japonesa y ya descifrada.",
               "With the extra monsters or the extra models on (Options page) Monster Hunter XX is needed too, the "
@@ -270,7 +276,7 @@ def resolve_target(state: AppState, discovery: Discovery) -> Path | None:
 def resolve_request(state: AppState, discovery: Discovery, kind: str = "install") -> jobs.InstallRequest:
     """The request for the player's current choices (raises jobs.NoTarget)."""
     from core.app.presets import install_settings
-    return jobs.request_from_state(state, install_settings(state.personal, state.debug), kind,
+    return jobs.request_from_state(state, state.run_settings(install_settings(state.personal, state.debug)), kind,
                                    emulators=discovery.emulators)
 
 
@@ -314,6 +320,8 @@ def file_region(path: str) -> T | None:
     """The region (Europe / America) of a game file the mod knows, for the label beside its picker."""
     from core.game.executable import titles
     kind = titles.file_kind(path)
+    if kind == (titles.MH4U, titles.JPN):
+        return T_MH4G
     return REGIONS[kind[1]] if kind else None
 
 
@@ -552,6 +560,7 @@ class InstallPage(Page):
         frame, box = card(T_FILES)
         box.addWidget(label(T_FILES_HELP, "muted"))
         self.rom_edit, self.rom_status = self._file_row(box, T_MH4U, "rom")
+        self._build_mh4g_language(box)
         box.addWidget(label(T_XX_OPTIONAL if edition().xx_optional else T_XX_HELP, "muted"))
         self.xx_edit, self.xx_status = self._file_row(box, T_MHXX, "xx")
         layout.addWidget(frame)
@@ -586,6 +595,33 @@ class InstallPage(Page):
         self._status_updaters.append(lambda: self._show_file_status(which, status))
         self._status_updaters.append(lambda: self._show_found(which))
         return edit, status
+
+    def _build_mh4g_language(self, box: QVBoxLayout) -> None:
+        """MH4G's language (Settings.mh4g_language): shown only while the chosen game is Monster Hunter 4G."""
+        holder = QWidget()
+        inner = QVBoxLayout(holder)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(box.spacing())
+        inner.addWidget(label(T_MH4G_LANGUAGE))
+        self.mh4g_language_combo = QComboBox()
+        for _ in MH4G_LANGUAGES:
+            self.mh4g_language_combo.addItem("")
+        self.mh4g_language_combo.activated.connect(self._mh4g_language_picked)
+        inner.addWidget(self.mh4g_language_combo)
+        inner.addWidget(label(T_MH4G_LANGUAGE_HELP, "muted"))
+        box.addWidget(holder)
+        self._mh4g_row = holder
+        self._show_mh4g_language()
+
+    def _show_mh4g_language(self) -> None:
+        combo = self.mh4g_language_combo
+        for index, text in enumerate(MH4G_LANGUAGES.values()):
+            combo.setItemText(index, text(translator.language))
+        combo.setCurrentIndex(list(MH4G_LANGUAGES).index(self.state.mh4g_language))
+        self._mh4g_row.setVisible(self.state.is_mh4g)
+
+    def _mh4g_language_picked(self, index: int) -> None:
+        self.state.mh4g_language = list(MH4G_LANGUAGES)[index]
 
     @property
     def wants_xx(self) -> bool:
@@ -672,6 +708,7 @@ class InstallPage(Page):
 
     def retranslate(self) -> None:
         self._update_texts()
+        self._show_mh4g_language()
 
     # -- finding the games (a worker: the window never waits for the disks)
     def _path(self, which: str) -> str:
@@ -779,6 +816,8 @@ class InstallPage(Page):
 
     # -- state
     def _state_changed(self, key: str) -> None:
+        if key in ("rom_path", "mh4g_language"):
+            self._show_mh4g_language()
         if key in ("rom_path", "xx_rom_path", "personal"):
             self._validate()
             self._update_buttons()
@@ -980,7 +1019,7 @@ class InstallPage(Page):
             request = dataclasses.replace(resolve_request(self.state, self.finder), console=True)
         except jobs.NoTarget:
             from core.app.presets import install_settings
-            settings = install_settings(self.state.personal, self.state.debug)
+            settings = self.state.run_settings(install_settings(self.state.personal, self.state.debug))
             xx = self.state.xx_rom_for(settings)
             request = jobs.InstallRequest(Path(self.state.rom_path), settings, "install", True, Path(folder),
                                           rom_title(self.state), xx_rom=Path(xx) if xx else None)
@@ -1013,6 +1052,7 @@ class InstallPage(Page):
             done = T_DONE_SD if self._request.console else T_DONE_EMU
             notices = getattr(payload, "notices", ())      # what the install itself has to tell (the saves' backup...)
             if notices:
-                self.progress.show_message(lambda lang: "\n".join([done(lang), *notices]))
+                self.progress.show_message(lambda lang: "\n".join(
+                    [done(lang), *(notice(lang) if callable(notice) else notice for notice in notices)]))
             else:
                 self.progress.show_message(done)

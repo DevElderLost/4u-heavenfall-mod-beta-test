@@ -25,15 +25,20 @@ from pathlib import Path
 
 from core.game.data.paths import CURATED_DIR
 from core.game.files.arc import parse_arc
+from core.game.files.text.japanese import JPN
 from core.equipment.layered.looks import (
     LANGUAGES, NAME_PARTS, STATE_WEAPONS, ArmorLook, WeaponLook, common_name, order_armor,
 )
 from core.equipment.mhgen.equipment_pack import ARMOR_PARTS, CLASS_FOLDERS, WEAPON_FOLDERS, PackModel
+from core.equipment.mhgen.gear_data import japanese_texts
 
 RESIDENT = "arc/resident.arc"
 NAMES_FILE = CURATED_DIR / "looks_names.json"
 SERIES_TABLE = "table\\armorSeriesData"
 WEAPON_TABLE = "table\\weapon{nn}BaseData"
+WEAPON_MESSAGES = "weapon{nn}MsgData"    # its message number per weapon (resident), its texts (`_jpn.gmd`)
+SERIES_STRINGS = 10       # armorSeriesData's text: five piece names, then five descriptions, per series
+WEAPON_STRINGS = 6        # weaponNNMsgData's text per message number: its name first
 TABLE_HEADER = 8          # the tables: a version (float) and a u32 count
 SERIES_RECORD = 127
 SERIES_PARTS = 6          # u8 per part (ARMOR_PARTS order): the series has that piece
@@ -130,10 +135,13 @@ def load_names(path: Path | None = None) -> dict:
 
 def read_catalog(xx, names: Mapping | None = None) -> GenCatalog:
     """The catalog of MH XX's romfs `xx` (a RomFS): series with a model, pieces and a wearer, weapons with a model,
-    named by `names` (the names file's content by default). A record the names lack gives no look."""
+    named by `names` (the names file's content by default) and, in Japanese (`jpn`), by XX's own text (MH4G's Japanese
+    texts; never copied into the repository). A record the names lack gives no
+    look."""
     names = load_names() if names is None else names
     tables = {e.name: e.data for e in parse_arc(xx.read(RESIDENT)).entries}
     palette, rows = _palette(tables)
+    japanese = japanese_texts(xx, SERIES_TABLE.split("\\")[-1])
     series = []
     for index, record in enumerate(_records(tables[SERIES_TABLE], SERIES_RECORD)):
         model = struct.unpack_from("<H", record, SERIES_MODEL)[0]
@@ -144,6 +152,9 @@ def read_catalog(xx, names: Mapping | None = None) -> GenCatalog:
         named = names["series"][str(index)]
         piece_names = {lang: tuple(named[lang][i] if part in parts else "" for i, part in enumerate(ARMOR_PARTS))
                        for lang in LANGUAGES}
+        if japanese is not None and len(japanese) >= SERIES_STRINGS * (index + 1):
+            piece_names[JPN] = tuple(japanese[SERIES_STRINGS * index + i] if part in parts else ""
+                                     for i, part in enumerate(ARMOR_PARTS))
         hunter = HUNTERS.get(tuple(min(b, 1) for b in record[SERIES_HUNTERS:SERIES_HUNTERS + 2]), "both")
         rarity = record[SERIES_RARITY] + 1
         series.append(GenSeries(index, model, parts, genders, hunter, rank_of(rarity), rarity, piece_names,
@@ -154,12 +165,55 @@ def read_catalog(xx, names: Mapping | None = None) -> GenCatalog:
         if table not in tables:
             continue
         named = names["weapons"].get(cls, {})
+        messages = WEAPON_MESSAGES.format(nn=folder[1:])
+        japanese = japanese_texts(xx, messages) if f"table\\{messages}" in tables else None
+        numbers = _message_numbers(tables[f"table\\{messages}"]) if japanese is not None else ()
         for index, record in enumerate(_records(tables[table])):
             model = struct.unpack_from("<H", record, WEAPON_MODEL)[0]
             if model and str(index) in named:
-                weapons.append(GenWeapon(cls, index, model, record[WEAPON_RARITY] + 1, dict(named[str(index)]),
+                weapon_names = dict(named[str(index)])
+                if index < len(numbers) and WEAPON_STRINGS * numbers[index] < len(japanese):
+                    weapon_names[JPN] = japanese[WEAPON_STRINGS * numbers[index]]
+                weapons.append(GenWeapon(cls, index, model, record[WEAPON_RARITY] + 1, weapon_names,
                                          struct.unpack_from("<I", record, WEAPON_PRICE)[0]))
     return GenCatalog(tuple(series), tuple(weapons), palette)
+
+
+def _message_numbers(data: bytes) -> tuple[int, ...]:
+    """An un-suffixed `weaponNNMsgData`: a u32 message number per weapon."""
+    count = struct.unpack_from("<I", data, 4)[0]
+    return struct.unpack_from(f"<{count}I", data, TABLE_HEADER)
+
+
+EXTRA_SERIES_INDEX = 100000   # the index of the first series of ours (xx_extra_series): past every record of XX's table
+
+
+def with_extras(catalog: GenCatalog, parts: Mapping, series: Iterable[Mapping]) -> GenCatalog:
+    """`catalog` with what XX's files hold but no record names (curated layered_looks.json): `parts`, series index
+    (text) -> {"part": an ARMOR_PARTS part,
+    "names": {language: the piece's name}}, a piece of the series' model its record lacks (Plesioth X's waists); and
+    `series`, series of ours for a model no record wears ({"model", "parts", "genders", "hunter", "rarity",
+    "names": {language: five names}}), indexed from EXTRA_SERIES_INDEX in their order. A part or series already there
+    is not added twice."""
+    out = []
+    for s in catalog.series:
+        extra = parts.get(str(s.index))
+        if extra and extra["part"] not in s.parts:
+            at = ARMOR_PARTS.index(extra["part"])
+            s = GenSeries(s.index, s.model, tuple(p for p in ARMOR_PARTS if p in s.parts or p == extra["part"]),
+                          s.genders, s.hunter, s.rank, s.rarity,
+                          {lang: tuple(extra["names"].get(lang, extra["names"]["eng"]) if i == at else name
+                                       for i, name in enumerate(names))
+                           for lang, names in s.names.items()}, s.price, s.colours)
+        out.append(s)
+    known = {s.model for s in out}
+    for i, row in enumerate(series):
+        if row["model"] in known:
+            continue
+        out.append(GenSeries(EXTRA_SERIES_INDEX + i, row["model"], tuple(p for p in ARMOR_PARTS if p in row["parts"]),
+                             row["genders"], row["hunter"], rank_of(row["rarity"]), row["rarity"],
+                             {lang: tuple(names) for lang, names in row["names"].items()}))
+    return GenCatalog(tuple(out), catalog.weapons, catalog.palette)
 
 
 def _palette(tables: Mapping[str, bytes]) -> tuple[tuple[int, ...], list[bytes]]:
@@ -217,8 +271,10 @@ class GenLooks:
         return not self.sets and not any(self.weapons.values())
 
     def piece_names(self, lang: str) -> dict[str, dict[int, str]]:
-        """Part (NAME_PARTS) -> catalog position -> piece name, what layered.looks.armor_labels names sets by."""
-        return {key: {pos: s.names[lang][ARMOR_PARTS.index(part)] for pos, s in enumerate(self.catalog.series)}
+        """Part (NAME_PARTS) -> catalog position -> piece name, what layered.looks.armor_labels names sets by (a
+        language the catalog lacks, Japanese without XX's text: the English names)."""
+        return {key: {pos: (s.names.get(lang) or s.names["eng"])[ARMOR_PARTS.index(part)]
+                      for pos, s in enumerate(self.catalog.series)}
                 for part, key in PART_KEYS.items()}
 
 
@@ -245,29 +301,48 @@ def _set_colour(catalog: GenCatalog, position: int, female: int, part: str) -> i
     return None if entry == NO_COLOUR else catalog.palette[entry]
 
 
+def _brought(pair: tuple[int, int], pack_models: Collection[int]) -> bool:
+    """A piece of a set (male, female) wears a model the pack brought: the male's, or the female's when XX made the
+    piece for women alone (male 0)."""
+    male, female = pair
+    return male in pack_models if male else female in pack_models
+
+
 def gen_looks(catalog: GenCatalog, plan: Iterable[PackModel],
               same: Mapping[tuple[str, int], tuple[int, ...]] | None = None,
               taken: Mapping[str, Collection[int]] | None = None,
-              previews: Mapping[tuple[str, int], int] | None = None) -> GenLooks:
+              previews: Mapping[tuple[str, int], int] | None = None,
+              key_ids: Mapping[tuple[str, int], int] | None = None) -> GenLooks:
     """The looks of the pack `plan`. `same`: (slot, MHGen model) -> the MH4U models ((male, female) for armor)
     identical to a model the pack left out. `taken`: weapon class key -> the MH4U models a look of MH4U wears; a weapon
     identical to a model of MH4U that none wears is a look at that model (None: every MH4U model has its look).
-    `previews`: GenLooks.preview_models."""
-    plan, same = list(plan), same or {}
+    `previews`: GenLooks.preview_models. `key_ids`: (slot, MHGen model) -> the id its look's key names instead of the
+    model it wears (equipment_pack.look_key_ids: a look keeps its MH4U name on MH4G). Raises for two looks of one
+    name."""
+    plan, same, key_ids = list(plan), same or {}, key_ids or {}
     ported = {(p.slot, p.source): p.model for p in plan}
+    genders_of = {(p.slot, p.source): p.genders for p in plan}
     pack_models = defaultdict(set)
     for p in plan:
         pack_models[p.slot].add(p.model)
     by_models: dict[tuple, list[int]] = {}
+    key_names: dict[tuple, tuple] = {}     # a look's models -> the models its key names
     for position, series in enumerate(catalog.series):
-        models = {}
+        models, names = {}, {}
         for part in series.parts:
             if (part, series.model) in ported:
-                models[part] = (ported[(part, series.model)],) * 2
+                model, genders = ported[(part, series.model)], genders_of[(part, series.model)]
+                # a piece XX made for one gender: 0 for the other (the screens list the look for that gender alone)
+                models[part] = tuple(model if g in genders else 0 for g in "mf")
             elif (part, series.model) in same:
                 models[part] = tuple(same[(part, series.model)])
-        if any(male in pack_models[part] for part, (male, _) in models.items()):
+            else:
+                continue
+            row = key_ids.get((part, series.model))
+            names[part] = models[part] if row is None else tuple(row if m else 0 for m in models[part])
+        if any(_brought(pair, pack_models[part]) for part, pair in models.items()):
             by_models.setdefault(tuple(models.items()), []).append(position)
+            key_names.setdefault(tuple(models.items()), tuple(names.items()))
 
     looks, models_of, prices, model_of, colours_of = [], {}, {}, {}, {}
     for key, positions in by_models.items():
@@ -280,7 +355,7 @@ def gen_looks(catalog: GenCatalog, plan: Iterable[PackModel],
         group = "/".join(dict.fromkeys(
             common_name(name for name in catalog.series[p].names["eng"] if name) for p in halves))
         first = models[parts[0]]
-        look = ArmorLook("gen-" + "-".join(f"{m}.{f}" for _, (m, f) in key), first[0], first[1], parts,
+        look = ArmorLook("gen-" + "-".join(f"{m}.{f}" for _, (m, f) in key_names[key]), first[0], first[1], parts,
                          {part: halves for part in parts}, min(catalog.series[p].rank for p in positions),
                          hunters.pop() if len(hunters) == 1 else "both", group, len(parts) >= 2)
         looks.append(look)
@@ -297,20 +372,25 @@ def gen_looks(catalog: GenCatalog, plan: Iterable[PackModel],
         listed = []
         for part, (male, female) in models.items():
             pack_part = ARMOR_PARTS[NAME_PARTS.index(part)]
-            if male in pack_models[pack_part] and (male, female) not in seen[part]:
+            if _brought((male, female), pack_models[pack_part]) and (male, female) not in seen[part]:
                 seen[part].add((male, female))
                 listed.append(part)
         sets.append(GenSet(look, models, tuple(listed), model_of[look.key], colours_of[look.key]))
-    weapons, weapon_prices, weapon_models = _weapon_looks(catalog, plan, same, taken)
+    weapons, weapon_prices, weapon_models = _weapon_looks(catalog, plan, same, taken, key_ids)
+    keys = [look.key for look in looks] + [look.key for class_looks in weapons.values() for look in class_looks]
+    if len(keys) != len(set(keys)):
+        twice = sorted({key for key in keys if keys.count(key) > 1})
+        raise ValueError(f"two looks of one name, which the looks' data keys by: {twice[:5]}")
     return GenLooks(sets, weapons, catalog, {**prices, **weapon_prices}, weapon_models, dict(previews or {}))
 
 
 def _weapon_looks(catalog: GenCatalog, plan: list[PackModel], same: Mapping[tuple[str, int], tuple[int, ...]],
-                  taken: Mapping[str, Collection[int]] | None
+                  taken: Mapping[str, Collection[int]] | None, key_ids: Mapping[tuple[str, int], int]
                   ) -> tuple[dict[str, list[WeaponLook]], dict[str, int], dict[tuple[str, int], int]]:
     """The weapon looks by class, what forging each look's weapon (its first, of lowest rarity) costs, and the model of
     each XX model with a look (GenLooks.weapon_models): the pack's models, and the models of MH4U no look of MH4U wears
-    that a weapon of XX is identical to (`same`, `taken`), each once."""
+    that a weapon of XX is identical to (`same`, `taken`), each once; a look's key names the id of `key_ids` where it
+    has one (gen_looks)."""
     looks: dict[str, list[WeaponLook]] = {key: [] for key in STATE_WEAPONS}
     prices = {}
     weapon_models: dict[tuple[str, int], int] = {}
@@ -331,7 +411,8 @@ def _weapon_looks(catalog: GenCatalog, plan: list[PackModel], same: Mapping[tupl
                     firsts[weapon.model] = weapon
         for weapon in sorted(firsts.values(), key=lambda w: (w.rarity, w.index)):
             model = models[weapon.model]
-            looks[key].append(WeaponLook(f"{key}-gen{model}", model, -1, rank_of(weapon.rarity),
+            looks[key].append(WeaponLook(f"{key}-gen{key_ids.get((cls, weapon.model), model)}", model, -1,
+                                         rank_of(weapon.rarity),
                                          f"rarity{weapon.rarity}", names=dict(weapon.names)))
             prices[looks[key][-1].key] = weapon.price
     return looks, prices, weapon_models

@@ -3,8 +3,10 @@
  * 0-9 are the game's); its menu is the layout ui414, which has an eighth line the game never shows. The hooks
  * (music/jukebox/menu_patch.py, jukebox_menu_stub.s):
  *
- *   jukebox_lines           FUN_00aa8074 (the facility's entry): after the game's lines, ours (action 7) is the last
- *   jukebox_menu_line       FUN_009db3ac (the menu drawn): our line's frame (group line - 1) and its text
+ *   jukebox_lines           FUN_00aa8074 (the facility's entry): after the game's lines, ours (action 7) is the last;
+ *                           none while an Android build's launcher has the jukebox off (jukebox_off), which leaves
+ *                           every other hook without our line to act on
+ *   jukebox_menu_line      FUN_009db3ac (the menu drawn): our line's frame (group line - 1) and its text
  *   jukebox_help_message    FUN_009db608 (the cursor line's help): ours on our line
  *   jukebox_menu_pick       FUN_00aa8298, A on a line (the menu closed): ours enters state 10
  *   jukebox_facility_state  FUN_00aa8298's state switch: state 10 runs jukebox_menu_frame
@@ -191,6 +193,8 @@ static int our_line(const u8 *f)
 void jukebox_lines(u8 *obj)
 {
     housekeeper_lines(obj);
+    if (jukebox_off())                  /* the launcher has the jukebox off: the game's lines alone, as without it */
+        return;
     u8 *f = obj + FACILITY;
     s32 count = *(s32 *)(f + F_COUNT);
     if (count < 0 || count >= MENU_LINES)
@@ -249,14 +253,49 @@ static int categories(void)
     return D->categories < JUKEBOX_CATEGORIES ? D->categories : JUKEBOX_CATEGORIES;
 }
 
+/* a category of MH XX's songs while the launcher's options have them off (an Android build): the menu lists it not,
+   as a build without them (U->category is always a category's index in the data, the screen's rows skip these) */
+static int category_gone(int c)
+{
+    return (D->category[c].flags & JUKEBOX_CATEGORY_XX) != 0 && jukebox_xx_off();
+}
+
+static int shown_categories(void)
+{
+    int n = 0;
+    for (int c = 0; c < categories(); c++)
+        n += !category_gone(c);
+    return n;
+}
+
+/* the category of the categories screen's row `row` */
+static int category_at(int row)
+{
+    for (int c = 0; c < categories(); c++)
+        if (!category_gone(c) && row-- == 0)
+            return c;
+    return 0;
+}
+
+/* the categories screen's row of category `c` */
+static int category_row(int c)
+{
+    int row = 0;
+    for (int i = 0; i < c && i < categories(); i++)
+        row += !category_gone(i);
+    return row;
+}
+
 static int name_chars(void)
 {
     return D->limits.name_chars < JUKEBOX_NAME_CHARS ? D->limits.name_chars : JUKEBOX_NAME_CHARS;
 }
 
-/* the name message of a track the menu lists; 0: the build lacks it */
+/* the name message of a track the menu lists; 0: the build lacks it (or the launcher's options turned it off) */
 static u32 track_name(int track)
 {
+    if (jukebox_track_gone(track))
+        return 0;
     for (int i = 0; i < JUKEBOX_MENU_TRACKS && D->menu_tracks[i] != JUKEBOX_NO_SONG; i++)
         if (D->menu_tracks[i] == track)
             return D->track_names + i;
@@ -304,7 +343,7 @@ static int row_track(int index)
 static int category_of(int track, int *row)
 {
     for (int c = 0; track != JUKEBOX_NO_SONG && c < categories(); c++)
-        for (int i = 0; i < D->category[c].count; i++)
+        for (int i = 0; !category_gone(c) && i < D->category[c].count; i++)
             if (D->menu_tracks[D->category[c].first + i] == track) {
                 *row = i;
                 return c;
@@ -322,7 +361,7 @@ static int rows_of(int screen)
     if (screen == JUKEBOX_SCREEN_PLAYLIST)
         return PLAYLIST_ROWS;
     if (screen == JUKEBOX_SCREEN_CATEGORIES)
-        return categories();
+        return shown_categories();
     if (screen == JUKEBOX_SCREEN_SONGS)
         return D->category[U->category].count;
     if (screen == JUKEBOX_SCREEN_EDIT)
@@ -497,8 +536,9 @@ static int row_content(int index, int r, struct row *row)
             message = JM_SHUFFLE;
         row->message = D->messages[message];
     } else if (U->screen == JUKEBOX_SCREEN_CATEGORIES) {
-        row->message = D->category[index].name;
-        row->number = D->category[index].count;
+        int c = category_at(index);
+        row->message = D->category[c].name;
+        row->number = D->category[c].count;
     } else if (U->screen == JUKEBOX_SCREEN_SONGS && U->single) {
         int track = row_track(index);
         row->message = track_name(track);
@@ -680,7 +720,7 @@ static void back(u8 *obj)
     } else if (U->screen == JUKEBOX_SCREEN_CATEGORIES) {
         go_screen(obj, JUKEBOX_SCREEN_PLAYLIST, ROW_ADD);
     } else if (U->screen == JUKEBOX_SCREEN_SONGS) {
-        go_screen(obj, JUKEBOX_SCREEN_CATEGORIES, U->category);
+        go_screen(obj, JUKEBOX_SCREEN_CATEGORIES, category_row(U->category));
     } else if (U->screen == JUKEBOX_SCREEN_EDIT && U->moving) {
         U->moving = 0;
         draw_rows(obj);
@@ -860,7 +900,7 @@ static void playlist_action(u8 *obj, int index)
         else
             index = -1;
     } else if (index == ROW_ADD) {
-        screen = categories() ? JUKEBOX_SCREEN_CATEGORIES : -1;
+        screen = shown_categories() ? JUKEBOX_SCREEN_CATEGORIES : -1;
         index = screen;
     } else if (index == ROW_EDIT) {
         screen = known_songs(p) ? JUKEBOX_SCREEN_EDIT : -1;
@@ -889,7 +929,7 @@ static void playlist_action(u8 *obj, int index)
 static void entry_action(u8 *obj, int index)
 {
     int row;
-    if (index == ROW_SINGLE && !categories()) {
+    if (index == ROW_SINGLE && !shown_categories()) {
         sound(SOUND_ERROR);
         return;
     }
@@ -897,7 +937,7 @@ static void entry_action(u8 *obj, int index)
     if (index == ROW_SINGLE) {
         int category = category_of(jukebox_song(), &row);
         U->single = 1;
-        go_screen(obj, JUKEBOX_SCREEN_CATEGORIES, category >= 0 ? category : 0);
+        go_screen(obj, JUKEBOX_SCREEN_CATEGORIES, category >= 0 ? category_row(category) : 0);
     } else if (index == ROW_PLAYLISTS) {
         go_screen(obj, JUKEBOX_SCREEN_PLAYLISTS, jukebox_playing() >= 0 ? jukebox_playing() : 0);
     } else {
@@ -934,8 +974,8 @@ static void choose(u8 *obj)
         playlist_action(obj, index);
     } else if (U->screen == JUKEBOX_SCREEN_CATEGORIES) {
         sound(SOUND_DECIDE);
-        U->category = (u8)index;
-        go_screen(obj, JUKEBOX_SCREEN_SONGS, U->single && category_of(jukebox_song(), &row) == index ? row : 0);
+        U->category = (u8)category_at(index);
+        go_screen(obj, JUKEBOX_SCREEN_SONGS, U->single && category_of(jukebox_song(), &row) == U->category ? row : 0);
     } else if (U->screen == JUKEBOX_SCREEN_SONGS && U->single) {
         single_action(obj, index);
     } else if (U->screen == JUKEBOX_SCREEN_SONGS) {

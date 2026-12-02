@@ -19,6 +19,10 @@ update's executable go through the block `select_kick` (gameplay/select_kick/sel
 * `OPTION_CALL`, in FUN_005ecf60 (the Game Menu's per-frame logic): the `bl` of FUN_002b02fc (the settings byte that
   stops Start from opening the menu in a quest). The block lets a Select press through when the option is Kick.
 
+`option` is the number of Mod Settings' row Kick (SELECT) (mod_options.py OPTION_IDS), written into the block: at No,
+with the game's option at Menu, Select is the game's own (a second Start; in a town also the kick's button); with Kick
+the row changes nothing. Without the row (NO_OPTION) Select kicks as above.
+
 `plain` (a mod without Select's kick: Heavenfall Beta with its single-screen module off) keeps the calls for what
 other features need of them and leaves Select and Start the game's: the SDK's call is made as it was (Select is a
 second Start), and in a town Select also presses the kick's button, which Layered Gear's Armor screen reads as Select
@@ -44,6 +48,9 @@ HID_FIX_CALL = 0x485F40             # in FUN_00485e30: the call of FUN_00571e4c,
 OPTION_READ = 0x2B02FC              # FUN_002b02fc(settings, index): the settings byte `index`
 OPTION_CALL = 0x5ED0D0              # in FUN_005ecf60: the call of FUN_002b02fc(settings, 0x11)
 
+OPTION_LABEL = "select_kick_option"     # the block's byte: the row's number (select_kick.c), NO_OPTION without it
+NO_OPTION = 0xFF
+
 SDK_ORIGINAL = branch_word(SDK_FIX_CALL, SDK_FIX, link=True, cond=COND_EQ)    # the update's word at SDK_FIX_CALL
 HID_ORIGINAL = branch_word(HID_FIX_CALL, HID_FIX, link=True, cond=COND_EQ)    # the update's word at HID_FIX_CALL
 
@@ -58,10 +65,14 @@ def supports_select_kick(code: bytes) -> bool:
         return False
 
 
-def patch_select_kick(code: bytes, layout: Layout | None = None, plain: bool = False) -> bytes:
+def patch_select_kick(code: bytes, layout: Layout | None = None, plain: bool = False,
+                      option: int | None = None) -> bytes:
     """`code` (the update's executable) where Select and Start follow the game's option START. `plain`: they stay the
     game's, and the two calls only give Layered Gear's Armor screen its Select in a town and keep the START that skips
-    a death camera out of the Game Menu."""
+    a death camera out of the Game Menu. `option`: the number of Mod Settings' row Kick (SELECT), None without it."""
+    from core.interface.mod_settings.mod_options import MAX_OPTIONS   # here: mod_options imports this module
+    if option is not None and not 0 <= option < MAX_OPTIONS:
+        raise ValueError(f"select kick: row number {option!r} is not one of Mod Settings' 0-{MAX_OPTIONS - 1}")
     if not supports_select_kick(code):
         raise CodeSpaceError("select kick: the calls at "
                              f"{SDK_FIX_CALL:#x} / {HID_FIX_CALL:#x} / {OPTION_CALL:#x} are not the update's "
@@ -69,6 +80,7 @@ def patch_select_kick(code: bytes, layout: Layout | None = None, plain: bool = F
     layout = layout or load_layout()
     out = bytearray(code)
     layout.place(out, BLOCK)
+    out[layout.symbol(BLOCK, OPTION_LABEL) - BASE_ADDRESS] = NO_OPTION if option is None else option
     step = "select_plain_step" if plain else "select_kick_step"
     layout.hook(out, SDK_FIX_CALL, layout.symbol(BLOCK, step), original=SDK_ORIGINAL, cond=COND_EQ)
     layout.hook(out, HID_FIX_CALL, layout.symbol(BLOCK, step + "_hid"), original=HID_ORIGINAL, cond=COND_EQ)

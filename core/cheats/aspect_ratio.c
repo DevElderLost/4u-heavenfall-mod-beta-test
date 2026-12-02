@@ -11,12 +11,14 @@ typedef unsigned int u32;
 typedef unsigned short u16;
 typedef unsigned char u8;
 
+#include "../game/executable/save_layout.h"       /* SAVE_DATA: where the save object's data starts */
+
 #define MAX_RATIOS 8            /* aspect_ratio.py MAX_RATIOS: the list's and, after them, the Cheats group's */
 #define NO_OPTION 0xFF          /* no row of the extra ratio */
-#define SAVE_DATA 0x5C          /* the save object's data starts here */
 #define ZONE_WORDS 12           /* the save zone's size (curated mod_settings.json) */
 #define ZONE_VERSION 4          /* its u16 */
-#define ZONE_ASPECT 9           /* its u8: 0 the installer's ratio, else its place + 1 */
+#define ZONE_ASPECT 8           /* its high half: 0 the installer's ratio, else its place + 1 (the low half: the wheel's
+                                 * text size; byte 9 is the Android mailbox's serial) */
 #define HUD_CODES 16            /* interface/hud/anchors.py hud_code: an entry from here on is the HUD's */
 #define CORNER_CODES 32         /* anchors.py corner_code: from here on, a corner the data names, from the game's frame */
 #define BOTTOM_SCREEN_VIEW 7    /* FUN_00aeee7c's view that draws on the bottom screen */
@@ -62,6 +64,7 @@ struct aspect_data {            /* aspect_ratio.py aspect_data */
 };
 
 _Static_assert(sizeof(struct aspect_data) == 128, "blocks.py ASPECT_DATA_SIZE");
+_Static_assert(MAX_RATIOS < 16, "a ratio's place + 1 fits the zone's half byte");
 
 struct anchor {                 /* interface/hud/anchors.py anchor_table */
     unsigned hash;              /* the root group's name */
@@ -115,7 +118,7 @@ int aspect_selected(void)
     const u8 *zone = save_zone();
 
     if (zone_ours(zone)) {
-        int chosen = zone[ZONE_ASPECT];
+        int chosen = zone[ZONE_ASPECT] >> 4;
 
         if (chosen != 0 && chosen <= aspect_data.count)
             return chosen - 1;
@@ -138,7 +141,7 @@ void aspect_choose(int place)
         *(u32 *)zone = aspect_data.magic;
         *(u16 *)(zone + ZONE_VERSION) = aspect_data.version;
     }
-    zone[ZONE_ASPECT] = place + 1;
+    zone[ZONE_ASPECT] = (zone[ZONE_ASPECT] & 0x0F) | (place + 1) << 4;
 }
 
 /* The Cheats group's row of the extra ratio is on */

@@ -10,8 +10,11 @@
 #define AM_BUFFER (512 * 1024)   /* writes to AM go in blocks: every call is a service request */
 #define IO_CHUNK (1u << 20)
 
+#define NAME_KEPT 40              /* the end of a file's path, for the install's watch (ctr_stream.h) */
+
 typedef struct {
     Handle handle;
+    char name[NAME_KEPT];
 } SdFile;
 
 static const char *without_scheme(const char *path) {
@@ -28,6 +31,10 @@ static int file_open(void *ctx, const char *path, void **handle, uint64_t *size)
     u64 n = 0;
     (void)ctx;
     if (!f) return 1;
+    {
+        const char *slash = strrchr(path, '/');
+        snprintf(f->name, sizeof f->name, "%s", slash ? slash + 1 : path);
+    }
     if (R_FAILED(open_direct(&f->handle, path, FS_OPEN_READ)) || R_FAILED(FSFILE_GetSize(f->handle, &n))) {
         free(f);
         return 1;
@@ -44,12 +51,16 @@ static void file_close(void *ctx, void *handle) {
 }
 
 static int file_read(void *ctx, void *handle, uint64_t offset, void *buf, size_t n) {
-    Handle h = ((SdFile *)handle)->handle;
+    SdFile *f = (SdFile *)handle;
     uint8_t *p = (uint8_t *)buf;
     (void)ctx;
     while (n) {
         u32 want = n < IO_CHUNK ? (u32)n : IO_CHUNK, got = 0;
-        if (R_FAILED(FSFILE_Read(h, &got, offset, p, want)) || !got) return 1;
+        Result rc;
+        ctr_doing(CTR_DOING_SD_READ, f->name, offset);
+        rc = FSFILE_Read(f->handle, &got, offset, p, want);
+        ctr_doing(CTR_DOING_WORK, NULL, 0);
+        if (R_FAILED(rc) || !got) return 1;
         p += got;
         offset += got;
         n -= got;
@@ -98,7 +109,10 @@ static int am_flush(CtrAm *am) {
     u32 written = 0;
     Result rc;
     if (!am->used) return 0;
-    if (R_FAILED(rc = FSFILE_Write(am->handle, &written, am->at, am->buf, (u32)am->used, 0)) || written != am->used) {
+    ctr_doing(CTR_DOING_AM_WRITE, NULL, am->at);
+    rc = FSFILE_Write(am->handle, &written, am->at, am->buf, (u32)am->used, 0);
+    ctr_doing(CTR_DOING_WORK, NULL, 0);
+    if (R_FAILED(rc) || written != am->used) {
         am->failed = 1;
         am->write_result = R_FAILED(rc) ? rc : -1;
         return 1;
@@ -165,7 +179,10 @@ static Result write_handle(Handle h, const void *buf, size_t n, uint64_t at) {
     const uint8_t *p = (const uint8_t *)buf;
     while (n) {
         u32 want = n < PARTS_CHUNK ? (u32)n : PARTS_CHUNK, written = 0;
-        Result rc = FSFILE_Write(h, &written, at, p, want, 0);
+        Result rc;
+        ctr_doing(CTR_DOING_AM_WRITE, NULL, at);
+        rc = FSFILE_Write(h, &written, at, p, want, 0);
+        ctr_doing(CTR_DOING_WORK, NULL, 0);
         if (R_FAILED(rc)) return rc;
         if (written != want) return -1;
         p += want;
@@ -335,59 +352,6 @@ int ctr_pending_clear(uint64_t title_id, char *log_line, size_t cap) {
     n = log_line ? strlen(log_line) : 0;
     if (log_line && n < cap) snprintf(log_line + n, cap - n, ", deleted 0x%08lX", (unsigned long)rc);
     return R_SUCCEEDED(rc) ? 1 : -1;
-}
-
-/* ---- the fast builder's threads ---- */
-
-#define READER_STACK (256 * 1024)   /* the reader also runs the patch set's applier: inflate, its ops buffer */
-/* The hasher enters through the same stage_thread, whose worst path (the reader's: 31 KB) plus the libraries' frames
- * passes 32 KB; tests/install/title/test_app_stacks.py sizes every thread. */
-#define HASHER_STACK (64 * 1024)
-
-static void sync_lock(void *ctx) { LightLock_Lock(&((CtrSync *)ctx)->lock); }
-static void sync_unlock(void *ctx) { LightLock_Unlock(&((CtrSync *)ctx)->lock); }
-static void sync_wait(void *ctx) { CondVar_Wait(&((CtrSync *)ctx)->cond, &((CtrSync *)ctx)->lock); }
-static void sync_wake(void *ctx) { CondVar_Broadcast(&((CtrSync *)ctx)->cond); }
-
-void ctr_sync_init(CtrSync *c, StreamSync *s) {
-    LightLock_Init(&c->lock);
-    CondVar_Init(&c->cond);
-    s->lock = sync_lock;
-    s->unlock = sync_unlock;
-    s->wait = sync_wait;
-    s->wake = sync_wake;
-    s->ctx = c;
-}
-
-typedef struct {
-    Stream *s;
-    unsigned stages;
-} StageWork;
-
-static void stage_thread(void *arg) {
-    StageWork *w = (StageWork *)arg;
-    stream_work(w->s, w->stages);
-}
-
-int ctr_stream_run(Stream *s) {
-    StageWork reader = {s, STREAM_READ}, hasher = {s, STREAM_HASH};
-    Thread tr, th;
-    s32 prio = 0x30;
-    bool n3ds = false;
-    unsigned mine = STREAM_WRITE;
-    int rc;
-    svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
-    APT_CheckNew3DS(&n3ds);
-    /* The reader waits on the SD card most of the time: above the UI's priority. The hasher only computes: below it,
-     * or on core 2 of a New 3DS. Which core of an old 3DS suits it best is probe P0's question. */
-    tr = threadCreate(stage_thread, &reader, READER_STACK, prio - 1, -2, false);
-    th = threadCreate(stage_thread, &hasher, HASHER_STACK, n3ds ? prio : prio + 1, n3ds ? 2 : -2, false);
-    if (!tr) mine |= STREAM_READ;
-    if (!th) mine |= STREAM_HASH;
-    rc = stream_work(s, mine);
-    if (tr) { threadJoin(tr, U64_MAX); threadFree(tr); }
-    if (th) { threadJoin(th, U64_MAX); threadFree(th); }
-    return rc ? rc : stream_result(s);
 }
 
 int ctr_title_installed(uint64_t title_id) {

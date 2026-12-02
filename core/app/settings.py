@@ -351,6 +351,7 @@ class HudScale(str, Enum):
     P80 = "80"
     P70 = "70"
     P60 = "60"
+    P50 = "50"
 
     @property
     def factor(self) -> float:
@@ -417,8 +418,9 @@ def _camera_distances() -> list[str]:
 CameraDistance = Enum("CameraDistance", {f"P{distance}": distance for distance in _camera_distances()}, type=str)
 CAMERA_DISTANCE_GAME = next(iter(CameraDistance))
 
-PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "single_screen", "starting_kit",
-                   "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a", "camera_speed",
+PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autotarget_row", "single_screen",
+                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a",
+                   "camera_speed",
                    "camera_distance", "box_equipment", "system_keyboard", "damage_numbers",
                    "layered_equipment", "layered_by_rank", "rare_exchange", "smithy_view", "quality_of_life",
                    "mhw_fatalis_music", "alatreon_music", "jukebox", "jukebox_xx", "radial_menu",
@@ -427,6 +429,9 @@ PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "single
                    "cheat_fov", "cheat_net_fix", "cheat_insta_kill", "cheat_raw_unbloat",
                    "cheat_aspect_allowed", "cheat_aspect_ratio", "cheats_enabled", "hd_pack",
                    "debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log")
+
+# Settings.mh4g_language's values: Klark231's English translation, or the game's own Japanese
+MH4G_LANGUAGES = ("eng", "jpn")
 
 # The debug options that place executable bytes (core/app/debug_options.py holds their patches; the Debug tab, main
 # edition only). A run with none of them on carries none of their bytes.
@@ -563,6 +568,10 @@ class Settings:
     # Lock on without the touch screen: L + D-pad up locks / switches the large-monster target (with a hint in the
     # item selector) and the target camera panel's monster face is also shown on the top screen
     touchless_target: bool = False
+    # The START menu's page has Autotarget's row (the camera follows the Target Cam's monster; interface/autotarget/).
+    # No widget: Heavenfall for Android's sets turn it off (curated android_settings.json, `fields`), where the app's
+    # own lock-on follows the monster and two followers would fight
+    autotarget_row: bool = True
     # The item wheel in a quest: hold L, push the C-stick, the item of that direction is used (needs a C-stick: a New
     # 3DS or the emulator; core/interface/radial_menu/radial_menu.py). Not emulator-only
     radial_menu: bool = False
@@ -574,6 +583,10 @@ class Settings:
     # mod makes or changes (core/install/hd_textures.py); off, it removes them. Not in
     # the build: installs before the switch always wrote them
     hd_pack: bool = True
+    # Monster Hunter 4G (MH4U's Japanese release) only: the game's language, "eng" (Klark231's English translation,
+    # carried as a difference: core/interface/mh4g_english) or "jpn" (the game as it is, the mod's texts in Japanese).
+    # Chosen on the Install page, its default by the computer's language; MH4U ignores it
+    mh4g_language: str = "eng"
     # Holding B runs through the conversation windows: every page at once, the next one every other frame
     # (core/interface/fast_text/fast_text.py)
     fast_text: bool = False

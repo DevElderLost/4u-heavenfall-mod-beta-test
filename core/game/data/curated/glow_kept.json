@@ -1,0 +1,7 @@
+{
+"description": "MH XX's weapons whose painted glow the pack keeps: per weapon class of the pack (equipment_pack.WEAPON_FOLDERS' values) and XX model, the additive meshes of the material class convert.PAINTED_MATERIAL (a glow painted in the model's own texture, as MH4U's own gear has) stay drawn, while the pack hides every other additive mesh of a converted piece (a white veil). The 14 Lightbreak weapons of Brachydios, whose red and yellow layer is that glow: the run keeps them all (the Charge Blade's paint differs from MH4U's in a few pixels; the other 13 are the same as MH4U's, kept by the curated decisions of layered_looks.json, B231).",
+"weapons": {
+"two": [102], "one": [100], "ham": [103], "lan": [86], "hbg": [44], "lbg": [52], "swo": [83], "axe": [80],
+"gun": [86], "bow": [80], "sou": [91], "hue": [75], "rod": [29], "gaxe": [32]
+}
+}

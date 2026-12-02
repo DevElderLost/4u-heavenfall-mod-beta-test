@@ -255,6 +255,18 @@ def material_blends(data: bytes, records: dict[int, str]) -> dict[int, tuple[int
     return out
 
 
+# nDraw::MaterialConstant's class: with an additive blend, a glow painted in the model's own texture
+PAINTED_MATERIAL = 0x3C8994E1
+
+
+def material_classes(data: bytes) -> dict[int, int]:
+    """{the hash of a material's name: its class} of MRL v0x20 `data` (the first word of the material, STD_MATERIAL for
+    a MaterialStd, PAINTED_MATERIAL for a MaterialConstant). The hash is the one material_blends keys by."""
+    count, table = struct.unpack_from("<I", data, 8)[0], struct.unpack_from("<I", data, 0x18)[0]
+    return {struct.unpack_from("<I", data, table + 60 * m + 4)[0]: struct.unpack_from("<I", data, table + 60 * m)[0]
+            for m in range(count)}
+
+
 def fit_felyne_materials(data: bytes, records: dict[int, str]) -> bytes:
     """MRL v0x20 `data` (converted, shader package `records`) with the materials of a MHGen Felyne piece made to
     look in MH4U as the game's own gear does:

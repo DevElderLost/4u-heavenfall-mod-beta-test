@@ -26,7 +26,7 @@ class InstallRequest:
     kind: str                 # "install" | "randomizer"
     console: bool             # the 3DS form (Luma3DS) on the SD card at `target`
     target: Path              # emulator: the mods folder .../load/mods/<title>; 3DS: the SD card's root
-    title: str                # the folder's name: the title of the player's game (European or American)
+    title: str                # the folder's name: the title of the player's game (European, American or MH4G)
     replace_unknown: bool = False
     xx_rom: Path | None = None   # MH XX's ROM, when the settings need it (Settings.needs_xx)
 
@@ -37,7 +37,8 @@ class InstallOutcome:
     seed: str
     code: str                 # the checksum code "XXXX-XXXX" ("" when nothing was randomized)
     result: object            # pipeline.RunResult (notices, settings_path...)
-    notices: tuple[str, ...] = ()   # what the install itself has to tell (the saves' backup failed...)
+    notices: tuple = ()       # what the install itself has to tell (the saves' backup failed...): a str, or a
+    #                           T (core/app/i18n.py) said in the page's language
 
 
 def mods_dir(target: str, title: str, emulators: Callable[[], list] | None = None) -> Path | None:
@@ -183,6 +184,15 @@ def migrate_saves(request: InstallRequest, migrate: Callable[..., object] | None
     return ()
 
 
+def english_patch(request: InstallRequest) -> tuple:
+    """After an emulator's install on Monster Hunter 4G: Klark231's English Patch, installed as its update, moved out
+    of the emulator (core/interface/mh4g_english/installed_patch.py), and what to say of it. Not on the 3DS."""
+    if request.console:
+        return ()
+    from core.interface.mh4g_english.installed_patch import install_notices
+    return install_notices(Path(request.target))
+
+
 def run_install(request: InstallRequest, report) -> InstallOutcome:
     """Build the mod and install it (worker thread). `report` is a worker Reporter: the pipeline's stages and
     progress, then the stage "install" with the copy's progress, then "done"."""
@@ -195,6 +205,7 @@ def run_install(request: InstallRequest, report) -> InstallOutcome:
     report.stage("install")
     copy_mod(request, result.output_dir, result.seed, code, settings.to_dict(), report.progress, result.mod_title)
     discard_build(request, result.output_dir)
+    notices += english_patch(request)
     report.stage("done")
     return InstallOutcome(install_folder(request), result.seed, code, result, notices)
 

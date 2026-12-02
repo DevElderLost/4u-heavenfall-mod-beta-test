@@ -8,13 +8,14 @@ from collections.abc import Collection, Iterator, Mapping
 from pathlib import Path
 from typing import Protocol
 
+from core.game.files import game_layout
 from core.game.files.arc import parse_arc, write_arc
 from core.interface.hud.hint import add_hint
 from core.game.files.gui.lanl import LANL_TYPE_HASH, parse_lanl
 from core.game.files.gui.lyt import LYT_TYPE_HASH, parse_lyt
 from core.interface.hud.scale import NO_EDGE, Anchor, AnchorSpec, anchor_all, anchor_point, scale_hud
 
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES     # the game's languages of MH4U; a run's own: game_layout.languages()
 QUEST_ARC = "core_quest.arc"
 # ARC in <lang>/data/ -> layout -> anchor of every root group, or {root group: anchor} (others are not scaled).
 HUD_LAYOUTS: dict[str, dict[str, AnchorSpec | dict[str, AnchorSpec]]] = {
@@ -151,9 +152,9 @@ def scale_arc(raw: bytes, layouts: Mapping[str, AnchorSpec | Mapping[str, Anchor
 def hint_files(rom: GameFiles) -> Iterator[tuple[str, bytes]]:
     """(RomFS path, new ARC) of the quest HUD of each language with only the target switch hint (hint.py) and its
     texture."""
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{QUEST_ARC}"
-        yield path, add_hint(rom.read(path))
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, QUEST_ARC)
+        yield path, add_hint(rom.read(path), lang)
 
 
 def hud_files(rom: GameFiles, factor: float,
@@ -167,20 +168,20 @@ def hud_files(rom: GameFiles, factor: float,
     At full size nothing needs that patch: the mount gauge moves, the map and the talk windows stay the game's (the
     executable moves the map, cheats/aspect_ratio.py)."""
     smaller = factor < 1
-    map_paths = [p for p in rom.walk() if p.split("/")[0] in LANGUAGES
-                 and MAP_ARC.fullmatch(p.split("/")[-1])] if with_code_patch and smaller else []
-    for lang in LANGUAGES:
+    map_paths = [(p, found[0]) for p in rom.walk() if (found := game_layout.split_lang_arc(p))
+                 and MAP_ARC.fullmatch(found[1])] if with_code_patch and smaller else []
+    for lang in game_layout.languages():
         for arc_name in HUD_LAYOUTS:
-            path = f"{lang}/data/{arc_name}"
+            path = game_layout.lang_arc(lang, arc_name)
             raw = rom.read(path)
             if target_hint and arc_name == QUEST_ARC:
-                raw = add_hint(raw)
+                raw = add_hint(raw, lang)
             yield path, scale_arc(raw, layouts_of(arc_name, with_code_patch or not smaller), factor,
                                   HUD_WRAPPED.get(arc_name),
                                   HUD_IN_QUEST.get(arc_name) if with_code_patch and smaller else None,
                                   HUD_SCALED_NULLS.get(arc_name), edge)
-        for path in map_paths:
-            if path.startswith(lang + "/"):
+        for path, map_lang in map_paths:
+            if map_lang == lang:
                 raw = rom.read(path)
                 names = [short_name(e.name) for e in parse_arc(raw).entries if e.type_hash == LYT_TYPE_HASH]
                 yield path, scale_arc(raw, {name: MINIMAP_ANCHOR for name in names}, factor)
@@ -203,9 +204,10 @@ def hud_paths(mod_dir: Path) -> list[Path]:
     """Every file the HUD size mod can leave in a mod folder (core ARCs, the map ARCs, and the copies of the quest
     atlas earlier versions drew the hint's glyph into: OLD_GLYPH_ARCS)."""
     paths = []
-    for lang in LANGUAGES:
-        folder = Path(mod_dir) / "romfs" / lang / "data"
-        paths += [folder / name for name in dict.fromkeys([*HUD_LAYOUTS, *OLD_GLYPH_ARCS])]
+    for lang in game_layout.languages():
+        folder = Path(mod_dir) / "romfs" / game_layout.current().lang_dir(lang)
+        old = OLD_GLYPH_ARCS if game_layout.current().western else ()     # MH4G never had them
+        paths += [folder / name for name in dict.fromkeys([*HUD_LAYOUTS, *old])]
         if folder.is_dir():
             paths += [p for p in folder.iterdir() if MAP_ARC.fullmatch(p.name)]
     return paths

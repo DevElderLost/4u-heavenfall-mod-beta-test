@@ -6,9 +6,23 @@ screens list every relic of the ranks open, for sale; one the hunter has had onc
 
 The curated table (curated/layered_relics.json) prices each relic one way (`relic_price`), by kind ("armor",
 "weapons") and look key:
-* `counterparts`: {"armor": {relic key: look key}, "weapons": {...}}, over every other rule: the relic costs exactly
-  what the run asks for that look (a look of MH4U or of XX, not a relic; a numbered relic of the same name). When the
-  run lacks it (a look of XX without XX's catalog) the relic costs as one of no monster;
+* the look of its same model first (generated/layered_relic_twins.json "same_model", tools/build/
+  build_layered_relic_twins.py: alike.relic_same_models; a relic being a recolour): the
+  normal look the run keeps whose every part's model is within the curated `same_model.model_percent` of the relic's,
+  textures aside, its counterpart by name first when it is one; the relic costs exactly what the run asks for it and is
+  listed under its rank when higher. The curated `same_model.skip` lists the relics that keep their price
+  (the rules below);
+* `counterparts`: {"armor": {relic key: look key}, "weapons": {...}}: the relic costs exactly
+  what the run asks for that look (a look of MH4U or of XX, not a relic; a numbered relic of the same name; a relic
+  weapon, the weapon look of its name and class, MH4U's else XX's; an armor relic, the MH4U armor look sharing most of
+  its pieces' names). When the run lacks it (a look of XX without XX's
+  catalog) the relic costs as one of no monster. A relic is listed under its counterpart's rank when that is higher
+  (prices.relic_ranks gives it that shown_rank in the price table);
+* else its twin (generated/layered_relic_twins.json, tools/build/build_layered_relic_twins.py: alike.relic_twins), the
+  normal look of MH4U or XX whose every part's model and textures are both near the relic's (under the curated
+  `models.model_percent` and `texture_percent`), the least different: the relic costs exactly what the run asks for it
+  and is listed under its rank when that is higher, as a counterpart. When the run lacks it, the rules below price the
+  relic;
 * else `monsters`: {"armor": {relic key: monster}, "weapons": {...}}: a monster, a family (a list of monsters), or
   "none" for a relic of no monster or of one in neither game. A relic of a monster costs what the run asks for the
   dearest look of its kind of that monster, or of any of the family (`dearest_look`: armor for armor, a weapon of any
@@ -36,9 +50,10 @@ from functools import cache
 
 from core.equipment.layered.looks import STATE_WEAPONS, ArmorLook, Looks, WeaponLook
 from core.equipment.layered.zenny import ZennyScale
-from core.game.data.paths import CURATED_DIR
+from core.game.data.paths import CURATED_DIR, GENERATED_DIR
 
 RELICS_PATH = CURATED_DIR / "layered_relics.json"
+TWINS_PATH = GENERATED_DIR / "layered_relic_twins.json"   # tools/build/build_layered_relic_twins.py
 RANK_KEYS = ("low", "high", "G")          # ranks 1, 2, 3
 TIER_KEYS = frozenset({"from", "materials", "zenny"})
 MAX_MATERIALS = 2                         # the materials box shows two rows
@@ -76,6 +91,18 @@ class RelicTable:
     monsters: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
     counterparts: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # kind -> relic key -> look key
     rank_gaps: Mapping[str, Mapping[str, Invented]] = field(default_factory=dict)  # kind -> relic key -> its price
+    twins: Mapping[str, Mapping[str, str]] = field(default_factory=dict)  # kind -> relic key -> the look of its model
+    # kind -> relic key -> the look of its same model (textures aside), the kept prices left out
+    same_models: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+
+    def same_model(self, kind: str, key: str) -> str | None:
+        """The normal look of the relic's same model it costs first (generated/layered_relic_twins.json
+        "same_model", alike.relic_same_models), or None (none, or a relic that keeps its price)."""
+        return self.same_models.get(kind, {}).get(key)
+
+    def twin(self, kind: str, key: str) -> str | None:
+        """The normal look whose model the relic's is (generated/layered_relic_twins.json), or None."""
+        return self.twins.get(kind, {}).get(key)
 
     def owners(self, kind: str, key: str) -> tuple[str, ...]:
         """The monsters whose looks a relic's price copies: one, a family, or none (empty: none, a relic with a
@@ -191,11 +218,29 @@ def _check_map(raw_monsters, raw_counterparts, raw_gaps, prices: Mapping) -> lis
                      for key in sorted(set(monsters) & set(counterparts))]
         problems += [f"{kind} {key}: no look names the monster {name!r}" for key, value in sorted(monsters.items())
                      for name in ([value] if isinstance(value, str) else value) if name not in known | {NO_MONSTER}]
-        for key, look in sorted(counterparts.items()):
-            if look in table and _free(table[look]):
-                problems.append(f"{kind} {key}: its counterpart {look} is a relic")
-            elif look not in table and look not in xx:
-                problems.append(f"{kind} {key}: its counterpart {look} is in neither price table")
+        problems += _look_problems(kind, counterparts, "counterpart", table, xx)
+    return problems
+
+
+def _look_problems(kind: str, relics: Mapping[str, str], what: str, table: Mapping, xx: Mapping) -> list[str]:
+    """Each relic's `what` (a counterpart, a twin) a look of its kind of MH4U (not a relic) or of XX."""
+    problems = []
+    for key, look in sorted(relics.items()):
+        if look in table and _free(table[look]):
+            problems.append(f"{kind} {key}: its {what} {look} is a relic")
+        elif look not in table and look not in xx:
+            problems.append(f"{kind} {key}: its {what} {look} is in neither price table")
+    return problems
+
+
+def _check_twins(twins: Mapping[str, Mapping[str, str]], prices: Mapping) -> list[str]:
+    """What the price table finds wrong with the generated twins: each a relic's, each a look of its kind."""
+    problems = []
+    for kind in KINDS:
+        table, xx = prices.get(kind, {}), prices.get("xx", {}).get(kind, {})
+        problems += [f"{kind} {key}: a twin of no relic" for key in sorted(twins.get(kind, {}))
+                     if not _free(table.get(key))]
+        problems += _look_problems(kind, twins.get(kind, {}), "twin", table, xx)
     return problems
 
 
@@ -203,10 +248,14 @@ def _free(record) -> bool:
     return isinstance(record, Mapping) and record.get("rule") == "free"
 
 
-def parse_relic_table(raw: Mapping, prices: Mapping | None = None) -> RelicTable:
+def parse_relic_table(raw: Mapping, prices: Mapping | None = None,
+                      twins: Mapping[str, Mapping[str, str]] | None = None,
+                      same_models: Mapping[str, Mapping[str, str]] | None = None) -> RelicTable:
     """The curated table checked: every rank (RANK_KEYS) with one tier or more, in rising rarity; a factor above 0; the
     map of the relics' monsters, counterparts and rank gaps' prices (with `prices`, the price table, checked against
-    its looks and monsters: `_check_map`)."""
+    its looks and monsters: `_check_map`). `twins`: kind -> relic key -> the look of its model (the generated file's,
+    `load_twins`), checked against `prices` too; `same_models` the same for the look of its same model
+    (`load_same_models`), without the relics the curated `same_model.skip` lists (they keep their price)."""
     ranks = raw.get("ranks") if isinstance(raw, Mapping) else None
     if not isinstance(ranks, Mapping) or set(ranks) != set(RANK_KEYS):
         raise RelicTableError(f"layered_relics: the ranks are {', '.join(RANK_KEYS)}")
@@ -228,18 +277,41 @@ def parse_relic_table(raw: Mapping, prices: Mapping | None = None) -> RelicTable
                             "a look key")
     rank_gaps = _section(raw.get("rank_gaps"), "rank_gaps", _invented,
                          "{\"materials\": one or two [item, quantity], \"zenny\": a point from 0 to 1}")
+    twins = {kind: dict((twins or {}).get(kind, {})) for kind in KINDS}
+    skip = raw.get("same_model", {}).get("skip", {})
+    same = {kind: {key: look for key, look in (same_models or {}).get(kind, {}).items()
+                   if key not in skip.get(kind, ())} for kind in KINDS}
     if prices is not None:
-        problems = _check_map(raw["monsters"], raw["counterparts"], raw["rank_gaps"], prices)
+        problems = _check_map(raw["monsters"], raw["counterparts"], raw["rank_gaps"], prices) \
+            + _check_twins(twins, prices) + _check_twins(same, prices)
         if problems:
             raise RelicTableError("layered_relics map: " + "; ".join(problems))
-    return RelicTable(tiers, float(factor), monsters, counterparts, rank_gaps)
+    return RelicTable(tiers, float(factor), monsters, counterparts, rank_gaps, twins, same)
+
+
+def load_twins() -> dict[str, dict[str, str]]:
+    """kind -> relic key -> its twin, from generated/layered_relic_twins.json (none without the file)."""
+    if not TWINS_PATH.is_file():
+        return {kind: {} for kind in KINDS}
+    generated = json.loads(TWINS_PATH.read_text(encoding="utf-8"))
+    return {kind: {key: found["twin"] for key, found in generated.get(kind, {}).items()} for kind in KINDS}
+
+
+def load_same_models() -> dict[str, dict[str, str]]:
+    """kind -> relic key -> the look of its same model, from generated/layered_relic_twins.json "same_model" (none
+    without it)."""
+    if not TWINS_PATH.is_file():
+        return {kind: {} for kind in KINDS}
+    generated = json.loads(TWINS_PATH.read_text(encoding="utf-8")).get("same_model", {})
+    return {kind: {key: found["look"] for key, found in generated.get(kind, {}).items()} for kind in KINDS}
 
 
 @cache
 def load_relic_table() -> RelicTable:
-    """The curated table, its map checked against the generated price table."""
+    """The curated table with the generated twins, its map checked against the generated price table."""
     from core.equipment.layered.prices import load_prices
-    return parse_relic_table(json.loads(RELICS_PATH.read_text(encoding="utf-8")), load_prices())
+    return parse_relic_table(json.loads(RELICS_PATH.read_text(encoding="utf-8")), load_prices(), load_twins(),
+                             load_same_models())
 
 
 def relic_cost(table: RelicTable, scale: ZennyScale, kind: str, rank: int, rarity: int | None,
@@ -258,10 +330,14 @@ def relic_cost(table: RelicTable, scale: ZennyScale, kind: str, rank: int, rarit
 
 
 def no_monster_cost(table: RelicTable, scale: ZennyScale, kind: str, rank: int, rarity: int | None,
-                    resolve: Callable[[int | str], int | None]) -> Cost:
-    """What a relic of no monster costs (or of one with no look in the run, `relic_price`): its tier's materials
-    (`relic_cost`), its zenny times the table's `no_monster_zenny_factor`."""
+                    resolve: Callable[[int | str], int | None], generic: Iterable | None = None) -> Cost:
+    """What a relic of no monster costs (or of one with no look in the run, `relic_price`): its generic materials
+    (`generic`, its price record's: the materials that fit it, generic.py) when this run has them all, else its tier's
+    (`relic_cost`); its tier's zenny times the table's `no_monster_zenny_factor`."""
     materials, zenny = relic_cost(table, scale, kind, rank, rarity, resolve)
+    fitting = [(resolve(ref), quantity) for ref, quantity in (generic or ())]
+    if fitting and all(item for item, _ in fitting):
+        materials = tuple(fitting)          # type: ignore[assignment]
     return materials, round(zenny * table.no_monster_zenny_factor)
 
 
@@ -290,19 +366,34 @@ def invented_cost(table: RelicTable, scale: ZennyScale, kind: str, key: str, ran
 
 def relic_price(table: RelicTable, scale: ZennyScale, kind: str, key: str, rank: int,
                 looks: Mapping[str, Mapping[str, Iterable[tuple[int, Cost]]]], final_cost: Callable[[str], Cost | None],
-                resolve: Callable[[int | str], int | None]) -> Cost | None:
+                resolve: Callable[[int | str], int | None],
+                listed: Callable[[str], int | None] | None = None) -> Cost | None:
     """What the relic of `kind` and look `key`, listed under `rank`, costs; None when it costs as one of no monster
     (`no_monster_cost`). `looks`: kind -> monster -> his looks of that kind in the run, (listed rank, cost) each;
     `final_cost`: a look key to what the run asks for it, None when the run lacks it; `resolve`: an item reference to
-    its id in this run, or None.
-    1. Its counterpart, over every other rule: that look's cost (one the run lacks: none).
+    its id in this run, or None; `listed`: a look key to the rank the run lists it under (None: not known), a look
+    listed above `rank` being passed over as one the run lacks (its materials may not drop there yet: B231's Motor
+    Burst relics, whose look of their model is XX's, fell to a G twin in a run without XX).
+    0. The look of its same model (textures aside), when the run has it and the curated skip list
+       does not keep the relic's price: that look's cost.
+    1. Its counterpart: that look's cost (one the run lacks: none).
+    1b. Its twin, the look of its model, when the run has it: that look's cost.
     2. Its monster's, or any of its family's, looks of its kind; 3. when the run has none of them, their looks of the
        other kind (an armor relic their weapons, a weapon relic their armor); none at all: none.
     4. The dearest of those looks of its rank (`dearest_look`); when they have none of its rank, its own price for the
        gap (`invented_cost`); without one, none."""
+    def at_rank(look: str) -> Cost | None:
+        return None if listed is not None and (listed(look) or 0) > rank else final_cost(look)
+
+    same = table.same_model(kind, key)
+    if same is not None and (cost := at_rank(same)) is not None:
+        return cost
     counterpart = table.counterpart(kind, key)
     if counterpart is not None:
-        return final_cost(counterpart)
+        return at_rank(counterpart)
+    twin = table.twin(kind, key)
+    if twin is not None and (cost := at_rank(twin)) is not None:
+        return cost
     owners, theirs = table.owners(kind, key), []
     for of_kind in (kind, OTHER_KIND[kind]):
         theirs = [look for name in owners for look in looks.get(of_kind, {}).get(name, ())]

@@ -28,7 +28,10 @@ extern const size_t FIND_PACK_DIR_COUNT;
 /* The first file of `dirs` (not looking into sub-folders) that is a decrypted game with this title id: 0 for a base
  * MH4U of either region, DUMP_ID_EUR or DUMP_ID_USA for one region, DUMP_ID_XX for MH XX. TITLE_OK with the path in
  * `out`; TITLE_E_ENCRYPTED when a file was that game but not decrypted and none was usable; TITLE_E_FORMAT when there is
- * none. `seen_other` (may be NULL) is set when MH4U of the other region was found. */
+ * none. `seen_other` (may be NULL) says what else was found when MH4U was asked for and none was usable:
+ * FIND_SEEN_REGION, MH4U of the other region (asked for one region); else FIND_SEEN_MH4G, Monster Hunter 4G, which
+ * Heavenfall Beta takes on an emulator only; else 0. */
+enum { FIND_SEEN_NONE = 0, FIND_SEEN_REGION = 1, FIND_SEEN_MH4G = 2 };
 int find_dump(const FileApi *api, const char *const *dirs, size_t ndirs, uint64_t want_id, char *out, size_t cap,
               int *seen_other);
 

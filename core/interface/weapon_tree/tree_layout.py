@@ -14,12 +14,13 @@ tinted into the fills. Every rectangle, colour and word is curated (weapon_tree.
 import json
 from collections.abc import Iterator, Mapping
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.files.gui.lyt import parse_lyt
 from core.interface.hud.build import GameFiles
 from core.interface.weapon_tree import node_marks
 from core.interface.weapon_tree import panes as names
-from core.interface.weapon_tree.tree_texts import LANGUAGES, MAKESHOP_ARCS, add_messages, tree_messages
+from core.interface.weapon_tree.tree_texts import MAKESHOP_ARCS, add_messages, tree_messages
 
 SETTINGS_PATH = CURATED_DIR / "weapon_tree.json"
 
@@ -41,7 +42,7 @@ COST_TEMPLATE, PRICE_TEMPLATE = "ui024_m_00", "ui024_m_suji00_01"
 ICON_SHEET = (256, 512)               # cmn_icon_GSM_NOMIP's size: the cells' texels as the region's fractions
 ICON_CELL = (0, 208, 24, 24)          # the sheet's 24 px icons start at v = 208 (shape 0's cell, 10 per row, pitch 24).
 #                                       The game's call (FUN_00c0de18) writes a cell's corner, not its size
-ICON_SHEET_NAME = "{lang}\\lyt\\common\\texture\\cmn_icon_GSM_NOMIP"      # in core_common.arc
+ICON_SHEET_NAME = "lyt\\common\\texture\\cmn_icon_GSM_NOMIP"      # in core_common.arc, with the language in front
 STATUS_SHEET_NAME = "lyt\\quest\\texture\\qst_icon_BM_MQ_NOMIP"            # the same, one for every language
 TURN_MASK = 0xFF00                    # the origin word's second byte: how the texture is turned in its quad
 
@@ -265,7 +266,7 @@ def with_mark_texture(arc: bytes, texture: bytes, lang: str) -> bytes:
     from core.game.files.gui.tex import TEX_TYPE_HASH
     parsed = parse_arc(arc)
     entry_names = [entry.name for entry in parsed.entries]
-    ui401 = f"{lang}\\lyt\\lobby\\ui401"
+    ui401 = game_layout.entry(lang, "lyt\\lobby\\ui401")
     if node_marks.TEXTURE in entry_names or ui401 not in entry_names:
         return arc
     flags = next(entry.flags for entry in parsed.entries if entry.type_hash == TEX_TYPE_HASH)
@@ -273,13 +274,16 @@ def with_mark_texture(arc: bytes, texture: bytes, lang: str) -> bytes:
     return write_arc(parsed)
 
 
-def mark_texture_of(common_arc: bytes, lang: str, curated: Mapping | None = None) -> bytes:
+def mark_texture_of(common_arc: bytes, lang: str, curated: Mapping | None = None,
+                    quest_arc: bytes | None = None) -> bytes:
     """The marks' texture, made from the icon sheet and the quest HUD's status sheet of `lang`'s core_common.arc
-    (node_marks.py)."""
+    (node_marks.py); MH4G keeps the status sheet in `quest_arc`, its core_quest.arc."""
     from core.game.files.arc import parse_arc
     from core.game.files.gui.tex import parse_tex
-    wanted = {node_marks.ICONS: ICON_SHEET_NAME.format(lang=lang), node_marks.STATUS: STATUS_SHEET_NAME}
+    wanted = {node_marks.ICONS: game_layout.entry(lang, ICON_SHEET_NAME), node_marks.STATUS: STATUS_SHEET_NAME}
     entries = {entry.name: entry for entry in parse_arc(common_arc).entries}
+    if quest_arc is not None:
+        entries |= {entry.name: entry for entry in parse_arc(quest_arc).entries if entry.name not in entries}
     sheets = {key: parse_tex(entries[name].data) for key, name in wanted.items()}
     return node_marks.texture(sheets, load_settings(curated)["node"]["marks"])
 
@@ -291,16 +295,20 @@ def weapon_tree_files(rom: GameFiles, files: Mapping[str, bytes] | None = None) 
     are on: its `add_messages` takes only the game's own file (tree_texts.py)."""
     from core.equipment.layered.menu_layout import with_ui401
     files = files or {}
-    for lang in LANGUAGES:
-        common = files.get(f"{lang}/data/core_common.arc") or rom.read(f"{lang}/data/core_common.arc")
-        title = files.get(f"{lang}/data/core_title.arc") or rom.read(f"{lang}/data/core_title.arc")
+    for lang in game_layout.languages():
+        common_path = game_layout.lang_arc(lang, "core_common.arc")
+        title_path = game_layout.lang_arc(lang, "core_title.arc")
+        common = files.get(common_path) or rom.read(common_path)
+        title = files.get(title_path) or rom.read(title_path)
         messages = tree_messages(lang)
         for arc_name in MAKESHOP_ARCS:
-            path = f"{lang}/data/{arc_name}"
+            path = game_layout.lang_arc(lang, arc_name)
             arc = add_messages(files.get(path) or rom.read(path), lang, messages)
             if arc_name == "core_lobby.arc":
                 arc = with_ui401(arc, lang, common, title, add_tree_panes)
-                arc = with_mark_texture(arc, mark_texture_of(common, lang), lang)
+                quest_path = game_layout.lang_arc(lang, "core_quest.arc")
+                quest = None if game_layout.current().western else (files.get(quest_path) or rom.read(quest_path))
+                arc = with_mark_texture(arc, mark_texture_of(common, lang, quest_arc=quest), lang)
             yield path, arc
 
 

@@ -9,10 +9,11 @@
  *   - dmg_status: FUN_00920104 (the monster's damage step) took a poison tick or the mount's finish off its health, or
  *     a blast went off (the damage it added to the frame's damage);
  *   - dmg_frame: sMhMain::frame (FUN_00af52a0), after every system's move and before the render.
- * A hit shows when this player made it (the hunter, the Insect Glaive's kinsect, a shot or a thing the hunter threw),
- * and always when a monster made it or nobody did (the map's weapons); with Show All Damage (the option
- * damage_numbers_other) another player's hits show too; a Felyne's never do (any player's); a status damage shows at the
- * monster. dmg_frame turns them into numbers:
+ * A hit shows when this player made it (the hunter, the Insect Glaive's kinsect, a shot or a thing the hunter threw,
+ * a bomb it placed, a shot of a siege weapon it fired: the shell's owner is the hunter); with Show All Damage (the
+ * option damage_numbers_other) another player's hits, a monster's and nobody's (a shell without an owner) show too, and
+ * a status damage (whose the game does not record) shows at the monster; a Felyne's never do (any player's).
+ * dmg_frame turns them into numbers:
  *   - a number takes a slot of the group `hf_dmg` (our own layout, which the shared hooks load with the quest's
  *     layouts at a fixed index of the GUI manager); when all are taken, the oldest number gives its slot up;
  *   - its colour: gold for a physical hitzone at or above the curated threshold, white below it or unknown, grey for
@@ -209,17 +210,18 @@ static void account(u32 em, s32 value)
 
 enum { MINE, OTHERS, FELYNES };
 
-/* Whose a hit is, by its object kind (hit_owner.h): this player's, another's (or a monster's, or nobody's: MINE, every
- * player sees those), or a Felyne's, any player's (never shown) */
+/* Whose a hit is, by its object kind (hit_owner.h): this player's (its hunter, kinsect, shots, and the bombs and siege
+ * weapons' shots it fires or places), the others (another player's, a monster's or nobody's: shown only with Show All
+ * Damage), or a Felyne's, any player's (never shown) */
 static int whose(u32 hit, u32 hunter)
 {
     switch (hit_owner(hit, hunter)) {
-    case HIT_OTHER_PLAYER:
-        return OTHERS;
+    case HIT_THIS_PLAYER:
+        return MINE;
     case HIT_FELYNE:
         return FELYNES;
     default:
-        return MINE;            /* this player's, a monster's or nobody's (the map's): every player sees those */
+        return OTHERS;          /* another player's, a monster's or nobody's (a shell without an owner) */
     }
 }
 
@@ -252,7 +254,7 @@ void dmg_hit(u32 enemy, u32 region, s32 dealt, u32 hit, u32 hunter, u32 frame)
     account(em, dealt);         /* counted whoever made it: it never comes back as damage no hit explains */
     owner = whose(hit, hunter);
     if (owner == FELYNES || (owner == OTHERS && option(damage_numbers_data.option_other) == 0))
-        return;                 /* another player's: shown only with Show All Damage */
+        return;                 /* not this player's: shown only with Show All Damage */
     by = B(hit, HIT_OBJECT);
     if (B(hit, HIT_CRIT) == CRIT_UP)
         flags |= FLAG_CRIT;
@@ -261,7 +263,10 @@ void dmg_hit(u32 enemy, u32 region, s32 dealt, u32 hit, u32 hunter, u32 frame)
     push(em, (const float *)(hit + HIT_SPOT), dealt, hitzone_of(hit, frame), KIND_HIT, flags);
 }
 
-/* damage_numbers_stub.s: a poison tick, a blast or the mount's finish took `value` off the monster `enemy` */
+/* damage_numbers_stub.s: a poison tick, a blast or the mount's finish took `value` off the monster `enemy`. The game
+ * keeps no record of who poisoned or blasted a monster (FUN_00930518, which builds the status up, is handed none) nor a
+ * sure one of who finished the mount, so a status damage is nobody's here: shown only with Show All Damage, and
+ * counted either way so that it never comes back as damage no hit explains */
 void dmg_status(u32 enemy, s32 value, u32 kind)
 {
     u32 em = enemy != 0 ? W(enemy, EM) : 0;
@@ -269,6 +274,8 @@ void dmg_status(u32 enemy, s32 value, u32 kind)
     if (em == 0 || value <= 0)
         return;
     account(em, value);
+    if (option(damage_numbers_data.option_other) == 0)
+        return;
     push(em, 0, value, NO_HITZONE, kind, 0);
 }
 

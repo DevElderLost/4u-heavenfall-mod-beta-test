@@ -36,6 +36,8 @@
  * FACE_DEBUG (research/probes/hud_probe.py --face-debug) also writes a snapshot every frame into the variable
  * face_dump (.bss), read with tools/inspect/citra_state.py --face-dump.
  *
+ * The same frame hides the target switch's glyph (hint(), below) while the lock-on is off.
+ *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, linked with target_face.ld where it places
  * the block).
  */
@@ -45,7 +47,8 @@ typedef unsigned char u8;
 
 /* The game's variables, by their names in game/executable/blocks.py GAME_SYMBOLS (never a raw address: the link's relocations
    move them to another game version) */
-extern u32 gui_control, target_binder[], camera_control, health_binder;
+extern u32 gui_control, target_binder[], camera_control, health_binder, selector_binder[];
+#define SELECTOR selector_binder        /* ui205 binder: its five groups first */
 #define GUI gui_control                 /* GUI object; + 0x100 = layout manager */
 #define BINDER target_binder            /* ui601 binder: panel00, panel01, target00 */
 #define TARGET camera_control           /* + 0xED5: locked target, 0 none, else 1 / 2 */
@@ -83,6 +86,8 @@ enum { SPRITE = 0, NULL_PANE = 1, TEXT = 2 };
 #define TARGET_ICON02 0x672ea30du
 #define ONE 0x3f800000u                 /* 1.0f */
 #define T_MARK00 0xa1de3a3bu            /* ui601_t_mark00: the lock marks and the cross (batu00) */
+#define SELECTOR_BAR 0x1833e2c8u        /* ui205_shita_ita: the item selector's L bar, ui205's fourth group */
+#define HINT_GLYPH 0x139efafdu          /* ui205_dpad_up: the target switch's glyph in it (hint.NAME) */
 
 /* The HUD's draw order on a copy: the health bar's layer and priority (bits 27-31 and 19-26 of + 0x18) plus `above`,
  * through the game's own setter, only when they differ. */
@@ -282,9 +287,28 @@ __attribute__((noinline)) static void update(void)
 #endif
 }
 
+/* The target switch's glyph in the item selector's L bar (interface/hud/hint.py), a sprite of the file drawn whatever
+ * the START menu says: hidden while the lock-on is off (hide_face), shown again (the file's own state) when it is on. The
+ * bar's group is the fourth of ui205's binder; nothing is written unless it is the bar and has the glyph. */
+__attribute__((noinline)) static void hint(void)
+{
+    u32 group = SELECTOR[3];
+    if (!group || W(group, 0) != SELECTOR_BAR)
+        return;
+    u32 pane = find(group, HINT_GLYPH), data = pane ? W(pane, 8) : 0;
+    if (!data)
+        return;
+    int shown = (W(data, 0x58) & 0x80) != 0, want = !HIDE_FACE;
+    if (shown == want)
+        return;
+    W(data, 0x58) = want ? W(data, 0x58) | 0x80u : W(data, 0x58) & ~0x80u;
+    redraw(group, pane);
+}
+
 /* Replaces the game's call to the panel update (an ARM bl), so it is ARM; the rest is Thumb. */
 ARM __attribute__((section(".text.entry"))) void target_face(void)
 {
     panel_update();
     update();
+    hint();
 }

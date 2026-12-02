@@ -112,6 +112,19 @@ REGIONS = {region.name: region for region in (
 )}
 EXT_VARS_START = REGIONS["ext_vars"].start
 PACK_REGIONS = {region.pack: region for region in REGIONS.values() if region.kind == "pack"}
+# A free region that a version's executable does not have free at its canonical place: version key -> region -> its
+# start in that version. text_tail lies in MH4G's .rodata, so
+# there its blocks go into MH4G's own zeros after .text (0xDBF178-0xDC0000), linked a second time at that place
+# (Block.versions; tools/build/build_code_space.py); the version's map moves the region by the same delta. The place
+# keeps the canonical one's alignment up to 0x200 (a C block's size depends on its address modulo 8). Every other
+# free region is at its canonical address in every version.
+VERSION_PLACES = {"jpn_base": {"text_tail": 0xDBF184}}
+
+
+def version_delta(version: str, region: str) -> int:
+    """How far free region `region` sits from its canonical place in version `version` (0: at it)."""
+    place = VERSION_PLACES.get(version, {}).get(region)
+    return 0 if place is None else place - REGIONS[region].start
 
 
 def pack_of(address: int) -> str | None:
@@ -198,10 +211,21 @@ class Reloc:
 
 
 @dataclass(frozen=True)
+class Copy:
+    """A block linked a second time for one version (VERSION_PLACES): at `address`, its place in that version (its
+    region's place there), with `data` its bytes linked there; or at its own address, when it names a label of a block
+    that version has elsewhere. The same size, labels and relocations as the block's own link."""
+    address: int
+    data: bytes
+
+
+@dataclass(frozen=True)
 class Block:
     """Code or data placed in a "code" region; `symbols` are its labels, as offsets from `address`; `relocs`, the
     words that point into the game (tools/build/build_code_space.py keeps them from the link); `entries`, the labels
-    that start code, each with its instruction set ("arm" or "thumb"), for a recompiler of the game."""
+    that start code, each with its instruction set ("arm" or "thumb"), for a recompiler of the game; `versions`, its
+    copies for the versions whose executable has a free region
+    elsewhere (VERSION_PLACES), which the rebase writes instead of the block's own bytes."""
     name: str
     region: str
     address: int
@@ -209,6 +233,7 @@ class Block:
     symbols: dict[str, int]
     relocs: tuple[Reloc, ...] = ()
     entries: dict[str, str] = field(default_factory=dict)
+    versions: dict[str, Copy] = field(default_factory=dict)
 
     @property
     def end(self) -> int:
@@ -459,7 +484,9 @@ class Layout:
             "blocks": {b.name: {"region": b.region, "address": f"{b.address:#x}", "size": len(b.data),
                                 "code": b.data.hex(), "symbols": b.symbols,
                                 "relocs": [[r.offset, r.kind, r.symbol] for r in b.relocs],
-                                "entries": b.entries}
+                                "entries": b.entries,
+                                **({"versions": {key: {"address": f"{copy.address:#x}", "code": copy.data.hex()}
+                                                 for key, copy in sorted(b.versions.items())}} if b.versions else {})}
                        for b in sorted(self.blocks.values(), key=lambda b: b.address)},
             "variables": {v.name: {"region": v.region, "address": f"{v.address:#x}", "size": v.size,
                                    "debug": v.debug}
@@ -470,7 +497,9 @@ class Layout:
     def from_json(cls, data: dict) -> "Layout":
         blocks = {name: Block(name, b["region"], int(b["address"], 16), bytes.fromhex(b["code"]),
                               dict(b["symbols"]), tuple(Reloc(*r) for r in b.get("relocs", ())),
-                              dict(b.get("entries", {})))
+                              dict(b.get("entries", {})),
+                              {key: Copy(int(copy["address"], 16), bytes.fromhex(copy["code"]))
+                               for key, copy in b.get("versions", {}).items()})
                   for name, b in data["blocks"].items()}
         variables = {name: Variable(name, v["region"], int(v["address"], 16), v["size"], v["debug"])
                      for name, v in data["variables"].items()}

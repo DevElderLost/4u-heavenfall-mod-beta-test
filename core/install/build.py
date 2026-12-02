@@ -15,7 +15,7 @@ DEFAULT_ROOT = edition().home / "build"
 # (gui/strings.py GAME_PROBLEMS, by the same keys: a test keeps both in step). The title id of an unknown game follows
 # in brackets.
 GAME_PROBLEMS = {
-    "wrong_mh4u": "this is not the European or American Monster Hunter 4 Ultimate",
+    "wrong_mh4u": "this is not the European or American Monster Hunter 4 Ultimate, nor Monster Hunter 4G",
     "wrong_mhgen": "this is not the European or American Monster Hunter Generations",
     "is_update": "this is the game update, not the game itself: choose the game (cartridge or eShop dump)",
     "is_mh4u": "this is Monster Hunter 4 Ultimate, not Monster Hunter Generations",

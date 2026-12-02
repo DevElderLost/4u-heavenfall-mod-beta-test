@@ -14,6 +14,7 @@ import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.music.audio.madp import CHANNEL_INFO_SIZE, SEEK_OFFSET, build_madp, parse_madp
 from core.music.audio.volumes import VOLUMES_FILE
@@ -24,7 +25,7 @@ CATALOGUE_FILE = CURATED_DIR / "jukebox.json"
 SOURCE = CATEGORY = "extra"
 CHANNELS, RATE, ADPCM_FRAME_SAMPLES = 2, 32728, 14
 DEFAULT_PERCENT = 100
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = game_layout.TEXT_LANGUAGES
 HEADER_BYTES = 0x1C
 CATALOGUE_END = "\n ]\n}\n"                  # how jukebox.json ends: the tracks are its last key
 VOLUMES_END = "\n}\n"

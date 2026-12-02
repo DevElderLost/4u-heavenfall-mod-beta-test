@@ -1,0 +1,10 @@
+{
+  "sizes": {
+    "value": [30, 40, 50, 60, 70, 80, 90, 100, 110, 120],
+    "description": "HUD Layout's sizes (Mod Settings > Interface > HUD Layout; interface/hud_elements/hud_elements.py): what L and R step through in its editor, in percent of the element's full size (the minimap's: the game's own; the Hunting Horn's songs: the list as laid out at its full size), smallest first, at most 16 whole numbers from 10 to 250. An element starts at its installed size (the HUD size's), which need not be one of them; L takes the size before it, R the one after."
+  },
+  "move": {
+    "value": {"hold_frames": 8, "ramp_frames": 24, "max_speed": 4},
+    "description": "How the editor's D-pad moves an element: one pixel a press; a direction held past hold_frames frames moves it every frame, from 1 pixel up to max_speed pixels a frame over ramp_frames frames (1 to 255 each; max_speed 1 to 16)."
+  }
+}

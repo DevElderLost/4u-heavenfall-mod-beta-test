@@ -75,6 +75,7 @@ struct wt_data {
     u8 reveal, columns, rows;    /* REVEAL_*; the window's columns and rows (at most MAX_COLUMNS, MAX_ROWS) */
     u8 style, pack;              /* the cursor's STYLE_*; the most lone roots in a row */
     u8 unpayable_mix;            /* the grey's share (percent) in the colour of a weapon that cannot be bought now */
+    u32 preload_recipes;         /* the create recipes a frame of the Smithy's menus answers (curated `preload`) */
     u16 origin_x, origin_y;      /* the icon of cell (0, 0), top screen pixels */
     u16 pitch_x, pitch_y;        /* from a cell to the next */
     s16 icon_x, icon_y;          /* the icon's box in its cell (the thin frame goes round it) */
@@ -92,7 +93,7 @@ struct wt_data {
     u32 hashes[WT_HASHES];
 };
 #define WT_MAGIC 0x31525457u     /* "WTR1" */
-#define WT_DATA_HEAD 260
+#define WT_DATA_HEAD 264
 _Static_assert(__builtin_offsetof(struct wt_data, hashes) == WT_DATA_HEAD, "weapon_tree.py DATA_HEAD");
 _Static_assert(sizeof(struct wt_data) == WT_DATA_HEAD + 4 * WT_HASHES, "game/executable/blocks.py WEAPON_TREE_DATA_SIZE");
 
@@ -160,5 +161,22 @@ _Static_assert(sizeof(struct wt_state) == WT_STATE_SIZE, "game/executable/blocks
 
 extern struct wt_state weapon_tree_state;
 #define S (&weapon_tree_state)
+
+/* ----- the preload: the variable weapon_tree_preload ----------- */
+
+#define PRELOAD_RECIPES 1024     /* the weapon create recipes whose answers it keeps (the table's first ones) */
+enum { P_IDLE, P_RUN, P_DONE };  /* wt_preload.phase */
+
+struct wt_preload {
+    u8 phase, unused;            /* P_*; zero as the town's pack loads */
+    u16 next;                    /* the recipe answered next: every index below it is answered */
+    u32 sum[2];                  /* the sums of the inputs the answers read, when they began (inputs_sum) */
+    u8 answer[PRELOAD_RECIPES];  /* FUN_009be7bc(obj, the recipe's type, index, 0), each recipe of the table */
+};
+#define WT_PRELOAD_SIZE (12 + PRELOAD_RECIPES)
+_Static_assert(sizeof(struct wt_preload) == WT_PRELOAD_SIZE, "game/executable/blocks.py WEAPON_TREE_PRELOAD_SIZE");
+
+extern struct wt_preload weapon_tree_preload;
+#define P (&weapon_tree_preload)
 
 #endif

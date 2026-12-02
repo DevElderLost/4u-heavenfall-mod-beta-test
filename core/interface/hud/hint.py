@@ -12,6 +12,7 @@ sprite reaches (MARKER_BLOCK), so a pack can tell them apart.
 
 import struct
 
+from core.game.files import game_layout
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.interface.hud.code_patch import FACE_RIGHT_GAP, FACE_SCALE, ITEM_ICON_Y
 from core.game.files.gui.lanl import LANL_TYPE_HASH, parse_lanl
@@ -26,7 +27,7 @@ NAME = "ui205_dpad_up"          # colours and flags, and gets its animation
 TEXTURE = "qst00_ID"            # the game's quest atlas (ui205's third texture); nothing uses its lower right quarter
 TEXTURE_SIZE = 512
 QUEST_ARC = "core_quest.arc"    # the layout and one copy of the atlas
-LANGUAGES = ("eng", "fre", "ger", "ita", "spa")
+LANGUAGES = (*game_layout.TEXT_LANGUAGES, game_layout.JPN)     # each one's marker; MH4G's file is jpn's
 GLYPH_AT = (448, 448)           # where the glyph is drawn in the atlas, in pixels, multiples of 4
 HINT_TEXTURE = "lyt\\quest\\texture\\hf_dpad_ID"
 HINT_SIZE = 32                  # the square cut from the atlas, whole 8 x 8 tiles
@@ -91,9 +92,9 @@ def hint_texture(atlas: bytes, lang: str) -> bytes:
     return bytes(out)
 
 
-def add_hint(raw_arc: bytes) -> bytes:
-    """A core_quest.arc with HINT_TEXTURE right before ui205 and the hint sprite in ui205 drawing from it, animated
-    like TEMPLATE. The game's atlas keeps its bytes."""
+def add_hint(raw_arc: bytes, lang: str | None = None) -> bytes:
+    """A core_quest.arc (of `lang`: by default the one its entries' names give) with HINT_TEXTURE right before ui205
+    and the hint sprite in ui205 drawing from it, animated like TEMPLATE. The game's atlas keeps its bytes."""
     arc = parse_arc(raw_arc)
     atlases = [e for e in arc.entries if e.type_hash == TEX_TYPE_HASH and e.name.split("\\")[-1] == TEXTURE]
     if len(atlases) != 1:
@@ -103,8 +104,8 @@ def add_hint(raw_arc: bytes) -> bytes:
     for entry in list(arc.entries):
         short = entry.name.split("\\")[-1]
         if entry.type_hash == LYT_TYPE_HASH and short == LAYOUT:
-            lang = entry.name.split("\\")[0]
-            texture = ArcEntry(HINT_TEXTURE, TEX_TYPE_HASH, hint_texture(atlases[0].data, lang), atlases[0].flags)
+            own = lang or game_layout.current().entry_language(entry.name)
+            texture = ArcEntry(HINT_TEXTURE, TEX_TYPE_HASH, hint_texture(atlases[0].data, own), atlases[0].flags)
             arc.entries.insert(arc.entries.index(entry), texture)
             layout = parse_lyt(entry.data)
             index = layout.add_texture(HINT_TEXTURE)

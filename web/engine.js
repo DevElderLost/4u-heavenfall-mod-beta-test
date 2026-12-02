@@ -83,11 +83,12 @@ export class Engine {
   }
 
   // The mod: `result` (core/app/web.py, build) and `bytes`, the zip (null when it was refused). `xx`: MH XX's file's
-  // path, or null. this.read says what it read of the game files.
-  build(game, personal, language, stage, xx = null) {
+  // path, or null; `gameLanguage`: Monster Hunter 4G's text language ("eng" or "jpn"), or null. this.read says what it
+  // read of the game files.
+  build(game, personal, language, stage, xx = null, gameLanguage = null) {
     Object.assign(this.read, { pieces: 0, bytes: 0 });
     const options = this.py.toPy(personal);
-    const result = this.plain(this.web.build(game, ZIP_PATH, options, language, stage, xx));
+    const result = this.plain(this.web.build(game, ZIP_PATH, options, language, stage, xx, gameLanguage));
     options.destroy();
     if (!result.ok) {
       return { result, bytes: null };

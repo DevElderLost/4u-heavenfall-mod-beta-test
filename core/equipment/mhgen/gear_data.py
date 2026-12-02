@@ -87,6 +87,19 @@ GEN_FORMAT = SourceFormat("gen", RESIDENT, BLACKSMITH, SERIES_SIZE, 0, FELYNE_AR
 XX_FORMAT = SourceFormat("xx", "arc/resident.arc", "arc/facility/blacksmith.arc", SERIES_SIZE + 1, 1,
                          FELYNE_ARMOR_SIZE + 3, WEAPON_CREATE_SIZE + 2, 7, 6, XX_KINDS, western_text=False)
 XX_ITEM_CATEGORIES = "table/itemCategoryTypeData_jpn.gmd"   # the Japanese names of the item categories
+XX_JAPANESE = "table/{table}_jpn.gmd"   # XX's own text of a resident table: a loose file of its RomFS
+
+
+def japanese_texts(romfs, table: str) -> list[str] | None:
+    """XX's own Japanese strings of resident table `table` (`itemData`, `otArmorData`...: its `table/<table>_jpn.gmd`),
+    what MH4G's Japanese text takes as it is (read from the player's game, never
+    copied into the repository); None when `romfs` lacks the file (MH Generations, or no game)."""
+    if romfs is None:
+        return None
+    try:
+        return gmd_strings(romfs.read(XX_JAPANESE.format(table=table)))
+    except (FileNotFoundError, KeyError):
+        return None
 
 
 def detect_format(romfs) -> SourceFormat:
@@ -401,7 +414,7 @@ class GenGame:
         if self.fmt.western_text:
             return {lang: gmd_strings(self._archive(LANG_RESIDENT.format(lang=lang))[f"{lang}\\table\\{table}_{lang}"])
                     for lang in LANGUAGES}
-        japanese = gmd_strings(self.romfs.read(f"table/{table}_jpn.gmd"))
+        japanese = gmd_strings(self.romfs.read(XX_JAPANESE.format(table=table)))
         texts = {lang: list(japanese) for lang in LANGUAGES}
         self._put_names(table, texts)
         return texts

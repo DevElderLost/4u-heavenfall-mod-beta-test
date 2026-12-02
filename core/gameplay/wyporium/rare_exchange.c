@@ -21,6 +21,9 @@
  *   exchange_menu_a   0x9B6FEC  "bl 0x9EB38C": the menu's cursor and A; A on our line sets state 12
  *   exchange_help     0x9B7014  "cmp r0, #0": the help of the highlighted line; ours has its own
  *   exchange_leave    0x9B7A7C  "b 0x9B7B80": the old state's cases; leaving state 12 hides the trade list's groups
+ * And in an Android build only, where the launcher's options can turn Layered Gear off, and the Exchange with it:
+ *   exchange_cursor_init  0x9B6EE0, 0x9B6F30  "bl 0x9C99CC": the menu's cursor, the game's line count while it is off
+ *   exchange_compare      0x9B72A4  "cmp r0, #4" (5 with the line): the four-line menu told by its count
  */
 
 typedef unsigned int u32;
@@ -59,8 +62,10 @@ GAME void item_take(u32 obj, u32 item, u32 quantity);                   /* FUN_0
 GAME u32 item_count(u32 save, u32 item);                                /* FUN_00c21b18: the pouch and the box */
 GAME void trade_buttons(u32 obj, u32 layout, u32 flags);                /* FUN_00a51a24: the bottom buttons */
 GAME void item_box_close(u32 obj);                                      /* FUN_00a981c4: the item box viewer */
+GAME void wyporium_cursor_init(u32 obj, void *cursor, const void *config, u32 zero, u32 first); /* FUN_009c99cc */
 
 #include "rank_unlock.h"
+#include "../../interface/mod_settings/launcher_options.h"
 
 extern u32 sound_control;
 #define NO_MENU 0xFF             /* facility_menu_set: FUN_00a0a708 hides ui401's own groups */
@@ -687,10 +692,47 @@ ARM void exchange_close(u32 obj)
     X->open = 0;
 }
 
+/* ----- off from the launcher ------------------------------------- */
+
+/* 1 in an Android build (rare_exchange.py LAUNCHER_LABEL), whose launcher's options can turn the Exchange off, and
+   Layered Gear with it (a build without Layered Gear has no Exchange); 0 in every other, which never reads them. */
+__attribute__((used, section(".rodata.exchange_launcher"))) const volatile u8 exchange_launcher = 0;
+
+/* The Exchange is off (its own switch, or Layered Gear's): the menu is the game's (layered_selector.c
+   layered_game_menu_lines counts its lines, the hooks below its cursor), and none of its lines is ours. */
+static int exchange_gone(void)
+{
+    return exchange_launcher && launcher_turned_off(LAUNCHER_OFF_LAYERED | LAUNCHER_OFF_EXCHANGE);
+}
+
+#define CURSOR_COUNT 0xE         /* the menu's cursor (the state + 8): its line count, the configuration's first u16 */
+
+/* FUN_009b6d84's two calls of FUN_009c99cc, the menu's cursor from the configuration of the four-line or the three-line
+   menu (CURSOR_FOUR, CURSOR_THREE, which the patch gave our line): the game's count while the Exchange is off. The
+   function copies the count and nothing is computed from it. */
+ARM void exchange_cursor_init(u32 obj, u8 *cursor, const void *config, u32 zero, u32 first)
+{
+    wyporium_cursor_init(obj, cursor, config, zero, first);
+    if (exchange_gone())
+        *(u16 *)(cursor + CURSOR_COUNT) -= 1;
+}
+
+/* The line count of the four-line menu (with Requests) the game tells it by: ours makes it 5, the game's is 4. */
+ARM u32 exchange_request_lines(void)
+{
+    return exchange_gone() ? 4 : 5;
+}
+
+/* The three-line menu's line 3 is ours, and bright (the four-line menu's line 3 is the game's Requests). */
+ARM u32 exchange_third_ours(const u8 *state)
+{
+    return !exchange_gone() && *(u16 *)(state + LINE_COUNT) == 4;
+}
+
 /* The menu: A on our line (the last: line count - 1) enters the screens; it is the only line state 12 is for. */
 static int our_line(const u8 *state)
 {
-    return *(short *)(state + LINE_AT) + 1 == *(u16 *)(state + LINE_COUNT);
+    return !exchange_gone() && *(short *)(state + LINE_AT) + 1 == *(u16 *)(state + LINE_COUNT);
 }
 
 ARM u32 exchange_pressed(u32 obj, void *cursor, u32 zero, u8 *state)
@@ -717,7 +759,7 @@ ARM u32 exchange_help_c(u8 *state)
 __asm__(
     "   .section .text.exchange_hooks, \"ax\", %progbits\n"
     "   .arm\n"
-    "   .global exchange_state, exchange_bright, exchange_menu_a, exchange_help, exchange_leave\n"
+    "   .global exchange_state, exchange_bright, exchange_menu_a, exchange_help, exchange_leave, exchange_compare\n"
     /* r4 = the Wyporium's state, r8 = the lobby object: state 12 runs the screens, the rest is the game's default */
     "exchange_state:\n"
     "   ldrb    r0, [r4]\n"
@@ -727,13 +769,25 @@ __asm__(
     "   mov     r1, r4\n"
     "   bl      exchange_update\n"
     "   b       wyporium_tail\n"
-    /* "bic r9, r9, #8" (no request open: line 3 dim); the three-line menu's line 3 is ours */
+    /* "bic r9, r9, #8" (no request open: line 3 dim); the three-line menu's line 3 is ours (exchange_third_ours).
+       r0-r3, r12 and the flags are free: the game sets them before it reads them. */
     "exchange_bright:\n"
     "   bic     r9, r9, #8\n"
-    "   ldrh    r0, [r4, #" STR(LINE_COUNT) "]\n"
-    "   cmp     r0, #4\n"
-    "   orreq   r9, r9, #8\n"
-    "   bx      lr\n"
+    "   push    {r4, lr}\n"
+    "   mov     r0, r4\n"
+    "   bl      exchange_third_ours\n"
+    "   cmp     r0, #0\n"
+    "   orrne   r9, r9, #8\n"
+    "   pop     {r4, pc}\n"
+    /* "cmp r0, #4" (r0 = the menu's line count): the flags of the compare with the four-line menu's count, ours or the
+       game's (exchange_request_lines); every register kept */
+    "exchange_compare:\n"
+    "   push    {r0-r3, r12, lr}\n"
+    "   bl      exchange_request_lines\n"
+    "   mov     r12, r0\n"
+    "   pop     {r0-r3}\n"
+    "   cmp     r0, r12\n"
+    "   pop     {r12, pc}\n"
     /* the menu's cursor: r0 = obj, r1 = its state, r2 = 0 -> 1 on A (not on ours) */
     "exchange_menu_a:\n"
     "   push    {lr}\n"

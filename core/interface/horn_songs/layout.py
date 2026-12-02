@@ -21,12 +21,13 @@ import struct
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.data.paths import CURATED_DIR
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.lyt import HEADER, LYT_TYPE_HASH, MAGIC, RECORD_SIZES, VERSION, Layout, PaneKind, name_hash, \
     parse_lyt
 from core.game.files.gui.tex import LA4, TEX_TYPE_HASH, new_tex
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 from core.interface.hud.scale import NO_EDGE, SCREEN_HALF_HEIGHT, SCREEN_HALF_WIDTH, Anchor, scale_hud
 
 TUNING_FILE = CURATED_DIR / "horn_songs.json"
@@ -237,12 +238,12 @@ def patch_arc(raw: bytes, lang: str, factor: float = 1.0, edge: tuple[float, flo
     them is returned as it is."""
     arc = parse_arc(raw)
     names = {entry.name for entry in arc.entries}
-    entry_name = f"{lang}\\{LAYOUT_PATH}"
+    entry_name = game_layout.entry(lang, LAYOUT_PATH)
     if entry_name in names:
         return raw
     source = arc if templates is None else parse_arc(templates)
     found = {e.name: e for e in source.entries if e.type_hash == LYT_TYPE_HASH}
-    hud, selector = found.get(f"{lang}\\{HUD}"), found.get(f"{lang}\\{NAMES}")
+    hud, selector = found.get(game_layout.entry(lang, HUD)), found.get(game_layout.entry(lang, NAMES))
     if hud is None or selector is None:
         raise ValueError(f"{ARC} of {lang} has no {HUD} or {NAMES}")
     tex_flags = next((e.flags for e in arc.entries if e.type_hash == TEX_TYPE_HASH), hud.flags)
@@ -260,15 +261,15 @@ def horn_songs_files(rom: GameFiles, files: Mapping[str, bytes] | None = None, f
     game's. The records are copied from the game's own layouts, never an earlier step's scaled copies."""
     files = files or {}
     tuning = load_tuning()
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{ARC}"
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, ARC)
         game = rom.read(path)
         yield path, patch_arc(files.get(path) or game, lang, factor, edge, tuning, templates=game)
 
 
 def horn_songs_paths(mod_dir: Path) -> list[Path]:
     """Every file the layout can leave in a mod folder."""
-    return [Path(mod_dir) / "romfs" / lang / "data" / ARC for lang in LANGUAGES]
+    return [Path(mod_dir) / "romfs" / path for path in game_layout.lang_arcs(ARC)]
 
 
 def remove_horn_songs_files(mod_dir: Path) -> None:

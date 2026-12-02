@@ -9,18 +9,21 @@
 @ 0, else the model. Uses r2, r3 only (the caller restores r4-r6 and lr right after).
 @
 @ gimmick_donor_table: a byte per equipment type (7-20) and model (0-255), written by equipment/mhgen/tables.py.
+@ With XX's gimmick motions in the pack, the hook goes to xx_gimmick.s's stub instead, which branches here
+@ (gimmick_donor_lookup) with the same registers.
 @
 @ Build: tools/build/build_code_space.py (devkitARM), which places and links it.
 
     .arch armv6k
     .arm
-    .global _start
+    .global _start, gimmick_donor_lookup
 
     .equ FIRST_WEAPON, 7
     .equ CLASSES, 14
     .equ MODELS, 256
 
 _start:
+gimmick_donor_lookup:
     mov     r1, r0
     ldrb    r2, [r5]
     sub     r2, r2, #FIRST_WEAPON

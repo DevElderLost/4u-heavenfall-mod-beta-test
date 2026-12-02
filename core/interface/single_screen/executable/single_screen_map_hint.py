@@ -16,6 +16,7 @@ import struct
 
 from core.game.files.gui.lyt import name_hash
 from core.interface.single_screen.layout.single_screen_hint import MapHint, map_hint_settings
+from core.game.executable.gui_fields import note_gui_fields
 from core.game.executable.code_space import CodeSpaceError, Layout, load_layout
 
 BLOCK = "single_screen_map_hint"
@@ -37,6 +38,7 @@ def patch_map_hint(code: bytes, hook: int, layout: Layout | None = None, hint: M
     out = bytearray(code)
     try:
         layout.place(out, BLOCK, bytes(data))
+        note_gui_fields(out, layout, BLOCK)
         layout.hook(out, hook, layout.symbol(BLOCK, ENTRY), calls=layout.symbol(WORLD_MAP_BLOCK, WORLD_MAP_ENTRY))
     except CodeSpaceError as error:
         raise CodeSpaceError(f"map hint: {error}") from None

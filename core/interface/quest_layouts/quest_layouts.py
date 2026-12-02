@@ -14,7 +14,11 @@ These functions change, in the update's executable (canonical):
   feature's layout too, and FUN_00c0f110 (frees the GUI layouts): its `mov r10, r1` (FREE_HOOK) frees them. The target
   face takes the instructions next to them (interface/hud/code_patch.py LOADER_HOOK, FREE_HOOK), so both can be in a
   mod.
-Update's executable only; the version maps carry it to the base games.
+Update's executable; the version maps carry it to the base games. MH4G 1.2 (Rev 1)'s loader is another function (it asks
+the resource manager for each layout by its path: no file loader, no handle), a hole of its map: there the image holds
+the trap word at LOAD_HOOK and the loader's hook goes to MH4G's own blocks (quest_layouts_stub_g.s, quest_layouts_g.c)
+through a version word (version_hooks.py). The frame and free hooks are
+the same words in both and go to those blocks too.
 """
 
 import struct
@@ -22,9 +26,13 @@ from dataclasses import dataclass
 
 from core.game.executable.blocks import PACK_SLOTS, QUEST_LAYOUTS_DATA_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, pack_of
+from core.game.executable.version_hooks import hook as version_hook
+from core.game.executable.version_hooks import in_hole
 
 STUB, CODE, DATA = "quest_layouts_stub", "quest_layouts_code", "quest_layouts_data"
-ENTRIES, PATH = 5, 24           # quest_layouts.c ENTRIES, PATH
+STUB_G, CODE_G = "quest_layouts_stub_g", "quest_layouts_code_g"      # MH4G's: its loader has no file loader
+LABELS_G = {"quest_frame_hook": "quest_frame_hook_g", "quest_loader": "quest_loader_g", "quest_free": "quest_free_g"}
+ENTRIES, PATH = 6, 24           # quest_layouts.c ENTRIES, PATH
 ENTRY = struct.Struct(f"<2I{PATH}s")
 
 # The hooks: (address, the word the game has, the stub's label)
@@ -64,14 +72,22 @@ def _word(code: bytes | bytearray, at: int) -> bytes:
     return bytes(code[at - BASE_ADDRESS:at - BASE_ADDRESS + 4])
 
 
+def own_loader(code: bytes | bytearray) -> bool:
+    """`code` (canonical) is a version whose quest loader is another function (a hole: the trap word at LOAD_HOOK) that
+    curated/version_hooks.json knows: MH4G's blocks take the hooks."""
+    return in_hole(code, LOAD_HOOK)
+
+
 def supports_quest_layouts(code: bytes) -> bool:
-    """`code` (the update's executable, canonical, not patched yet) has every instruction the hooks replace."""
-    return all(_word(code, site) == word for site, word, _ in WORDS)
+    """`code` (the update's executable, canonical, not patched yet) has every instruction the hooks replace; the
+    loader's may be a version's own (own_loader)."""
+    return all(_word(code, site) == word or site == LOAD_HOOK and own_loader(code) for site, word, _ in WORDS)
 
 
 def hooked(code: bytes | bytearray, layout: Layout) -> bool:
     """The shared hooks are in `code` already (an earlier feature's patch placed them)."""
-    return bl_target(code, FRAME_HOOK) == layout.symbol(STUB, "quest_frame_hook")
+    return bl_target(code, FRAME_HOOK) in (layout.symbol(STUB, "quest_frame_hook"),
+                                           layout.symbol(STUB_G, LABELS_G["quest_frame_hook"]))
 
 
 def entries(code: bytes | bytearray, layout: Layout) -> list[QuestLayout]:
@@ -99,12 +115,17 @@ def add_quest_layout(code: bytearray, entry: QuestLayout, layout: Layout) -> Non
     if not entry.path and entry.index != 0:
         raise CodeSpaceError("a frame-only entry has index 0")
     if not hooked(code, layout):
-        layout.place(code, STUB)
-        layout.place(code, CODE)
+        own = own_loader(code)
+        stub = STUB_G if own else STUB
+        layout.place(code, stub)
+        layout.place(code, CODE_G if own else CODE)
         layout.place(code, DATA, bytes(QUEST_LAYOUTS_DATA_SIZE))
-        at = lambda label: layout.symbol(STUB, label)  # noqa: E731
         for site, word, label in WORDS:
-            layout.hook(code, site, at(label), original=word)
+            target = layout.symbol(stub, LABELS_G[label] if own else label)
+            if own and site == LOAD_HOOK:
+                version_hook(code, site, target)
+            else:
+                layout.hook(code, site, target, original=word)
     present = entries(code, layout)
     if entry.path and any(e.path and e.index == entry.index for e in present):
         raise CodeSpaceError(f"{entry.path}: index {entry.index:#x} is taken already")
@@ -116,5 +137,6 @@ def add_quest_layout(code: bytearray, entry: QuestLayout, layout: Layout) -> Non
     code[at:at + ENTRY.size] = entry.pack()
 
 
-__all__ = ["CODE", "DATA", "ENTRIES", "FRAME_HOOK", "FREE_HOOK", "FREE_INDICES", "LOAD_HOOK", "PATH", "QuestLayout",
-           "STUB", "WORDS", "add_quest_layout", "entries", "frame_only", "hooked", "supports_quest_layouts"]
+__all__ = ["CODE", "CODE_G", "DATA", "ENTRIES", "FRAME_HOOK", "FREE_HOOK", "FREE_INDICES", "LOAD_HOOK", "PATH",
+           "QuestLayout", "STUB", "STUB_G", "WORDS", "add_quest_layout", "entries", "frame_only", "hooked",
+           "own_loader", "supports_quest_layouts"]

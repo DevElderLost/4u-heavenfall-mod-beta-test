@@ -31,7 +31,7 @@ recipes' items), and costs that monster's rare material (xx_materials.py).
 import re
 import struct
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -211,6 +211,32 @@ def weapon_monsters(gen: GenLooks, plan, weapon_items: Mapping[str, Mapping[int,
     return out
 
 
+def mh4u_weapon_monsters(gen: GenLooks, plan, same: Mapping[tuple[str, int], tuple[int, ...]],
+                         weapon_items: Mapping[str, Mapping[int, int]], mapped: Mapping[int, str], common: set[int],
+                         xx: Mapping, families: Mapping[int, str] | None = None,
+                         roots: Mapping[str, str] | None = None, ported: Collection[str] = ()) -> dict[str, str]:
+    """MH4U weapon look key -> the ported monster (a name of `ported`) whose weapon of XX wears its model: a weapon the
+    pack leaves out as identical to an MH4U model (`same`: (pack class, XX model) -> MH4U models; no look of XX wears
+    it), its lines' recipes voted as `weapon_monster` does. MH4U has no ported monster, so its own recipe for that look
+    names someone else (Thundacrus, Lagiacrus' light bowgun, asks Zinogre's items in MH4U); an MH4U monster's weapon
+    keeps MH4U's own monster."""
+    packed = weapon_models(gen, plan)
+    lines: dict[tuple[str, int], list[int]] = defaultdict(list)
+    for weapon in gen.catalog.weapons:
+        lines[weapon.cls, weapon.model].append(weapon.index)
+    out: dict[str, str] = {}
+    for (cls, model), twins in sorted(same.items()):
+        if (cls, model) in packed or cls not in CLASS_KEYS or not twins:
+            continue
+        items: Counter = Counter()
+        for line in lines.get((cls, model), ()):
+            items.update(weapon_items.get(f"{cls}:{line}", {}))
+        monster = weapon_monster(items, mapped, common, xx, families, roots)
+        if monster in ported:
+            out[f"{CLASS_KEYS[cls]}-{twins[0]}"] = monster
+    return out
+
+
 # ----- XX's recipes ------------------------------------------------------------------------------------------------
 
 def recipe_items(game) -> tuple[dict[int, dict[int, int]], dict[str, dict[int, int]]]:
@@ -354,13 +380,14 @@ def look_items(gen: GenLooks, plan, series_items: Mapping[int, Mapping[int, int]
 
 def monsters_file(gen: GenLooks, plan, game, xx: Mapping, roots: Mapping[str, str] | None = None,
                   ported_items: Mapping[int, str] | None = None, item_names: Mapping[int, str] | None = None,
-                  xx_items=None, materials=None) -> dict:
+                  xx_items=None, materials=None, same: Mapping[tuple[str, int], tuple[int, ...]] | None = None) -> dict:
     """What generated/layered_xx_monsters.json holds for the looks `gen` of the pack `plan` and MH XX's `game`
     (gear_data.GenGame): {"armor": {look key: {"monster", "rank", "name"}}, "weapons": {...}} for the looks with a
     monster of MH4U or a ported one, and "recipes" (`recipe_looks`) for the others when `item_names`
     (english_item_names) is given, each with `xx_monster` when it is of a monster of `materials`
     (xx_materials.Materials, read with `xx_items`: xx_materials.XxItems). `roots`: `family_roots` of MH4U's data
-    (default: no family); `ported_items`: `ported_item_monsters` (default: none)."""
+    (default: no family); `ported_items`: `ported_item_monsters` (default: none). With `same` (the pack's identical
+    models, PreparedPack.same), "mh4u_weapons": {MH4U weapon look key: ported monster} (`mh4u_weapon_monsters`)."""
     series_items, weapon_items = recipe_items(game)
     sets = armor_monsters(gen, xx)
     common = common_items(series_items, xx["rules"]["series_max"])
@@ -375,6 +402,9 @@ def monsters_file(gen: GenLooks, plan, game, xx: Mapping, roots: Mapping[str, st
         "weapons": {key: {"monster": monster, "rank": rank, "name": name}
                     for key, (monster, rank, name) in weapons.items() if monster},
     }
+    if same is not None:
+        out["mh4u_weapons"] = mh4u_weapon_monsters(gen, plan, same, weapon_items, mapped, common, xx, families, roots,
+                                                   set(xx.get("ported", {})))
     if item_names is not None:
         out["recipes"] = recipe_looks(gen, plan, game, item_names, {kind: set(out[kind]) for kind in out})
         if xx_items is not None and materials is not None:

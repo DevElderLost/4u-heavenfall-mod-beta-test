@@ -1,8 +1,8 @@
 """The single description of the save files: the 14 files of
 MH4U's save, the three containers that hold them (MH4U's save archive, MH4U's extdata, Heavenfall's own extdata), the
-names of the sidecar files the single-screen edition keeps in MH4U's extdata, the cheats' flag beside them, and the
-legacy names read only to migrate. The program (both editions) and the 3DS launcher (`c_defines`, `c_header`) read
-nothing else.
+names of the sidecar files the single-screen edition keeps in MH4U's extdata, the cheats' flag and the launcher's
+options beside them, and the legacy names read only to migrate. The program (both editions) and the 3DS launcher
+(`c_defines`, `c_header`) read nothing else.
 
 Format constants only: the sizes and kinds are the game's (`FUN_002ace98`, the names at 0xF31FC8); the tuning of
 backups is core/game/data/curated/save_backups.json. This module imports nothing heavy: the editions all ship it.
@@ -14,13 +14,23 @@ import struct
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-EUR, USA = "eur", "usa"
-REGIONS = (EUR, USA)
+EUR, USA, JPN = "eur", "usa", "jpn"
+REGIONS = (EUR, USA)                # MH4U's: the console titles (the 3DS launcher, Heavenfall's own application)
+# Every game whose save the program finds in an emulator: MH4G counts as MH4U's Japanese region (core/game/executable/
+# titles.py), emulator only, with its game's two containers (`containers_of`)
+SAVE_REGIONS = (EUR, USA, JPN)
 SLOTS = (1, 2, 3)
 
-# The titles: MH4U's (core/game/executable/titles.py spells the same ids) and Heavenfall's own application, whose
-# unique id (bits 8-27) names its extdata.
-MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300"}
+
+def same_game(recorded: str, region: str) -> bool:
+    """Whether a backup set or a write journal that records `recorded` (its store's region) belongs to the store of
+    `region`, in the same console folder: the same region, or none recorded (made before they were, B279: MH4U's, as
+    no earlier program backed up MH4G's save, B277) for MH4U's regions."""
+    return recorded == region or (not recorded and region in REGIONS)
+
+# The titles: MH4U's and MH4G's (core/game/executable/titles.py spells the same ids) and Heavenfall's own
+# application, whose unique id (bits 8-27) names its extdata.
+MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300", JPN: "000400000011d700"}
 HEAVENFALL_TITLES = {EUR: "0004000006969100", USA: "0004000006969200"}
 
 # The containers, by key.
@@ -143,6 +153,54 @@ def cheats_allowed(data: bytes | None) -> bool:
     return version == CHEATS_FLAG_VERSION and allowed == 1 and zero == 0
 
 
+# The launcher's options: a file of MH4U's extdata
+# beside the cheats' flag that Heavenfall for Android writes and the Android build's title reads once a launch
+# (save/beta_sidecar.c beta_launcher_options). Little-endian: the magic, the version, the options turned off (a bit
+# each, LAUNCHER_OFF_*: options that start on), the options turned on (LAUNCHER_ON_*: options that start off). Zeros,
+# or no file, are every option at its default. A file shorter than that, of another magic or version, or with
+# anything in the last word's three high bytes (where a short file leaves the reader's fill) counts as no file; bits
+# past the eighth of each word and bytes past the 16 are not looked at.
+LAUNCHER_OPTIONS = "hfoption"
+LAUNCHER_OPTIONS_SIZE = 16
+LAUNCHER_OPTIONS_MAGIC = b"HFOP"
+LAUNCHER_OPTIONS_VERSION = 1
+LAUNCHER_OFF_LAYERED = 0x01     # Layered Gear
+LAUNCHER_OFF_JUKEBOX = 0x02     # the Jukebox
+LAUNCHER_OFF_BY_RANK = 0x04     # Layered Gear's looks and XX's trades open by rank (off: all from the start)
+LAUNCHER_OFF_EXCHANGE = 0x08    # the Rare Materials Exchange (off with Layered Gear too)
+LAUNCHER_OFF_XX_SONGS = 0x10    # MH XX's songs in the Jukebox (a set with MH XX's only)
+LAUNCHER_OFF_QOL = 0x20         # the quality-of-life module (with it the Jukebox and the intro skip)
+LAUNCHER_OFF_READ = 0xFF        # the bits the title keeps (launcher_options.h: a byte)
+LAUNCHER_ON_SKIP_INTRO = 0x01   # the intro skip (never with the quality-of-life module off)
+LAUNCHER_ON_READ = 0xFF         # the bits the title keeps of the last word (a byte); the rest must be 0
+
+
+def launcher_options(off: int, on: int = 0) -> bytes:
+    """The options file's bytes, with the options of `off` (LAUNCHER_OFF_* together) turned off and those of `on`
+    (LAUNCHER_ON_*) turned on."""
+    return LAUNCHER_OPTIONS_MAGIC + struct.pack("<3I", LAUNCHER_OPTIONS_VERSION, off, on)
+
+
+def _launcher_words(data: bytes | None) -> tuple[int, int]:
+    """(off, on) as the game reads them: (0, 0) for no file or one that is not the launcher's."""
+    if data is None or len(data) < LAUNCHER_OPTIONS_SIZE or data[:4] != LAUNCHER_OPTIONS_MAGIC:
+        return 0, 0
+    version, off, on = struct.unpack_from("<3I", data, 4)
+    if version != LAUNCHER_OPTIONS_VERSION or on & ~LAUNCHER_ON_READ:
+        return 0, 0
+    return off & LAUNCHER_OFF_READ, on
+
+
+def launcher_off(data: bytes | None) -> int:
+    """The options an options file's bytes (None: no file) turn off, as the game reads them (LAUNCHER_OFF_*)."""
+    return _launcher_words(data)[0]
+
+
+def launcher_on(data: bytes | None) -> int:
+    """The options an options file's bytes (None: no file) turn on, as the game reads them (LAUNCHER_ON_*)."""
+    return _launcher_words(data)[1]
+
+
 def legacy_user(slot: int) -> str:
     return f"hfuser{slot}"
 
@@ -195,15 +253,23 @@ def hunter_names(container: str) -> tuple[str, ...]:
 # ---- ids and paths per region ----------------------------------------------------------------------------------------
 
 def _region(region: str) -> str:
-    if region not in REGIONS:
+    if region not in SAVE_REGIONS:
         raise ValueError(f"unknown region {region!r}")
     return region
 
 
+def containers_of(region: str) -> tuple[str, ...]:
+    """The containers a region's save has: all three for MH4U's; MH4G (JPN) only its game's two, since Heavenfall's own
+    extdata exists for MH4U's titles only (the main edition's own save)."""
+    return CONTAINERS if _region(region) in HEAVENFALL_TITLES else (MH4U_SAVE, MH4U_EXTDATA)
+
+
 def title_id(container: str, region: str) -> str:
-    """The title the container belongs to: MH4U's for its two, Heavenfall's own application for its extdata."""
+    """The title the container belongs to: MH4U's (MH4G's) for its two, Heavenfall's own application for its extdata."""
+    if container not in containers_of(region):
+        raise ValueError(f"the save of region {region!r} has no {container}")
     table = HEAVENFALL_TITLES if container == HEAVENFALL_EXTDATA else MH4U_TITLES
-    return table[_region(region)]
+    return table[region]
 
 
 def extdata_id(container: str, region: str) -> int:
@@ -214,11 +280,13 @@ def extdata_id(container: str, region: str) -> int:
 
 
 def container_path(container: str, region: str) -> PurePosixPath:
-    """The container's folder under the console's `<id0>/<id1>` folder of an emulator's SD card."""
-    title = title_id(container, region)
+    """The container's folder under the console's `<id0>/<id1>` folder of an emulator's SD card, spelt as Azahar and
+    Citra write it: the title's folders in lower case, the extdata's id in upper case (MH4G's `000011D7`; MH4U's and
+    Heavenfall's ids are digits only)."""
+    title = title_id(container, region).lower()
     if container == MH4U_SAVE:
         return PurePosixPath("title") / title[:8] / title[8:] / "data" / "00000001"
-    return PurePosixPath("extdata") / "00000000" / f"{extdata_id(container, region):08x}" / "user"
+    return PurePosixPath("extdata") / "00000000" / f"{extdata_id(container, region):08X}" / "user"
 
 
 # ---- the 3DS launcher's C -----------------------------------------------------------------------------------------

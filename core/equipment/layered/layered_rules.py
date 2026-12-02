@@ -28,7 +28,8 @@ condition reads the save):
 What a look costs is its recipe (`RECIPE`), the materials of the price table (prices.py; xx_prices.py for XX), up to
 two, and its zenny: its original forge price mapped into the range of its kind and listed rank (zenny.py, curated
 `recipes.zenny`; the originals: `_originals`). A look no piece of which has a recipe (a relic) costs exactly what its
-counterpart costs in the run, curated recipes and all, over every other rule; without one, what the dearest look of its
+counterpart costs in the run, curated recipes and all, over every other rule; without one, what its twin (the look of
+its model, generated/layered_relic_twins.json) costs when the run has it; without that, what the dearest look of its
 monster (or of any of its family) costs at its listed rank, of its kind or, when they have none, of the other kind, or
 the relic's own curated price when they have none of its rank; a relic of no monster, of monsters without a look or of
 a counterpart the run lacks, its rank's tier of the relic table with its zenny raised (relic_prices.py, curated
@@ -127,8 +128,8 @@ ZENNY_KIND = {KIND_ARMOR: "armor", KIND_WEAPON: "weapons", KIND_FELYNE: "felyne"
 # builder checks every look fits its zone and has a bit of its own.
 ZONE_AT = 0x12288
 ZONE_SIZE = 600
-ZONE_WEAPON_MODELS = {"great_sword": 224, "sword_and_shield": 256, "hammer": 216, "lance": 208, "light_bowgun": 176,
-                      "heavy_bowgun": 168, "long_sword": 216, "switch_axe": 184, "gunlance": 192, "bow": 192,
+ZONE_WEAPON_MODELS = {"great_sword": 224, "sword_and_shield": 256, "hammer": 224, "lance": 208, "light_bowgun": 176,
+                      "heavy_bowgun": 168, "long_sword": 216, "switch_axe": 192, "gunlance": 208, "bow": 192,
                       "dual_blades": 208, "hunting_horn": 184, "insect_glaive": 144, "charge_blade": 136}
 XX_SERIES_MODELS = 748
 NOTHING_BIT = 0                   # model 0 is no armor: no look of MH4U wears it
@@ -215,8 +216,10 @@ def rank_unlock_words(unlocks: Mapping, by_rank: bool = True) -> list[int]:
 def armor_bits(looks: Looks, gen) -> list[list[int]]:
     """The owned bit of each armor look, per catalog (MH4U's, XX's; parallel to the rules): a model, so that it does not
     depend on the catalog's order. MH4U: the male model, the female one for a look with no male model, NOTHING_BIT for
-    "Nothing" (which needs none: it is free); XX: its series' model (GenSet.model)."""
-    mh4u = [NOTHING_BIT if look.key == NOTHING_KEY else look.male or look.female for look in looks.armor]
+    "Nothing" (which needs none: it is free), a look's own `bit` when it has one (an MH4G look whose model another
+    look's bit is: mh4g_looks.py); XX: its series' model (GenSet.model)."""
+    mh4u = [NOTHING_BIT if look.key == NOTHING_KEY else look.bit if look.bit is not None else look.male or look.female
+            for look in looks.armor]
     return [mh4u, [s.model for s in gen.sets] if gen is not None else []]
 
 
@@ -700,12 +703,18 @@ def layered_rules(looks: Looks | None = None, gen=None, felynes: FelyneLooks = N
     def final_cost(key: str):
         """A look's cost as priced above (a counterpart is never a relic), None when the run lacks it."""
         return cost[keys[key]] if key in keys else None
+
+    def listed(key: str) -> int | None:
+        """The rank the run lists a look under (its zenny's rank), None when the run lacks it."""
+        return base[keys[key]][1] if key in keys else None
     from core.game.data.lookups import item_names
     game_items = Items(item_names())          # a rank gap's price names MH4U's items, whatever `names` holds
     for where, (kind, look, weapon_class) in relic_places.items():
         rank = _listed(look, prices[kind])
-        cost[where] = relic_price(relic_table, scale, kind, look.key, rank, theirs, final_cost, game_items.resolve) \
-            or no_monster_cost(relic_table, scale, kind, rank, relic_rarity(look, tables, weapon_class), items.resolve)
+        cost[where] = relic_price(relic_table, scale, kind, look.key, rank, theirs, final_cost, game_items.resolve,
+                                  listed) \
+            or no_monster_cost(relic_table, scale, kind, rank, relic_rarity(look, tables, weapon_class), items.resolve,
+                               prices[kind].get(look.key, {}).get("generic"))
     for where in overrides:
         if where in relic_places:
             override(where)

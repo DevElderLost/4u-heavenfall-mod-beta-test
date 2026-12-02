@@ -25,6 +25,7 @@ GAME u32 felyne_quest_effect(u32 manager, const u8 *actor, u32 model, const u8 *
 GAME void felyne_scene_effect(u32 manager, u32 model, const u8 *pair, const u8 *record);  /* FUN_006997c4 */
 GAME void felyne_scene_joints(u32 manager, u32 actor, const u8 *pair, const u8 *record);  /* FUN_0069a484 */
 GAME const u8 *felyne_main_record(u32 save);                               /* FUN_00c2065c */
+GAME u8 *felyne_card_record(u32 save, u32 index);                          /* FUN_00c21ee0: the board's cat, or 0 */
 GAME const u8 *felyne_second_record(void);                                 /* FUN_00697028: 0 without the main cat */
 GAME u32 felyne_main_active(void);                                         /* FUN_00a2d8d4 */
 GAME void felyne_actor_update(u32 obj, u32 actor, const u8 *record);       /* FUN_00a3725c */
@@ -42,6 +43,7 @@ struct select { u32 infos; const u8 *slots; };   /* layered_selector.c: the hunt
 extern struct select layered_select;
 
 #define LOOK_AT 0x74             /* the record's padding: the look word */
+#define BOARD_ROOM 50            /* FUN_00c1b1f8: the most cats the board holds (10 to 50 by the save's progress) */
 #define RECORD_SIZE 0xE8
 #define LOOK_MARK 1u             /* the word's top two bits */
 #define LOOK_NUMBERS 0x3FFFFFFFu
@@ -71,7 +73,7 @@ extern struct select layered_select;
 #define STATUS_SETTLE_B 0xF0
 #define SETTLE_TIME 0x40800000u  /* 4.0f */
 #define SELECT_SLOTS 3
-#define SLOT_SIZE 0x15204        /* layered_selector.c: a slot's buffer */
+#define SLOT_SIZE SAVE_COPY_SIZE /* layered_selector.c: a slot's buffer */
 #define SAVE_AT 0x125C0
 #define SAVE_MAGIC 0x4C
 
@@ -121,6 +123,8 @@ __asm__(
     "   CALL_SITE felyne_preload_body, felyne_model_pair_body, \"ldr r4, [r4, #0x468]\", 1, felyne_compact_model\n"
     "   CALL_SITE felyne_quest_body_again, felyne_model_body, \"mov r4, r5\", 1, felyne_quest_actor_model\n"
     "   CALL_SITE felyne_quest_sound, felyne_model_weapon, \"ldr r4, [r7, #0x40]\", 2, felyne_sound_model\n"
+    /* MH4G's FUN_0030e8c0 keeps the actor in r6 (layered_equipment.py VERSION_CALLS) */
+    "   CALL_SITE felyne_quest_sound_r6, felyne_model_weapon, \"ldr r4, [r6, #0x40]\", 2, felyne_sound_model\n"
     "   CALL_SITE felyne_suit_quest, felyne_suit, \"mov r4, r4\", 0, felyne_suit_quest_actor\n"
     "   CALL_SITE felyne_suit_frame, felyne_suit, \"mov r4, r5\", 0, felyne_suit_quest_actor\n"
     "   CALL_SITE felyne_helm_case, felyne_head_case, \"mov r4, r4\", 0, felyne_helm_case_quest\n"
@@ -254,12 +258,13 @@ static int selected(const u8 *record)
     return 0;
 }
 
-/* A lobby actor's look, by the rule at the top of this file. */
+/* A lobby actor's look, by the rule at the top of this file; none while the launcher has Layered Gear off (layered_gone:
+   no cat wears one, the hunter select screen's and the other players' included). */
 static u32 actor_look(const u8 *actor, u32 part)
 {
     const u8 *status = *(const u8 *const *)(actor + ACTOR_STATUS);
     const u8 *record = status ? *(const u8 *const *)(status + STATUS_RECORD) : 0;
-    if (!record)
+    if (!record || layered_gone())
         return 0;
     if (selected(record))
         return worn_of(record, part);
@@ -281,7 +286,7 @@ static u32 quest_look(u32 owner, u32 slot, u32 part)
 {
     const u8 *game = game_control;
     const u8 *record = 0;
-    if (!game)
+    if (!game || layered_gone())
         return 0;
     if (game[GAME_PLAYERS] < 2)
         record = slot == 0 ? felyne_main_record(save_control) : slot == 1 ? felyne_second_record() : 0;
@@ -309,9 +314,10 @@ ARM u32 felyne_actor_model(u32 real, const u8 *actor, u32 part)
     return replaced(real, actor_look(actor, part));
 }
 
+/* The hunter select screen's cats (felyne_select_*): their slot's looks, none while the launcher has Layered Gear off. */
 ARM u32 felyne_look_or_real(u32 real, const u8 *record, u32 part)
 {
-    return replaced(real, worn_of(record, part));
+    return replaced(real, layered_gone() ? 0 : worn_of(record, part));
 }
 
 ARM u32 felyne_record_model(u32 real, const u8 *record, u32 part)
@@ -477,6 +483,24 @@ u32 felyne_active(const u8 **cats)
             cats[count++] = second;
     }
     return count;
+}
+
+/* Remove Layered Gear's Felynes (layered_menu.c): every own cat's look off, the main cat's, the second's and each cat's
+   of the board (FUN_00c21ee0 gives the cats hired, 0 past them); a word without the mark is not ours and stays. 1 if a
+   cat had a look. What is bought stays bought: the owned bits are not touched. */
+u32 felyne_take_off(void)
+{
+    u32 save = save_control, found = 0;
+    u8 *cat = (u8 *)felyne_main_record(save);
+    for (u32 index = 0;; index++) {
+        if (cat && numbers_of(cat)) {
+            set_word(cat, 0);
+            found = 1;
+        }
+        if (index == BOARD_ROOM + 1)
+            return found;
+        cat = index < BOARD_ROOM ? felyne_card_record(save, index) : (u8 *)felyne_second_record();
+    }
 }
 
 /* The chosen cat, read each time: 0 if there is no longer one. */

@@ -37,6 +37,7 @@ void hf_home(const HfHomeIn *in, HfHome *out) {
         case HF_DUMP_OTHER_REGION:
             home(out, HT_HOME_DUMP_OTHER_REGION, HT_HOME_SETUP_HINT, HF_TONE_WARN, HF_DO_SETUP, 0);
             break;
+        case HF_DUMP_MH4G: home(out, HT_HOME_DUMP_MH4G, HT_HOME_MH4G_HINT, HF_TONE_WARN, HF_DO_SETUP, 0); break;
         default: home(out, HT_HOME_NEED_DUMP, HT_HOME_SETUP_HINT, HF_TONE_WARN, HF_DO_SETUP, 0); break;
         }
         return;
@@ -356,6 +357,7 @@ void hf_failure_advice(HfFailKind kind, HfAdvice *out) {
     case HF_FAIL_NO_SET: out->what = HT_NO_SET; break;
     case HF_FAIL_DUMP_MISSING: out->what = HT_NO_DUMP; out->todo = HT_TODO_DUMP; break;
     case HF_FAIL_DUMP_ENCRYPTED: out->what = HT_HOME_DUMP_ENCRYPTED; out->todo = HT_TODO_DUMP; break;
+    case HF_FAIL_DUMP_MH4G: out->what = HT_HOME_DUMP_MH4G; out->todo = HT_HOME_MH4G_HINT; break;
     case HF_FAIL_DUMP: out->what = HT_FAIL_DUMP; out->todo = HT_TODO_DUMP; break;
     case HF_FAIL_MEMORY: out->what = HT_FAIL_MEMORY; out->todo = HT_TODO_RESTART; out->show_code = 1; break;
     case HF_FAIL_SD: out->what = HT_FAIL_SD; out->todo = HT_TODO_RETRY; out->show_code = 1; break;

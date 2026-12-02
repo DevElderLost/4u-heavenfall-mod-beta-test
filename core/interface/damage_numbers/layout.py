@@ -17,12 +17,13 @@ from collections.abc import Iterator, Mapping
 from functools import cache
 from pathlib import Path
 
+from core.game.files import game_layout
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.lyt import END, HEADER, LYT_TYPE_HASH, MAGIC, RECORD_SIZES, VERSION, PaneKind, name_hash, \
     parse_lyt
 from core.game.files.gui.png import read_png
 from core.game.files.gui.tex import LA4, TEX_TYPE_HASH, new_tex
-from core.interface.hud.build import LANGUAGES, GameFiles
+from core.interface.hud.build import GameFiles
 
 ART = Path(__file__).resolve().parent / "art"
 PICTURE, CELLS = ART / "damage_numbers.png", ART / "damage_numbers_atlas.json"
@@ -135,10 +136,11 @@ def patch_arc(raw: bytes, lang: str) -> bytes:
     that already has them is returned as it is."""
     arc = parse_arc(raw)
     names = {entry.name for entry in arc.entries}
-    entry_name = f"{lang}\\{LAYOUT_PATH}"
+    entry_name = game_layout.entry(lang, LAYOUT_PATH)
     if entry_name in names:
         return raw
-    template = next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == f"{lang}\\{TEMPLATE}"), None)
+    template_name = game_layout.entry(lang, TEMPLATE)
+    template = next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == template_name), None)
     if template is None:
         raise ValueError(f"{ARC} of {lang} has no {TEMPLATE}")
     tex_flags = next((e.flags for e in arc.entries if e.type_hash == TEX_TYPE_HASH), template.flags)
@@ -152,14 +154,14 @@ def damage_numbers_files(rom: GameFiles, files: Mapping[str, bytes] | None = Non
     """(RomFS path, new ARC) of each language's core_quest.arc with our layout; an ARC already in `files` (an earlier
     step's) is patched as it is, the others start from the game's."""
     files = files or {}
-    for lang in LANGUAGES:
-        path = f"{lang}/data/{ARC}"
+    for lang in game_layout.languages():
+        path = game_layout.lang_arc(lang, ARC)
         yield path, patch_arc(files.get(path) or rom.read(path), lang)
 
 
 def damage_numbers_paths(mod_dir: Path) -> list[Path]:
     """Every file the layout can leave in a mod folder."""
-    return [Path(mod_dir) / "romfs" / lang / "data" / ARC for lang in LANGUAGES]
+    return [Path(mod_dir) / "romfs" / path for path in game_layout.lang_arcs(ARC)]
 
 
 def remove_damage_numbers_files(mod_dir: Path) -> None:

@@ -19,6 +19,7 @@
 #define DIR_VERTICAL (DIR_UP | DIR_DOWN)
 #define HELD_MAX 0xFFFF                /* layered_ui.held stops counting there */
 extern u8 *pad_control;
+extern u8 *game_main;              /* the main object: + MAIN_DELTA the frame's time */
 
 GAME u32 facility_pressed(u32 obj, u32 bits);                          /* FUN_009ac3a4 */
 GAME void preview_touch(u32 obj);                                      /* FUN_00a272b0: the frame's touch buttons */
@@ -116,7 +117,7 @@ enum { G_LEFT, G_RIGHT, G_ROWS, G_KEYS, G_CURSOR, G_CUE, GROUPS };
 #define SMITH_KIND 0x2C
 #define SMITH_HAMMER 'H'
 #define HAMMER_ALONE 3           /* FUN_009d61e4's kind for that blacksmith; else hammer_kind() picks 1 or 2 */
-#define SAVE_MONEY 0x90          /* the save object: zenny; its data: */
+#define SAVE_MONEY SAVE_OBJ(0x90)    /* the save object: zenny; its data: */
 #define DATA_GENDER 0x18         /* 0 male */
 #define DATA_GEAR_BITS 0xCE14    /* "had it once", as FUN_00c1fe40 reads it */
 #define CAMERA_LAYER 0xE         /* as FUN_009edcec */
@@ -127,7 +128,6 @@ enum { G_LEFT, G_RIGHT, G_ROWS, G_KEYS, G_CURSOR, G_CUE, GROUPS };
 #define TARGET_FOV 0x3C
 #define PREVIEW_ARMOR 1
 #define PREVIEW_WEAPON 2
-#define ARMOR_PARTS 5
 
 /* A button of an armor look -> its part in layered_state; 0 is the whole look. */
 static const u8 button_part[ROW_BUTTONS - 1] = {4, 0, 1, 2, 3};
@@ -244,10 +244,13 @@ static int rule_holds(u32 word, u32 female)
 }
 
 /* The highest rank the player has reached: RANK_LOW, RANK_HIGH once any entry of the header's first unlock list holds
-   (a quest cleared, or a story flag set), RANK_G once any of the second does. */
+   (a quest cleared, or a story flag set), RANK_G once any of the second does; RANK_G at once while an Android build's
+   launcher has "by rank" off (layered_rank_all), as the lists of a build without layered_by_rank make it. */
 static u32 unlocked_rank(void)
 {
     u32 rank = RANK_LOW;
+    if (layered_rank_all())
+        return RANK_G;
     for (u32 list = 0; list < RANKS - 1; list++)
         for (u32 i = 0; i < UNLOCK_ROOM && R->unlock[list][i]; i++) {
             u32 entry = R->unlock[list][i];
@@ -467,7 +470,9 @@ static int armor_is(const struct layered_state *st, const struct look *l, u32 bu
     return 1;
 }
 
-/* A part that changes its look (or takes it off) goes back to the look's own colour; one that keeps it keeps its colour. */
+/* A part that changes from one look to another (or takes it off here) goes back to the look's own colour; one that keeps
+   it keeps its colour, and so does a bare part: the colour Remove Layered Gear left there (layered_menu.c, armor_off)
+   comes back with the look worn again. */
 static void armor_set(struct layered_state *st, const struct look *l, u32 button, int on)
 {
     u32 parts = parts_of(l, button);
@@ -475,7 +480,7 @@ static void armor_set(struct layered_state *st, const struct look *l, u32 button
         if (parts >> part & 1)
             for (u32 female = 0; female < 2; female++) {
                 u32 model = on ? armor_model_of(l, part, female) : 0;
-                if (st->armor[part][female] != model)
+                if (st->armor[part][female] && st->armor[part][female] != model)
                     st->dye[part] = DYE_OWN;
                 st->armor[part][female] = model;
             }
@@ -579,6 +584,16 @@ static void wear(const struct look *l, u32 button, int on)
     if (on)
         layered_state.enabled = 1;
     p->pushed = 1;
+}
+
+/* What is worn changed (wear): the real hunter wears it at that moment, a cat's look goes on the cats in the area, and
+   the other players are told, not only once the screens are left (B190). */
+static void dressed(u32 obj)
+{
+    u32 cats = U->mode == M_FELYNE && felyne_ui.dirty && felyne_looks_data.total;
+    if (cats)
+        felyne_ui.dirty = 0;
+    layered_dress_now(obj, U->mode == M_FELYNE ? 0 : *(u32 *)(obj + OBJ_HUNTER), cats);
 }
 
 /* ----- the panes ------------------------------------------------------------------------------------------- */
@@ -1594,6 +1609,19 @@ static void preview_weapon(u32 model)
     p->pushed = 1;
 }
 
+#define MAIN_DELTA 0x5C          /* the main object: the frame's time, a float in 60ths of a second (2.0 at 30 frames a
+                                    second, 1.0 at 60) */
+
+/* This frame's time in whole 60ths of a second (2 at 30 frames a second, 1 at 60; at least 1; 2 without a main
+   object): the screens' waits and speed-ups count it against their curated frames at 30 per second times two, so they
+   last as long at 60 frames per second (the Android app's default) as at 30. ARM: the block is Thumb, its float code
+   stays ARM */
+ARM static u32 frame_ticks(void)
+{
+    u32 ticks = game_main ? (u32)(*(const float *)(game_main + MAIN_DELTA) + 0.5f) : 2;
+    return ticks ? ticks : 1;
+}
+
 /* A weapon's list: the model holds the look under the cursor now, with no wait (the screen opening, a new list, A). The
    weapon worn is never shown: the list's own looks are. */
 static void preview_row(void)
@@ -1602,18 +1630,22 @@ static void preview_row(void)
         return;
     struct look l;
     current(&l);
-    U->hover = FS->preview_frames;
+    U->hover = (u8)(2 * FS->preview_frames);
     preview_weapon(l.on.weapon->model);
 }
 
-/* Every frame of a weapon's list: once the cursor has rested on a row for the curated wait, the model shows its look.
-   Moving the cursor starts the wait again (move_row), so scrolling loads nothing. */
+/* Every frame of a weapon's list: once the cursor has rested on a row for the curated wait (frames at 30 per second,
+   in the game's time), the model shows its look. Moving the cursor starts the wait again (move_row), so scrolling
+   loads nothing. */
 static void preview_hover(void)
 {
     struct ui *u = U;
-    if (u->mode != M_WEAPON || u->focus != FOCUS_ROW || u->hover >= FS->preview_frames)
+    u32 wait = 2 * FS->preview_frames;
+    if (u->mode != M_WEAPON || u->focus != FOCUS_ROW || u->hover >= wait)
         return;
-    if (++u->hover < FS->preview_frames)
+    u32 now = u->hover + frame_ticks();
+    u->hover = (u8)(now < wait ? now : wait);
+    if (now < wait)
         return;
     struct look l;
     current(&l);
@@ -1709,6 +1741,7 @@ static void equip_prompt(u32 obj)
         struct look l;
         current(&l);
         wear(&l, U->button, 1);
+        dressed(obj);
     }
     play(SOUND_DECIDE);
     draw_rows();
@@ -1919,6 +1952,7 @@ static void dye_keep(void)
         if (!tried_on(part))
             layered_state.dye[part] = w->colour;
     }
+    layered_net_state_left();    /* the real hunter takes the colour each frame; the others are told now (B190) */
     play(SOUND_DECIDE);
     draw_dye();
 }
@@ -1960,17 +1994,20 @@ static void dye_move(u32 row, u32 col)
     draw_dye();
 }
 
-/* The units a step of the scale's point moves: one, then the curated steps' once a direction is held. */
+/* The units a step of the scale's point moves: one, then the curated steps' once a direction is held (frames at 30
+   per second, in the game's time). */
 static u32 point_step(void)
 {
     struct dye_window *w = &U->dye;
-    if (!(pad_word(PAD_HELD) & DIR_ALL) || pad_word(PAD_PRESSED) & DIR_ALL)
+    if (!(pad_word(PAD_HELD) & DIR_ALL) || pad_word(PAD_PRESSED) & DIR_ALL) {
         w->held = 0;
-    else if (w->held < 0xFF)
-        w->held++;
+    } else {
+        u32 now = w->held + frame_ticks();
+        w->held = (u8)(now < 0xFF ? now : 0xFF);
+    }
     u32 units = 1;
     for (u32 i = 0; i < HOLD_STEPS && DY->steps[i][0]; i++)
-        if (w->held >= DY->steps[i][0])
+        if (w->held >= 2u * DY->steps[i][0])
             units = DY->steps[i][1];
     return units;
 }
@@ -2155,6 +2192,7 @@ static void row_a(u32 obj)
             buy_ask(obj, &l);
         return;
     }
+    dressed(obj);
     play(SOUND_DECIDE);
     draw_rows();
 }
@@ -2168,18 +2206,21 @@ static void focus_to(u32 focus)
     draw_keys();
 }
 
-/* The frames up or down has been held since it was pressed (a new press starts again at 0), and the rows a step of the
-   cursor moves after that many: one, then the curated steps' (forge_screen.cursor). */
+/* The time up or down has been held since it was pressed (a new press starts again at 0), and the rows a step of the
+   cursor moves after that long: one, then the curated steps' (forge_screen.cursor: frames at 30 per second, in the
+   game's time). */
 static u32 held_rows(void)
 {
     struct ui *u = U;
-    if (!(pad_word(PAD_HELD) & DIR_VERTICAL) || pad_word(PAD_PRESSED) & DIR_VERTICAL)
+    if (!(pad_word(PAD_HELD) & DIR_VERTICAL) || pad_word(PAD_PRESSED) & DIR_VERTICAL) {
         u->held = 0;
-    else if (u->held < HELD_MAX)
-        u->held++;
+    } else {
+        u32 now = u->held + frame_ticks();
+        u->held = (u16)(now < HELD_MAX ? now : HELD_MAX);
+    }
     u32 rows = 1;
     for (u32 i = 0; i < HOLD_STEPS && FS->hold[i][0]; i++)
-        if (u->held >= FS->hold[i][0])
+        if (u->held >= 2u * FS->hold[i][0])
             rows = FS->hold[i][1];
     return rows;
 }

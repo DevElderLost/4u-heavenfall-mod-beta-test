@@ -284,9 +284,13 @@ class Orders:
 
 
 def run_orders(facts: ListFacts, curated: Mapping) -> Orders:
-    """The screens' order of every list of `facts`, by the curated `monster_order`, `monster_of` and words."""
+    """The screens' order of every list of `facts`, by the curated `monster_order`, `monster_of` and words; on MH4G,
+    with the monsters of its own looks (mh4g_looks.monster_of: MH4U's English names are not theirs)."""
+    from core.equipment.layered import mh4g_looks
     order = monster_order(curated)
     overrides = monster_overrides(curated)
+    if mh4g_looks.on_mh4g():
+        overrides = mh4g_looks.monster_of(overrides)
     found = namer(curated, order)
 
     def entries(looks: list[LookFacts]) -> list[int]:

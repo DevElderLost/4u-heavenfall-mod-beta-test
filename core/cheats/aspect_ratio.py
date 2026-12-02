@@ -35,6 +35,7 @@ import struct
 
 from core.cheats.aspect_table import OFF, cheat_ratio, menu_ratios
 from core.game.data.tuning import tuning
+from core.game.executable import save_base
 from core.game.executable.blocks import ASPECT_ANCHORS_SIZE, ASPECT_DATA_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, load_layout
 from core.interface.hud.anchors import AnchorRules, anchor_table, load_anchor_rules
@@ -112,6 +113,7 @@ def patch_aspect_ratio(code: bytes, name: str, layout: Layout | None = None, anc
         raise CodeSpaceError("the aspect ratio's sites are not the update's words: already patched or another game")
     layout = layout or load_layout()
     out = bytearray(patch_mod_settings(code, layout) if menu else code)
+    save_base.place(out, layout)
     layout.place(out, STUB)
     layout.place(out, CODE)
     layout.place(out, DATA, aspect_data(name, rules))

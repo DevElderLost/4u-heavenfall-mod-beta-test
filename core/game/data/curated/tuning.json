@@ -87,12 +87,47 @@
     0.8
    ],
    "description": "Felyne helms that show the base head's skin: the depths (same unit), tried in this order, by which a surface of the helm that hugs the head (within 'coplanar') is moved in front of its own surface so it stops sharing its depth with the head; the first that clears every sample is kept, none: the one that left the fewest. Each step swells the mesh a little: a longer list clears more helms and bends their hair more."
+  },
+  "body_lifts": {
+   "value": [
+    0.15,
+    0.2,
+    0.3,
+    0.4,
+    0.6,
+    0.8
+   ],
+   "description": "Felyne bodies that show the base body: the depths (same unit), tried in this order, by which a surface of the body that hugs the base body (within 'coplanar') is moved in front of its own surface so it stops sharing its depth with it; the first that clears every sample is kept, none: the one that left the fewest. Each step swells the mesh a little."
+  },
+  "body_view_pixels": {
+   "value": 300,
+   "description": "Felyne bodies that show the base body (core/equipment/mhgen/felyne_body.py): the pixels across each of the four views (100 skeleton units) that measure which base groups a body shows. More is finer and slower (tools/build/build_felyne_body_skin.py; run it again after a change)."
+  },
+  "body_min_fixed": {
+   "value": 40,
+   "description": "Felyne bodies: a base body group shows only if it takes over at least this many pixels of the body's skin patch, per coat and view (on average): a group that only peeks out somewhere stays hidden."
+  },
+  "body_fix_ratio": {
+   "value": 4,
+   "description": "Felyne bodies: a base body group shows only if the pixels of the skin patch it takes over are at least this many times those of the armor it comes through (all coats and views)."
+  },
+  "body_max_holes": {
+   "value": 0.15,
+   "description": "Felyne bodies and helms that hide the eyes: a piece hides its skin patch only if the base groups it shows leave at most this share of the patch's pixels uncovered (the worst coat): more would show holes, so the piece keeps its patch. Measured: 2.6 % to 8.1 % for every body the base covers (slivers along the limbs' edges, XX's limbs a little thicker), 54 % and more for the 11 it does not (bracers or sleeves over bare forearms, suits with thin limbs)."
   }
  },
  "cheats": {
   "quest_end_skip_speed": {
    "value": 8,
    "description": "Cheat 'Skip Quest End Timer' (cheats/quest_timers/quest_timers.py): how many times faster the countdown after a quest's end runs while A and B are held (the Gateway code's 8; from 1 to 64)."
+  },
+  "spirit_gauge_times": {
+   "value": {
+    "yellow": 15300,
+    "white": 23400,
+    "red": 7200
+   },
+   "description": "Cheat 'Long Sword Spirit Gauge (P3rd)' (cheats/spirit_gauge/spirit_gauge.py): the time a spirit level lasts, in the game's units (60 a second): yellow's after red's is over, white's after yellow's, and red's again after a Spirit Roundslash hits at red (the players' Gateway codes' 15300, 23400 and 7200; the game's own are 16200 yellow, 23400 white, 7200 red). Each above 0 and below 1000000."
   }
  }
 }

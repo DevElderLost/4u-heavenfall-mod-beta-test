@@ -343,6 +343,15 @@ int stream_result(const Stream *s) {
 
 uint64_t stream_total(const Stream *s) { return s ? s->total : 0; }
 
+uint64_t stream_positions(Stream *s, uint64_t at[3]) {
+    int i;
+    if (!s) return 0;
+    lock(s);
+    for (i = 0; i < STAGES; i++) at[i] = s->cursor[i];
+    unlock(s);
+    return s->nbuffers;
+}
+
 void stream_close(Stream *s) {
     if (!s) return;
     free(s->pieces);

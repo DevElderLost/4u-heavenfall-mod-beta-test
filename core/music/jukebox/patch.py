@@ -19,14 +19,16 @@ each track the build has, `queue.jukebox_files`) come as arguments, so nothing o
 from __future__ import annotations
 
 import struct
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Protocol
 
+from core.game.executable import save_base
 from core.game.executable.blocks import JUKEBOX_DATA_SIZE, JUKEBOX_SAVE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, encode_bl, load_layout
-from core.music.jukebox.catalogue import Catalogue
+from core.music.jukebox.catalogue import XX_SOURCES, Catalogue
 
 CODE, DATA, STATE = "jukebox", "jukebox_data", "jukebox_state"
+LAUNCHER = "launcher_options"   # an Android build's launcher's options (interface/mod_settings/launcher_options.h)
 SAVE_CODE = JUKEBOX_SAVE        # the resident block: the card file's hooks (save_patch.py)
 # The saved layout's room (jukebox.h): the limits may not pass it
 PLAYLISTS, SONGS, NAME_CHARS = 8, 40, 10
@@ -37,6 +39,10 @@ CATEGORIES = 12                 # the menu's categories (JUKEBOX_CATEGORIES)
 MENU_TRACKS = 256               # the menu's track list (JUKEBOX_MENU_TRACKS)
 NO_REQUEST = 0xFFFF
 NO_SONG = 0xFFFF                # jukebox.h JUKEBOX_NO_SONG
+# An Android build's marks (jukebox.h): a request of one of MH XX's songs (JUKEBOX_XX_SONG) and a category of them
+# (JUKEBOX_CATEGORY_XX), which the launcher's options can turn off (LAUNCHER_OFF_XX_SONGS)
+XX_SONG = 0x8000
+CATEGORY_XX = 1
 # Requests a playlist never replaces: Dundorma's arena area's theme and its room's while object 0x73 is there
 NEVER_REPLACED = (0x36, 0x39)
 
@@ -100,9 +106,11 @@ class MenuLists(Protocol):
     categories: Sequence[tuple[int, int, int]]
 
 
-def _menu_part(menu: MenuLists | None, requests: Mapping[int, int]) -> bytes:
+def _menu_part(menu: MenuLists | None, requests: Mapping[int, int], xx: Collection[int] = ()) -> bytes:
     """The menu's part of jukebox_data (from counter_x on); the page counter's place and its way back on a wider
-    picture stay 0 (menu_patch.py sets them)."""
+    picture stay 0 (menu_patch.py sets them). A category whose tracks are all of `xx` (MH XX's songs, given in an
+    Android build) is marked CATEGORY_XX; one mixing them with others is refused (the launcher turns whole categories
+    off)."""
     tracks = list(menu.tracks) if menu else []
     categories = list(menu.categories) if menu else []
     if len(tracks) > MENU_TRACKS:
@@ -119,7 +127,11 @@ def _menu_part(menu: MenuLists | None, requests: Mapping[int, int]) -> bytes:
     for first, count, name in categories:
         if not 0 <= first <= first + count <= len(tracks) or count < 1:
             raise JukeboxError(f"a category's tracks {first}-{first + count - 1} are not in the menu's list")
-        rows.append(struct.pack("<4H", first, count, _request(name, "a category's name"), 0))
+        of_xx = [track in xx for track in tracks[first:first + count]]
+        if any(of_xx) and not all(of_xx):
+            raise JukeboxError(f"a category's tracks {first}-{first + count - 1} mix MH XX's songs with others")
+        flags = CATEGORY_XX if all(of_xx) and xx else 0
+        rows.append(struct.pack("<4H", first, count, _request(name, "a category's name"), flags))
     rows += [bytes(8)] * (CATEGORIES - len(categories))
     return (struct.pack("<2h2H", 0, 0, names, len(categories)) + b"".join(rows)
             + struct.pack(f"<{MENU_TRACKS}H", *tracks, *[NO_REQUEST] * (MENU_TRACKS - len(tracks)))
@@ -127,11 +139,13 @@ def _menu_part(menu: MenuLists | None, requests: Mapping[int, int]) -> bytes:
 
 
 def data_block(catalogue: Catalogue, requests: Mapping[int, int], messages: Sequence[int] = (),
-               menu: MenuLists | None = None) -> bytes:
+               menu: MenuLists | None = None, launcher: bool = False) -> bytes:
     """The block jukebox_data (jukebox.h struct jukebox_data): the replaced requests (catalogue.replaced's villages and
     halls), the limits and the defaults (catalogue.limits, .loops_range, .fade_range, .defaults), the jukebox's request
     range, the menu's `messages` (or else `menu`'s), the request of each track id in `requests` ({track id: request in
-    bgm_lob}, the tracks the build has; every other id gets none) and the menu's lists (`menu`)."""
+    bgm_lob}, the tracks the build has; every other id gets none), the menu's lists (`menu`) and `launcher` (1: the
+    launcher's options can turn the jukebox off, and MH XX's songs: their requests carry XX_SONG, their categories
+    CATEGORY_XX)."""
     if menu is not None and not messages:
         messages = menu.messages
     villages = _places(catalogue.replaced.get("villages", ()), "replaced.villages")
@@ -164,32 +178,44 @@ def data_block(catalogue: Catalogue, requests: Mapping[int, int], messages: Sequ
                     for places in (villages, halls))
     data += bytes([playlists, songs, name_chars, *loops, *fade, 0])
     data += bytes([*options, 0]) + struct.pack("<H", NO_SONG)      # no one song chosen
-    data += struct.pack("<4H", first, last, tracks, 0)
+    data += struct.pack("<4H", first, last, tracks, int(launcher))
     numbers = [_request(message, "messages") for message in messages]
     data += struct.pack(f"<{MESSAGES}H", *numbers, *[0] * (MESSAGES - len(numbers)))
+    xx = set()
+    if launcher:
+        if any(request & XX_SONG for request in own):
+            raise JukeboxError(f"a request passes {XX_SONG - 1:#x}: MH XX's songs' mark would take it")
+        xx = {track.id for track in catalogue.tracks if track.source in XX_SOURCES} & set(requests)
+        for track in xx:
+            table[track] |= XX_SONG
     data += struct.pack(f"<{TRACK_ROOM}H", *table)
-    data += _menu_part(menu, requests)
+    data += _menu_part(menu, requests, xx)
     if len(data) != JUKEBOX_DATA_SIZE:
         raise JukeboxError(f"jukebox_data holds {JUKEBOX_DATA_SIZE} bytes, made {len(data)}")
     return data
 
 
 def patch_jukebox(code: bytes, catalogue: Catalogue, requests: Mapping[int, int], layout: Layout | None = None,
-                  messages: Sequence[int] = (), menu: MenuLists | None = None) -> bytes:
+                  messages: Sequence[int] = (), menu: MenuLists | None = None, launcher: bool = False) -> bytes:
     """`code` (the update's executable) with the jukebox's engine: its block, its data (data_block, with the menu's
-    `messages` and lists) and its three changes to the game's code. Refuses an executable where a site is not the
+    `messages` and lists) and its three changes to the game's code. `launcher` (an Android build, whose run also gives
+    patch_mod_options `launcher`): the launcher's options file can turn the jukebox off (jukebox.c jukebox_off: the
+    game's music and menu, as without it); its variable is reserved. Refuses an executable where a site is not the
     game's instruction, or one patched already."""
     if not supports_jukebox(code):
         raise CodeSpaceError("unexpected code at the town's music: the jukebox needs the update's executable")
     layout = layout or load_layout()
     out = bytearray(code)
     try:
+        save_base.place(out, layout)
         layout.place(out, SAVE_CODE)
         layout.place(out, CODE)
-        layout.place(out, DATA, data_block(catalogue, requests, messages, menu))
+        layout.place(out, DATA, data_block(catalogue, requests, messages, menu, launcher))
     except CodeSpaceError as error:
         raise CodeSpaceError(f"jukebox: {error}") from error
     layout.reserve(out, STATE)
+    if launcher:
+        layout.reserve(out, LAUNCHER)
     layout.hook(out, PICK_EXIT, layout.symbol(CODE, "jukebox_pick_stub"), original=struct.pack("<I", MOV_R0_R4))
     layout.hook(out, COMMAND_PICK, layout.symbol(CODE, "jukebox_command_pick"), calls=TOWN_THEME)
     struct.pack_into("<I", out, RESUME_LOOKUP - BASE_ADDRESS, PUSH_R1_LR)
@@ -204,6 +230,6 @@ def patch_jukebox(code: bytes, catalogue: Catalogue, requests: Mapping[int, int]
     return bytes(out)
 
 
-__all__ = ["CATEGORIES", "CODE", "COMMAND_PICK", "DATA", "JukeboxError", "MENU_TRACKS", "MESSAGES", "MenuLists",
-           "NEVER_REPLACED", "PICK_EXIT", "RESUME_LOOKUP", "STATE", "TOWN_THEME", "TRACK_ROOM", "data_block",
-           "SAVE_CODE", "patch_jukebox", "supports_jukebox"]
+__all__ = ["CATEGORIES", "CATEGORY_XX", "CODE", "COMMAND_PICK", "DATA", "JukeboxError", "LAUNCHER", "MENU_TRACKS",
+           "MESSAGES", "MenuLists", "NEVER_REPLACED", "PICK_EXIT", "RESUME_LOOKUP", "STATE", "TOWN_THEME", "TRACK_ROOM",
+           "XX_SONG", "data_block", "SAVE_CODE", "patch_jukebox", "supports_jukebox"]

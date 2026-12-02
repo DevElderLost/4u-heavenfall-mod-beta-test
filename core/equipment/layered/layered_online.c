@@ -19,6 +19,10 @@
  *                                        know; ours is handled here, the others go on to the dispatcher's end
  * The screens call layered_net_state_left() when they close: a changed state is sent through the game's own gear
  * message (FUN_00247f40), as the hub does after a gear change, so that the hook above carries the looks.
+ *
+ * Off from the launcher (layered_gone): as a build without
+ * the module, only the game's messages go out (no looks message, no "please send yours") and a received looks message
+ * is dropped unread, with no answer, as the game drops a type it does not know. The other players see our real gear.
  */
 
 #include "layered.h"
@@ -36,12 +40,10 @@ extern u32 session_control;      /* the variable holding the session S */
 #define MSG_WIRE_FLAGS 3         /* the flags a receiver keeps (the others are requests, not state) */
 #define SESSION_SLOT 0x87B8      /* S: the local member's slot */
 #define SLOT_MASK 0x7F          /* [1] of a received message has the sender's bit 0x80 set by the game's senders */
-#define SAVE_CARDS 0x85A60       /* the save object: the guild cards, GAME_CARD_SIZE each; the hunter's id at + CARD_ID */
 #define SESSION_MEMBER 0x208     /* S: a member's record, from 0 (its info at + 0x87F0) */
 #define MEMBER_PRESENT 0x89F2    /* S + slot * SESSION_MEMBER + this: the member is present, and its info valid */
 #define MEMBER_VALID 0x89F3
 #define CARD_SIZE 0x1200
-#define CARD_ID 0x18C
 #define GAME_CARD 0xA4           /* the game manager: which card is the local hunter's */
 #define DATA_GENDER 0x18         /* the save's data: the character's gender (0 male), set from its load; the game
                                     manager's own player info (+ 0xA8) stays zero until the first quest's departure */
@@ -98,7 +100,7 @@ static int build(struct looks_msg *m, u32 session, u32 flags)
     if (!session || !game || !save_control)
         return 0;
     layered_clear(m, sizeof *m);
-    const u8 *id = (const u8 *)(save_control + game[GAME_CARD] * CARD_SIZE + SAVE_CARDS + CARD_ID);
+    const u8 *id = (const u8 *)(save_control + game[GAME_CARD] * CARD_SIZE + SAVE_OWN_IDS);
     u32 gender = *(const u8 *)(save_control + SAVE_DATA + DATA_GENDER) != 0;
     m->slot = *(const u8 *)(session + SESSION_SLOT);
     m->type = MSG_TYPE;
@@ -133,7 +135,7 @@ ARM void layered_net_gear(u32 session, const void *buffer, u32 size)
 {
     struct looks_msg m;
     session_send_all(session, buffer, size);
-    if (build(&m, session, 0)) {
+    if (!layered_gone() && build(&m, session, 0)) {
         layered_remote.sent = state_hash();
         session_send_all(session, &m, LOOKS_SIZE);
     }
@@ -144,15 +146,16 @@ ARM void layered_net_answer(u32 session, u32 member, const u8 *buffer, u32 size)
 {
     struct looks_msg m;
     session_send_to(session, member, buffer, size);
-    if (buffer[3] <= 1 && build(&m, session, buffer[3] ? 0 : MSG_ASK))
+    if (buffer[3] <= 1 && !layered_gone() && build(&m, session, buffer[3] ? 0 : MSG_ASK))
         session_send_to(session, member, &m, LOOKS_SIZE);
 }
 
-/* The screens have been left: tell the others about a change of looks (the gear message carries them). */
+/* The looks worn changed (a look worn or taken off, a colour kept: layered_dress_now), or the screens were left: tell
+   the others about a change (the gear message carries them). */
 ARM void layered_net_state_left(void)
 {
     const u8 *game = game_control;
-    if (session_control && game && game_online(game) && state_hash() != layered_remote.sent)
+    if (session_control && game && !layered_gone() && game_online(game) && state_hash() != layered_remote.sent)
         gear_send(session_control);
 }
 
@@ -239,7 +242,7 @@ static void store(const u8 *m, u32 size, struct layered_remote_entry *e)
 ARM void layered_net_receive(u32 session, u32 station, const u8 *buffer, u32 size)
 {
     (void)station;
-    if (buffer[2] != MSG_TYPE || size < LOOKS_HEAD || buffer[3] != MSG_VERSION)
+    if (layered_gone() || buffer[2] != MSG_TYPE || size < LOOKS_HEAD || buffer[3] != MSG_VERSION)
         return;
     u32 slot = buffer[1] & SLOT_MASK;
     if (slot >= REMOTE_ENTRIES || slot == *(const u8 *)(session + SESSION_SLOT))
@@ -497,22 +500,40 @@ static int redress(u32 slot)
     return kind != 1 && kind != 3 ? 1 : layered_redress_index(index);
 }
 
+/* Is the hall loader's hunter of lobby index `index` loading (one of its load states 2 or more)? */
+static int index_loading(u32 index)
+{
+    const u8 *states = *(const u8 *const *)((u32)lobby_hunter_loader + HALL_STATES);
+    if (!states)
+        return 0;
+    states += index * STATE_SIZE + STATE_AT;
+    for (u32 i = 0; i < STATES; i++)
+        if (states[i] >= 2)
+            return 1;
+    return 0;
+}
+
 /* The hall loader's hunter of lobby index `index` (0-3; FUN_0065e31c makes them, the local one at game_control +
-   0x2F), dressed again unless one of its load states is 2 or more. */
+   0x2F), dressed again unless it is loading. */
 int layered_redress_index(u32 index)
 {
     if (index > 3)
         return 1;
     u32 hunter = *(const u32 *)((u32)lobby_hunter_loader + HALL_HUNTERS + index * 4);
-    const u8 *states = *(const u8 *const *)((u32)lobby_hunter_loader + HALL_STATES);
-    if (!hunter || !states)
+    if (!hunter)
         return 1;
-    states += index * STATE_SIZE + STATE_AT;
-    for (u32 i = 0; i < STATES; i++)
-        if (states[i] >= 2)
-            return 0;
+    if (index_loading(index))
+        return 0;
     hunter_reload(hunter, 0);
     return 1;
+}
+
+int layered_hunter_loading(u32 hunter)
+{
+    for (u32 index = 0; hunter && index <= 3; index++)
+        if (*(const u32 *)((u32)lobby_hunter_loader + HALL_HUNTERS + index * 4) == hunter)
+            return index_loading(index);
+    return 0;
 }
 
 /* The cat of `slot` (hall, networked): when its word appeared, changed or went, the cat in the hall is built again with

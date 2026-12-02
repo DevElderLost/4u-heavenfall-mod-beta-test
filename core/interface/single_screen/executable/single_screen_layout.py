@@ -19,6 +19,8 @@ player's version.
 
 import struct
 
+from core.game.executable import session
+from core.interface.single_screen.executable import single_screen_versions as versions
 from core.game.executable.code_space import (
     BASE_ADDRESS, COND_EQ, CodeSpaceError, Layout, bl_target, branch_word, encode_branch, load_layout
 )
@@ -96,6 +98,10 @@ def patch_layout_choice(code: bytes) -> bytes:
     )
     struct.pack_into("<6I", out, CHOICE_SITE - BASE_ADDRESS, *words)
     out[BACK_SITE - BASE_ADDRESS:BACK_SITE - BASE_ADDRESS + 4] = encode_branch(BACK_SITE, BACK_TARGET, cond=COND_EQ)
+    # the cursor word's offset in the versions whose owner block is laid out otherwise (the site's words are the same
+    # instructions there, paired by the map: only this word differs)
+    session.note_version_data(CHOICE_SITE + 12, {key: str_imm(0, R1, offset, COND_NE)
+                                                 for key, offset in versions.CURSOR_OFFSETS.items()})
     return bytes(out)
 
 

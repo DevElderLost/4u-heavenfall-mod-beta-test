@@ -10,6 +10,7 @@ with), and the presets never carry `seed`, `quest_reroll`, `quest_rerolls` or `f
 """
 
 import json
+from collections.abc import Collection
 from dataclasses import fields, replace
 from functools import lru_cache
 
@@ -34,6 +35,9 @@ def load_presets() -> dict:
         raise ValueError(f"gui_defaults.json: no value for the installer options and in_game fields {sorted(missing)}")
     if set(data["in_game"]) & set(data["install"]["options"]):
         raise ValueError("gui_presets.json: an option of the START menu's page (in_game) is also an installer option")
+    data.setdefault("built_in", [])
+    if set(data["built_in"]) & (set(data["in_game"]) | set(data["install"]["options"])):
+        raise ValueError("gui_presets.json: a feature built in with no row (built_in) is also an option")
     for name, bounds in data["ranges"].items():
         if name not in names or len(bounds) != 2 or bounds[0] > bounds[1]:
             raise ValueError(f"gui_presets.json, ranges: {name}")
@@ -107,6 +111,12 @@ def in_game_fields() -> list[str]:
     return list(load_presets()["in_game"])
 
 
+def built_in_fields() -> list[str]:
+    """The options of the START menu's page (curated mod_settings.json) that this edition builds in, always on and with
+    no row, where another edition has them as a row (gui_presets.json `built_in`)."""
+    return list(load_presets()["built_in"])
+
+
 def intro_skip_stop() -> str:
     """Where the intro skip (skip_intro) leaves a new character: "hall" (registered, the Gathering Hall's
     introduction seen; the default) or "arrival" (the arrival in Val Habar, where the Caravaneer's first talk and the
@@ -129,17 +139,19 @@ def modules() -> dict[str, list[str]]:
     return {key: list(members) for key, members in load_presets()["install"].get("modules", {}).items()}
 
 
-def module_off_fields(settings: Settings) -> set[str]:
+def module_off_fields(settings: Settings, keep: Collection[str] = ()) -> set[str]:
     """Every name of the modules whose switch is off in `settings`: the run leaves them out of the game, and out of the
-    START menu's page."""
-    return {name for members in modules().values() if not getattr(settings, members[0]) for name in members}
+    START menu's page. `keep`: names a build keeps although their module is off (Heavenfall for Android's
+    `curated/android_settings.json` `keep`: the lock-on in its two-screen mod)."""
+    return {name for members in modules().values() if not getattr(settings, members[0]) for name in members
+            if name not in keep}
 
 
-def apply_modules(settings: Settings) -> Settings:
+def apply_modules(settings: Settings, keep: Collection[str] = ()) -> Settings:
     """`settings` with each field of a module that is off at the Settings default, the game's own (the switch keeps its
-    value). The Options page only greys those options out, so they keep the player's values for when the module is on
-    again."""
-    off = module_off_fields(settings) - {members[0] for members in modules().values()}
+    value; so do the fields of `keep`). The Options page only greys those options out, so they keep the player's values
+    for when the module is on again."""
+    off = module_off_fields(settings, keep) - {members[0] for members in modules().values()}
     defaults = Settings()
     names = {f.name for f in fields(Settings)}
     return replace(settings, **{name: getattr(defaults, name) for name in off if name in names})

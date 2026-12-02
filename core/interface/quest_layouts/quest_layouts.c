@@ -10,12 +10,22 @@ feature, its frame function, the index of its group in the GUI
  * An entry with no frame function is empty: the features a mod does not carry leave theirs so. An entry with no path is
  * a frame only (the World-style sharpness gauge, which changes the game's own panes): nothing is loaded or freed for it.
  *
+ * MH4G 1.2 (Rev 1) has no file loader or handle in its quest loader:
+ * quest_layouts_g.c includes this file with DIRECT_LOAD, which gives each function a _g name (a block of its own: it
+ * never names a function the version lacks) and loads each layout by its path as the game does.
+ *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, ARM; quest_layouts.ld).
  */
 
+#ifdef DIRECT_LOAD
+#define quest_frame quest_frame_g
+#define quest_unload quest_unload_g
+#define quest_load quest_load_g
+#endif
+
 typedef unsigned int u32;
 
-#define ENTRIES 5               /* quest_layouts.py ENTRIES */
+#define ENTRIES 6               /* quest_layouts.py ENTRIES */
 #define PATH 24                 /* quest_layouts.py PATH: the path, NUL ended */
 #define GUI_LAYOUTS 0x100       /* the GUI object -> its layout manager */
 #define TOP_SCREEN 0
@@ -47,7 +57,7 @@ struct quest_layouts {          /* the block quest_layouts_data (quest_layouts.p
     struct quest_layout entry[ENTRIES];
 };
 
-_Static_assert(sizeof(struct quest_layouts) == 160, "blocks.py QUEST_LAYOUTS_DATA_SIZE");
+_Static_assert(sizeof(struct quest_layouts) == 192, "blocks.py QUEST_LAYOUTS_DATA_SIZE");
 
 extern const struct quest_layouts quest_layouts_data;
 extern u32 resource_manager;    /* the variable holding sResource */
@@ -85,8 +95,12 @@ void quest_unload(u32 gui)
             free_group(manager, INDEX(&quest_layouts_data.entry[i]));
 }
 
+#ifdef DIRECT_LOAD
+void quest_load(u32 gui)
+#else
 /* `loader` the file loader, `handle` the variable of FUN_00c1017c's frame its loads go through, `language` its own */
 void quest_load(u32 gui, u32 loader, u32 *handle, u32 language)
+#endif
 {
     int i;
 
@@ -98,9 +112,14 @@ void quest_load(u32 gui, u32 loader, u32 *handle, u32 language)
 
         if (!present(entry) || entry->path[0] == 0)
             continue;
+#ifdef DIRECT_LOAD
+        manager = resource_manager;
+        name = entry->path;     /* MH4G's arcs have no language in their entries' names */
+#else
         load_file(loader, handle, entry->path, language, 0);
         manager = resource_manager;
         name = *handle != 0 ? (const char *)(*handle + HANDLE_NAME) : empty_name;
+#endif
         layout = ((resource_get)W(W(manager, 0), RESOURCE_GET))(manager, layout_dti, name, LOAD_SYNC);
         if (layout == 0)
             continue;

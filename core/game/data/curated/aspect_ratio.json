@@ -20,7 +20,7 @@
     "edge_margin": 2,
     "half_margin": 4,
     "dead_zone": 30,
-    "keep_centred": ["ui000_*", "ui005_*", "ui010_*", "ui013_assign", "ui409_*", "ui430_*", "ui50[2-5]_*", "ui7*", "ui9*"],
+    "keep_centred": ["ui000_*", "ui005_*", "ui010_*", "ui013_assign", "ui038_*", "ui409_*", "ui430_*", "ui50[2-5]_*", "ui7*", "ui9*"],
     "sides": {
       "ui036_yazi02": "right",
       "ui404_subwaku01": "left",

@@ -10,6 +10,7 @@
  *   layered_update        from layered_smithy_update  every frame of the Smithy's state 3 (and of the box's BOX_STATE)
  *   layered_box_commands  from layered_box_menu       the item box menu's commands, then the line's panes and help
  *   layered_box_entry     from layered_box_open       the item box's line chosen
+ *   layered_box_remove    from layered_box_remove_pick  Change Appearance's Remove Layered Gear chosen
  *   layered_box_frame     from layered_box_state      every frame of the box's BOX_STATE
  *   layered_box_down      from layered_box_out        the box's way out of BOX_STATE
  * Resident code is called by address (RESIDENT: a long call); build: tools/build/build_code_space.py (LAYERED_TOWN).
@@ -93,6 +94,71 @@ static void show_classes(u32 obj)
     open_cursor(obj, CLASSES, CLASS_ROWS, layered_ui.class_index);
 }
 
+/* ----- Remove Layered Gear (the item box's Change Appearance) ------------------ */
+
+enum { TAKE_FELYNES, TAKE_WEAPONS, TAKE_ARMOR };   /* what a line of the list takes off */
+#define TOOK_OFF 1               /* layered_ui.refused on REMOVE: the help says what A did, until the cursor moves */
+#define NONE_WORN 2
+
+/* Felynes (with the Felynes' models in the run), Weapons, Armor. */
+static void show_remove(u32 obj, u32 row)
+{
+    u16 messages[3];
+    u32 count = 0;
+    if (felyne_looks_data.total)
+        messages[count++] = felyne_looks_data.msg_felynes;
+    messages[count++] = D->msg_weapons;
+    messages[count++] = R->messages[MSG_ARMOR];
+    show_lines(obj, REMOVE, messages, count, row);
+}
+
+static u32 remove_kind(u32 index)
+{
+    return felyne_looks_data.total ? index : index + 1;
+}
+
+/* Every weapon class's look off (1 if one was worn); what is bought stays bought. */
+static u32 weapons_off(void)
+{
+    u32 found = 0;
+    for (u32 i = 0; i < CLASSES; i++) {
+        found |= layered_state.weapon[i] != 0;
+        layered_state.weapon[i] = 0;
+    }
+    return found;
+}
+
+/* Every armor part's look off, both genders' models (1 if one was worn). Each part keeps its colour, which the next look
+   worn there takes (layered_forge.c armor_set). */
+static u32 armor_off(void)
+{
+    u32 found = 0;
+    for (u32 part = 0; part < ARMOR_PARTS; part++)
+        for (u32 female = 0; female < 2; female++) {
+            found |= layered_state.armor[part][female] != 0;
+            layered_state.armor[part][female] = 0;
+        }
+    return found;
+}
+
+/* A on a line of the list: its looks off, the hunter (or the cats in the area) dressed at once and the others told
+   (layered_dress_now); the help line says what was done. Nothing worn: the error sound. */
+static void take_off(u32 obj, u32 kind)
+{
+    struct ui *u = &layered_ui;
+    u32 found = kind == TAKE_FELYNES ? felyne_take_off() : kind == TAKE_WEAPONS ? weapons_off() : armor_off();
+    u->refused = found ? TOOK_OFF : NONE_WORN;
+    play(found ? SOUND_DECIDE : SOUND_ERROR);
+    if (!found)
+        return;
+    if (kind == TAKE_FELYNES) {
+        felyne_ui.dirty = 0;
+        layered_dress_now(obj, 0, 1);
+    } else {
+        layered_dress_now(obj, *(u32 *)(obj + OBJ_HUNTER), 0);
+    }
+}
+
 /* The menu of the level shown, at the cursor. */
 static u32 menu_shown(void)
 {
@@ -129,6 +195,8 @@ static void choose(u32 obj, u32 index)
     } else if (u->level == CATS) {
         felyne_ui.cat = index;
         forge_open(obj, M_FELYNE);
+    } else if (u->level == REMOVE) {
+        take_off(obj, remove_kind(index));
     } else {
         u->class_index = index;
         forge_open(obj, M_WEAPON);
@@ -154,11 +222,10 @@ static void back(u32 obj, u8 *state)
             state[0] = 1;  /* the Smithy's menu again, on our line */
             facility_menu_set(obj, u->smithy_menu, u->smithy_row, 0xFF);
         }
-        if (*(u32 *)(obj + OBJ_HUNTER))
-            hunter_reload(*(u32 *)(obj + OBJ_HUNTER), 0);   /* the real hunter wears the looks chosen */
-        layered_net_state_left();                           /* and the other players see them */
-        if (felyne_ui.dirty && felyne_looks_data.total)
-            felyne_refresh(obj);                            /* and the cats in the area theirs */
+        /* Each change was put on when it was made (the screens' dressed, B190); leaving dresses the real hunter once
+           more, as it always did, and tells the others of anything not yet sent. */
+        layered_dress_now(obj, *(u32 *)(obj + OBJ_HUNTER), felyne_ui.dirty && felyne_looks_data.total);
+        felyne_ui.dirty = 0;
     }
 }
 
@@ -239,6 +306,9 @@ u32 help_message(void)
     const u8 *cats[FELYNE_MAX_ACTIVE];
     if (u->level == FORGE)
         return R->messages[u->mode == M_WEAPON ? MSG_HELP_WEAPONS : u->mode == M_ARMOR ? MSG_HELP_ARMOR : MSG_HELP_FELYNE];
+    if (u->level == REMOVE)
+        return BR->msg_remove + (u->refused == TOOK_OFF ? REMOVE_DONE : u->refused == NONE_WORN ? REMOVE_NONE
+                                 : REMOVE_HELP_FELYNES + remove_kind(u->cursor.index));
     if (u->refused)
         return R->msg_none[u->refused - 1];
     if (u->level == CATS)
@@ -286,7 +356,7 @@ ARM void layered_update(u32 obj, u8 *state)
    the box's menu); `menu` is the box menu, whose state byte the screens then run in. The facility menu is opened with
    FUN_00a5d584, which binds its panes (scene + 0x98D0) as the Smithy's first state does: a box of an area whose Smithy
    was never visited has them unbound. */
-ARM void layered_box_entry(u32 obj, u8 *menu)
+static void box_open(u32 obj, u8 *menu, int remove)
 {
     struct ui *u = &layered_ui;
     u->from_box = 1;             /* equip only */
@@ -295,8 +365,24 @@ ARM void layered_box_entry(u32 obj, u8 *menu)
     felyne_ui.dirty = 0;
     box_screens_open(obj);
     menu[0] = BOX_STATE;
-    show_entry(obj, 0);
+    if (remove)
+        show_remove(obj, 0);
+    else
+        show_entry(obj, 0);
     facility_menu_open(obj, LAYERED_MENU, 0, 0xFF);
+}
+
+ARM void layered_box_entry(u32 obj, u8 *menu)
+{
+    box_open(obj, menu, 0);
+}
+
+/* layered_box_remove_pick: Change Appearance's Remove Layered Gear was chosen (FUN_00a46694 played the decide sound,
+   FUN_00a9a38c hid the box's menu, FUN_00a8dc7c its preview frame, which the menu's rebuild shows again): its list, in
+   the box's BOX_STATE as the line's entry; B there comes back to the box's menu, the list of choices open on it. */
+ARM void layered_box_remove(u32 obj, u8 *menu)
+{
+    box_open(obj, menu, 1);
 }
 
 /* layered_box_state: every frame of the box's BOX_STATE: the screens, and the facility menu drawn as the Smithy's own tail
@@ -335,6 +421,8 @@ GAME void box_menu_update(u32 scene, u8 *menu);      /* FUN_00a55a20: the box me
 #define QUEUE_ROOM 8
 #define CMD_SHOW 2               /* the menu and its frame shown (FUN_00588414) */
 #define CMD_CURSOR 3             /* the cursor on its line and the line's help (FUN_00a920d0); word 1: the lines' column */
+#define WORD_LINES 1             /* a command's word: the lines' column, */
+#define WORD_CHOICES 2           /* or the opened line's choices too (FUN_00a55a20, FUN_00a920d0) */
 #define HELP_SHOWN 0x10
 #define HELP_LINE 1              /* facility_help's kind of the box's help */
 
@@ -392,22 +480,33 @@ static void panes_for(const u8 *menu)
 }
 
 /* FUN_009fd87c's box menu: the game's commands of this frame (the queue stays until FUN_00a46694 clears it next frame),
-   then the line's: its panes when the menu was shown, its help when the cursor came to it. */
+   then the line's: its panes when the menu was shown, its help when the cursor came to it. With Layered Gear off from
+   the launcher (layered_gone) the box has no line and its panes are the layout's, the game's: none is touched. */
 ARM void layered_box_commands(u32 scene, u8 *menu)
 {
-    u32 queued = *(u32 *)(menu + MENU_QUEUED), shown = 0, cursor = 0;
+    u32 queued = *(u32 *)(menu + MENU_QUEUED), shown = 0, cursor = 0, choices = 0, choice = 0;
     box_menu_update(scene, menu);
     if (queued > QUEUE_ROOM)
         queued = QUEUE_ROOM;
     for (u32 i = 0; i < queued; i++) {
-        u32 command = menu[MENU_QUEUE + i];
+        u32 command = menu[MENU_QUEUE + i], word = *(u32 *)(menu + MENU_QUEUE + 8 + 4 * i);
         shown |= command == CMD_SHOW;
-        cursor |= command == CMD_CURSOR && *(u32 *)(menu + MENU_QUEUE + 8 + 4 * i) == 1;
+        cursor |= command == CMD_CURSOR && word == WORD_LINES;
+        choices |= command == CMD_SHOW && word == WORD_CHOICES;
+        choice |= command == CMD_CURSOR && word == WORD_CHOICES;
     }
-    if (shown)
+    if (shown && !layered_gone())
         panes_for(menu);
     if (cursor && !menu[MENU_COLUMN] && layered_box_is_line(menu, menu[MENU_LINE]) && menu[MENU_FRAME] & HELP_SHOWN)
         facility_help(HELP_LINE, MAKESHOP, D->msg_desc);
+    /* Change Appearance's list: its Remove Layered Gear row's text (the game writes its five), the row's help (the
+       game's table has no sixth: FUN_00a920d0 wrote another message just before) */
+    if (menu[MENU_LINE] != APPEARANCE_LINE || layered_box_is_line(menu, APPEARANCE_LINE))
+        return;
+    if (choices)
+        text_shown(kit_group(BR->choices_group), BR->remove_text, 1, BR->msg_remove + REMOVE_ROW);
+    if (choice && menu[MENU_COLUMN] && menu[MENU_CHOICE] == REMOVE_CHOICE && menu[MENU_FRAME] & HELP_SHOWN)
+        facility_help(HELP_LINE, MAKESHOP, BR->msg_remove + REMOVE_HELP);
 }
 
 /* ----- the screens at a box -------------------------------------------------------------------------------------- */
