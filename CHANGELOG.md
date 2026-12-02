@@ -5,7 +5,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 ## 0.3.2
 
 ### Hunting
-- Solo HP (beta), in Mod Settings > Gameplay, gives monsters one-hunter health, part health and anger, and softer hits, when you hunt alone.
+- Solo HP (beta), in Mod Settings > Gameplay, gives monsters one-hunter health, part health and anger, and softer hits in High and G rank, when you hunt alone.
 
 ### Android
 - The target camera's crosshair and the monster's icon stay together at every aspect ratio and HUD size.
@@ -16,12 +16,13 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Looks bought in 0.3.1 stay yours too; most weapon and Felyne purchases also give one more look free.
 
 ### QoL
-- Every update keeps one copy of your save data, named after the version it replaced.
+- From now on, every update keeps one copy of your save data, named after the version it replaced.
 - Meownster Hunters expeditions claimed from the Housekeeper also bring Foreign Scrap.
 - Mod Settings can skip the smith's forging scene after buying, on the weapon tree and Layered Gear too.
 
 ### Cheats
 - The fast gathering cheat no longer leaves crouched gathering and carving without materials.
+- With the Damage Dealt cheat, tails are cut as fast as the monster loses health.
 
 ## 0.3.1
 

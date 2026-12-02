@@ -56,6 +56,11 @@
 - Hold B to speed through conversations.
 - You can turn it off on the **Options** page or in the game: START, third page, Mod Settings.
 
+**Skipping the forging scene**
+
+- Skip Forging Scene ends the smith's hammering at once after a purchase at the Smithy: the forge, the weapon tree and Layered Gear.
+- It is off at first; turn it on for each character in the game: START, third page, Mod Settings, QoL.
+
 **Faster camera**
 
 - The camera can turn up to five times faster while you hold a button to turn it. The game's own speed is the default.
@@ -125,7 +130,8 @@
 - A on a weapon upgrades a copy from your box into it (the one you wear first) or forges it from scratch. When a
   weapon has both ways, a small window asks "Upgrade" or "Craft from scratch", and the materials at the left are
   always those of the choice under the cursor. The help line and the price question name the way in capitals.
-- After every purchase, an upgrade too, the smith hammers it as in the game's forge and asks whether to equip it.
+- After every purchase, an upgrade too, the smith hammers it as in the game's forge (unless Skip Forging Scene is on,
+  below) and asks whether to equip it.
 - Beside your money, a box like the money's says "Cost" and the price of the weapon under the cursor (to forge or to
   upgrade, as the materials at the left), grey while your money is short.
 - A small hammer marks the weapons that can be forged from scratch. A greyed icon cannot be paid for yet, a gold
