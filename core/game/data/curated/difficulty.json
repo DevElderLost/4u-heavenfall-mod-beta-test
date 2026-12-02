@@ -1,0 +1,16 @@
+{
+  "description": "Difficulty overhaul (core/gameplay/difficulty/): every tuning value of its rules. Ranks are listed low, high, G. core/gameplay/difficulty/data.py checks this file and turns it into the engine's data block; tools/build/build_difficulty_floor.py reads the floor's values for generated/difficulty_floor.json.",
+  "k": {"value": [0.9, 0.85, 0.75], "description": "Rule 1: a quest's health for one hunter is the base game's times this factor, by rank (low, high, G)."},
+  "gogmazios": {"value": {"species": 89, "map": 19, "k": 0.6}, "description": "Rule 1's exception: this species (its id in the quest files) on this map (Battlequarters) takes this k instead of its rank's."},
+  "floor": {"value": {"factor": 1.1, "slack": 1}, "description": "Rule 1's floor: a health for one hunter is never below `factor` times the equivalent Caravan quest's. `slack`: how many Caravan stars past a Hall star's window still count when the window holds no match."},
+  "caravan_windows": {"value": {"1": [1, 2], "2": [3, 4], "3": [5, 6], "4": [7, 7], "5": [8, 8], "6": [9, 9], "7": [10, 10]}, "description": "Rule 1's floor: a Hall quest's stars (low and high rank only; G has no Caravan match) -> the first and last Caravan stars that match its progress."},
+  "caravan_health": {"value": {"low_max_stars": 6, "low": 0.8, "high": 0.9}, "description": "The game's own scaling of a Caravan quest's health: `low` for stars 1 to `low_max_stars`, `high` for the stars above."},
+  "addition": {"value": [0.6, 0.5, 0.4], "description": "Rule 2: A2, A3 and A4, what the second, third and fourth hunter add to the health, before the rank's factor."},
+  "hunters_factor": {"value": [0.7, 0.85, 1.0], "description": "Rule 2: B, the rank's factor on the additions (low, high, G). M(n) = 1 + B x (A2 + ... + An)."},
+  "damage_one": {"value": [1.0, 0.95, 0.85], "description": "Rule 3: the factor on a monster's attack with one hunter, by rank (low, high, G)."},
+  "damage_group": {"value": [1.0, 1.0, 0.9], "description": "Rule 3: the factor on a monster's attack with 2 to 4 hunters, by rank (low, high, G)."},
+  "parts_share": {"value": 0.5, "description": "Rule 4: the part of the way from the game's own stagger and sever health (0) to full scaling (1) that n hunters move them; 0.5 is the midpoint, (1 + M(n)) / 2."},
+  "guild_bands": {"value": {"low_max": 30, "high_max": 85}, "description": "Rule 5: a Guild Quest's level up to `low_max` plays as low rank, up to `high_max` as high rank, above it as G rank."},
+  "star_ranks": {"value": {"low": [1, 2, 3], "high": [4, 5, 6, 7], "g": [8, 9, 10]}, "description": "Rule 5 and the rules' ranks: a quest's stars -> its rank (Hall stars 1-3 low, 4-7 high, 8-10 G). Any other star keeps the game's own values."},
+  "left_out_quests": {"value": [[0, 9999], [45000, 45002]], "description": "Rule 5: the quest ids (first, last, inclusive) that keep the game's health and damage: the Caravan's (with the Training quests) and the Expeditions to the Everwood."}
+}

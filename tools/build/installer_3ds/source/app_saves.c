@@ -319,36 +319,241 @@ static int same_tree(FS_Archive sd, const char *dir, FS_Archive save, const char
     return bad || (!depth && !files);   /* a backup with no file proves nothing */
 }
 
-int saves_backup_installed(u64 title_id, char stamp[18]) {
-    FS_Archive save, sd;
-    char raw[PATH_MAX_LEN], kept[PATH_MAX_LEN];
-    uint8_t *bytes;
+static Result open_extdata(FS_Archive *ar, u32 id);   /* below, with Bring: the one place an extdata is opened */
+
+/* ---- the backup an update makes ----
+ * One folder, saves/<stamp>_v<version of the title being replaced>/: the title's save archive as `heavenfall/` and its
+ * raw file as `heavenfall.sav` (what the restore around AM's removal reads), the extdata files that hold the hunter's
+ * save as `extdata/<id>/<name>` (Heavenfall's own extdata for an edition that plays on it, else MH4U's: Beta's
+ * sidecars), and `update_backup.json`, written last. The pointer file names the folder the last update made; it goes
+ * once this one is whole, and only from where the pointer says, with its marker intact. */
+
+static HfUpdateMarker ub_made, ub_old;   /* ~2 KB each: kept off the app's small stack */
+
+static int ub_dir_exists(FS_Archive sd, const char *path) {
+    Handle d;
+    if (R_FAILED(FSUSER_OpenDirectory(&d, sd, fsMakePath(PATH_ASCII, path)))) return 0;
+    FSDIR_Close(d);
+    return 1;
+}
+
+/* The pointer's folder, "" when there is none or it is not a folder's name. */
+static void ub_pointer_read(FS_Archive sd, char folder[HF_SAVE_FOLDER_MAX]) {
+    char path[PATH_MAX_LEN];
+    uint8_t *text;
     u32 size = 0;
-    int bad;
-    stamp[0] = 0;
-    if (R_FAILED(open_save(&save, MEDIATYPE_SD, title_id))) {
-        LOG("save backup before the install: no save yet");
+    folder[0] = 0;
+    if (hf_path_update_pointer(app_edition()->slug, path, sizeof path) || !(text = sd_read_whole(sd, path + 5, &size)))
+        return;
+    if (hf_update_pointer_parse((const char *)text, size, folder)) LOG("update backup: the pointer file is not read");
+    free(text);
+}
+
+/* 1 when `folder`, under saves/, still is what an update made: its marker reads, is its own (this edition, this
+ * folder, the folder's version) and everything it lists is there with its size. */
+static int ub_intact(FS_Archive sd, const char *folder) {
+    char path[PATH_MAX_LEN];
+    uint8_t *text;
+    u32 size = 0;
+    int i, ok;
+    if (hf_path_update_marker(app_edition()->slug, folder, path, sizeof path) ||
+        !(text = sd_read_whole(sd, path + 5, &size)))
+        return 0;
+    ok = !hf_update_marker_parse((const char *)text, size, &ub_old) &&
+         hf_update_marker_ours(&ub_old, app_edition()->slug, folder);
+    free(text);
+    if (ok && ub_old.title_save) {
+        char dir[PATH_MAX_LEN];
+        ok = !hf_path_save_at(app_edition()->slug, HF_SAVE_HEAVENFALL, folder, dir, sizeof dir) &&
+             ub_dir_exists(sd, dir + 5);
+    }
+    for (i = 0; ok && i < ub_old.count; i++) {
+        Handle f;
+        u64 n = 0;
+        ok = !hf_path_update_file(app_edition()->slug, folder, ub_old.files[i].id, ub_old.files[i].name, path,
+                                  sizeof path) &&
+             R_SUCCEEDED(FSUSER_OpenFile(&f, sd, fsMakePath(PATH_ASCII, path + 5), FS_OPEN_READ, 0));
+        if (!ok) break;
+        ok = R_SUCCEEDED(FSFILE_GetSize(f, &n)) && n == ub_old.files[i].size;
+        FSFILE_Close(f);
+    }
+    return ok;
+}
+
+/* One file of an open extdata, `size` bytes, into the card; 0 on success. */
+static int ub_copy_extdata_file(FS_Archive ar, FS_Archive sd, const char *name, u32 size, const char *to) {
+    char ascii[HF_BRING_NAME + 2];
+    u16 wide[HF_BRING_NAME + 2];
+    Handle h;
+    uint8_t *buf;
+    u32 at = 0;
+    int bad = 0;
+    size_t i;
+    if (size > HF_BRING_MAX_FILE || !(buf = (uint8_t *)malloc(size ? size : 1))) return 1;
+    snprintf(ascii, sizeof ascii, "/%s", name);
+    for (i = 0; ascii[i]; i++) wide[i] = (u8)ascii[i];
+    wide[i] = 0;
+    if (R_FAILED(FSUSER_OpenFile(&h, ar, fsMakePath(PATH_UTF16, wide), FS_OPEN_READ, 0))) {
+        free(buf);
+        LOG("update backup: extdata file %s does not open", name);
+        return 1;
+    }
+    while (!bad && at < size) {
+        u32 n = size - at < COPY_CHUNK ? size - at : COPY_CHUNK, got = 0;
+        bad = R_FAILED(FSFILE_Read(h, &got, at, buf + at, n)) || got != n;
+        at += n;
+    }
+    FSFILE_Close(h);
+    bad = bad || sd_write_whole(sd, to, buf, size);
+    free(buf);
+    if (bad) LOG("update backup: extdata file %s not kept", name);
+    return bad;
+}
+
+/* The wanted files of extdata `id` into the backup, added to ub_made. 0 on success, also when the extdata is not there
+ * (the game never ran: nothing to keep); a listing that fails or a file that does not copy is a failure. */
+static int ub_extdata(FS_Archive sd, const char *folder, u32 id, int own) {
+    FS_Archive ar;
+    Handle dir;
+    FS_DirectoryEntry entries[16];
+    u16 root[2] = {'/', 0};
+    u32 read = 0, i;
+    Result rc = open_extdata(&ar, id);
+    int bad = 0, k;
+    if (R_FAILED(rc)) {
+        LOG("update backup: extdata %08lX is not there", (unsigned long)id);
         return 0;
     }
+    if (R_FAILED(FSUSER_OpenDirectory(&dir, ar, fsMakePath(PATH_UTF16, root)))) {
+        FSUSER_CloseArchive(ar);
+        LOG("update backup: extdata %08lX is not listed", (unsigned long)id);
+        return 1;
+    }
+    while (!bad && R_SUCCEEDED(rc = FSDIR_Read(dir, &read, 16, entries)) && read)
+        for (i = 0; i < read && !bad; i++) {
+            char name[PATH_MAX_LEN];
+            entry_name(&entries[i], name, sizeof name);
+            if (is_dir(&entries[i]) || !hf_update_wants(own, name)) continue;
+            if (ub_made.count >= HF_UPDATE_MAX_FILES || entries[i].fileSize > HF_BRING_MAX_FILE) {
+                bad = 1;
+                break;
+            }
+            k = ub_made.count++;
+            ub_made.files[k].id = id;
+            snprintf(ub_made.files[k].name, sizeof ub_made.files[k].name, "%s", name);
+            ub_made.files[k].size = (u32)entries[i].fileSize;
+        }
+    FSDIR_Close(dir);
+    bad = bad || R_FAILED(rc);
+    for (k = 0; !bad && k < ub_made.count; k++) {
+        char to[PATH_MAX_LEN];
+        if (ub_made.files[k].id != id) continue;
+        bad = hf_path_update_file(app_edition()->slug, folder, id, ub_made.files[k].name, to, sizeof to) ||
+              ub_copy_extdata_file(ar, sd, ub_made.files[k].name, ub_made.files[k].size, to + 5);
+    }
+    FSUSER_CloseArchive(ar);
+    return bad;
+}
+
+int saves_backup_installed(u64 title_id, const HfInstalled *replaced, char folder[HF_SAVE_FOLDER_MAX]) {
+    FS_Archive save, sd;
+    const char *slug = app_edition()->slug;
+    char raw[PATH_MAX_LEN], kept[PATH_MAX_LEN], dir[PATH_MAX_LEN], path[PATH_MAX_LEN], previous[HF_SAVE_FOLDER_MAX];
+    char stamp[18], text[HF_UPDATE_MARKER_MAX], made[HF_SAVE_FOLDER_MAX];
+    uint8_t *bytes;
+    u32 size = 0, ext_id;
+    int bad = 0, have_save, tries, n;
+    folder[0] = 0;
+    made[0] = 0;
     if (R_FAILED(open_sd(&sd))) {
-        FSUSER_CloseArchive(save);
         LOG("save backup before the install: the SD card's archive does not open");
         return 1;
     }
-    stamp_now(stamp);
-    bad = backup(save, sd, HF_SAVE_HEAVENFALL, stamp);
-    FSUSER_CloseArchive(save);
-    LOG("save backup before the install: %s", bad ? "failed" : "done");
+    ub_pointer_read(sd, previous);
+    /* the folder's name: the stamp and the version being replaced, never one that is there */
+    for (tries = 0, dir[0] = 0; tries < 3; tries++) {
+        stamp_now(stamp);
+        if (hf_save_folder_update(stamp, replaced ? replaced->version : "", made) ||
+            hf_path_update_dir(slug, made, dir, sizeof dir)) {
+            bad = 1;
+            break;
+        }
+        if (!ub_dir_exists(sd, dir + 5)) break;
+        if (tries == 2) bad = 1;
+        else svcSleepThread(1000000000LL);   /* the next second's name */
+    }
+    if (bad) {
+        FSUSER_CloseArchive(sd);
+        made[0] = 0;
+        LOG("save backup before the install: no folder name of its own");
+        return 1;
+    }
+    memset(&ub_made, 0, sizeof ub_made);
+    snprintf(ub_made.edition, sizeof ub_made.edition, "%s", slug);
+    snprintf(ub_made.folder, sizeof ub_made.folder, "%s", made);
+    hf_update_tag(replaced ? replaced->version : "", ub_made.version);
+    /* the title's save archive, as the install has always kept it */
+    have_save = R_SUCCEEDED(open_save(&save, MEDIATYPE_SD, title_id));
+    if (have_save) {
+        bad = backup(save, sd, HF_SAVE_HEAVENFALL, made);
+        FSUSER_CloseArchive(save);
+        ub_made.title_save = !bad;
+        LOG("save backup before the install: the title's save %s", bad ? "failed" : "done");
+    } else {
+        LOG("save backup before the install: no save yet");
+    }
+    /* the extdata files that hold the hunter's save: Heavenfall's own extdata, or MH4U's for Beta's sidecars */
+    if (!bad) {
+        int usa = title_id == edition_title_id(REGION_USA);
+        ext_id = app_edition()->own_save ? (usa ? HF_HEAVENFALL_EXTDATA_USA : HF_HEAVENFALL_EXTDATA_EUR)
+                                         : (usa ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR);
+        bad = ub_extdata(sd, made, ext_id, app_edition()->own_save);
+        LOG("save backup before the install: %d extdata file(s) %s", ub_made.count, bad ? "failed" : "kept");
+    }
+    if (!bad && !have_save && !ub_made.count) {   /* nothing to keep: no folder, the earlier backup stays */
+        FSUSER_CloseArchive(sd);
+        made[0] = 0;
+        LOG("save backup before the install: nothing to keep");
+        return 0;
+    }
     /* the raw file too, once FS has let go of it: a failure here leaves the backup above to bring the save back */
-    if (!bad && !raw_save_path(title_id, raw, sizeof raw) &&
-        !hf_path_save_raw(app_edition()->slug, stamp, kept, sizeof kept)) {
+    if (!bad && have_save && !raw_save_path(title_id, raw, sizeof raw) &&
+        !hf_path_save_raw(slug, made, kept, sizeof kept)) {
         bytes = sd_read_whole(sd, raw, &size);
         LOG("save: the raw save %s, %lu bytes, kept: %d", raw, (unsigned long)size,
             bytes && !sd_write_whole(sd, kept + 5, bytes, size));
         free(bytes);
     }
+    /* the marker last, then the pointer: a folder without a marker is never taken for an update's */
+    n = bad ? -1 : hf_update_marker_format(&ub_made, text, sizeof text);
+    bad = bad || n < 0 || hf_path_update_marker(slug, made, path, sizeof path) ||
+          sd_write_whole(sd, path + 5, (const uint8_t *)text, (u32)n);
+    if (!bad) {
+        n = hf_update_pointer_format(made, text, sizeof text);
+        bad = n < 0 || hf_path_update_pointer(slug, path, sizeof path) ||
+              sd_write_whole(sd, path + 5, (const uint8_t *)text, (u32)n);
+    }
+    if (bad) {   /* the folder is this run's own, made under a name that was not there: it goes */
+        FSUSER_DeleteDirectoryRecursively(sd, fsMakePath(PATH_ASCII, dir + 5));
+        made[0] = 0;
+        LOG("save backup before the install: failed");
+    } else {
+        LOG("save backup before the install: done, %s", made);
+        /* the one the last update made goes, never the one the record still has to bring back */
+        if (previous[0] && strcmp(previous, made)) {
+            if (replaced && !strcmp(previous, replaced->save_restore)) {
+                LOG("save backup: %s is still to be brought back, it stays", previous);
+            } else if (ub_intact(sd, previous) && !hf_path_update_dir(slug, previous, path, sizeof path)) {
+                Result rc = FSUSER_DeleteDirectoryRecursively(sd, fsMakePath(PATH_ASCII, path + 5));
+                LOG("save backup: the update backup before it, %s, removed: 0x%08lX", previous, (unsigned long)rc);
+            } else {
+                LOG("save backup: %s is not where or what the last update left, it stays", previous);
+            }
+        }
+    }
     FSUSER_CloseArchive(sd);
-    if (bad) stamp[0] = 0;
+    /* the folder the restore around AM's removal reads: only a backup that holds the title's save */
+    if (!bad && ub_made.title_save) snprintf(folder, HF_SAVE_FOLDER_MAX, "%s", made);
     return bad;
 }
 
@@ -386,10 +591,10 @@ int saves_raw_restore(u64 title_id, const char *stamp) {
 
 int saves_restore_flow(int quiet) {
     FS_Archive save, sd;
-    char dir[PATH_MAX_LEN], stamp[18];
+    char dir[PATH_MAX_LEN], stamp[HF_SAVE_FOLDER_MAX];
     u64 id;
     int region, bad;
-    if (!hf_save_stamp_ok(app.status.save_restore) || (region = installed_region()) < 0) return SAVE_NOT_RUN;
+    if (!hf_save_folder_ok(app.status.save_restore) || (region = installed_region()) < 0) return SAVE_NOT_RUN;
     snprintf(stamp, sizeof stamp, "%s", app.status.save_restore);
     id = edition_title_id(region);
     if (!hf_title_ours(id) || hf_path_save_at(app_edition()->slug, HF_SAVE_HEAVENFALL, stamp, dir, sizeof dir))

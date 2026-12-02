@@ -311,6 +311,9 @@ SAVE_MAGIC = 0x4C            # its byte 1 (layered_state.reserved) in the save: 
 # mod_options.py OPTION_IDS), NO_SWITCH in a mod without the row, where the looks always show.
 SWITCH_LABEL = "layered_switch_option"
 NO_SWITCH = 0xFF
+# Mod Settings' row Skip Forging Scene (cheats/smithy_skip/): the block's byte that holds its place in OPTION_IDS,
+# NO_SWITCH without the row; with the row on, a purchase on the forge-style screens asks for no scene (B312)
+SKIP_LABEL = "layered_skip_option"
 
 # Off from the launcher (an Android build): the block's
 # byte that says the build reads the launcher's options (layered_switch.c layered_gone), the menus whose last line is
@@ -633,7 +636,8 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
                             gen: "GenLooks | None" = None, felynes: FelyneLooks = NO_LOOKS,
                             item_ids: Mapping[str, int] | None = None, prices: Mapping | None = None,
                             ported: Collection[str] | None = None, by_rank: bool = True,
-                            switch: int | None = None, launcher: bool = False) -> bytes:
+                            switch: int | None = None, launcher: bool = False,
+                            smithy_skip: int | None = None) -> bytes:
     """`code` (the update's executable, with the ported monsters' gear if the run has it) with the Smithy's Layered Gear
     line and its screens; `gen`: XX's looks, when its pack is in the run; `felynes`: the Felynes' looks, when their
     models are; `item_ids`: the new items of the ported monsters in the run by English name, which a look's recipe may
@@ -644,11 +648,13 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     OPTION_IDS), None when the mod has no such row (the looks always show); `launcher` (an Android build, whose run
     also gives patch_mod_options `launcher`): the launcher's options file can turn Layered Gear off, and then every
     entry point acts as a build without it (layered_switch.c layered_gone; the Smithy's cursor calls are hooked only
-    then, so every other build keeps the game's bytes there)."""
+    then, so every other build keeps the game's bytes there); `smithy_skip`: the place of Mod Settings' row Skip Forging
+    Scene, with which a purchase on the screens plays no smith's scene, None when the mod has no such row."""
     if not supports_layered_equipment(code):
         raise CodeSpaceError("unexpected code at the Smithy's menu: layered equipment needs the update's executable")
-    if switch is not None and not 0 <= switch < NO_SWITCH:
-        raise CodeSpaceError(f"the switch's row {switch} is no place of Mod Settings' options")
+    for name, row in (("switch", switch), ("Skip Forging Scene", smithy_skip)):
+        if row is not None and not 0 <= row < NO_SWITCH:
+            raise CodeSpaceError(f"the {name}'s row {row} is no place of Mod Settings' options")
     layout = layout or load_layout()
     resolved = looks or load_looks()
     prices = prices if prices is not None else load_prices()
@@ -663,6 +669,10 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     layout.place(out, "layered_selector")
     layout.place(out, "layered_town")
     out[layout.symbol("layered_selector", SWITCH_LABEL) - BASE_ADDRESS] = NO_SWITCH if switch is None else switch
+    skip_at = layout.symbol("layered_selector", SKIP_LABEL) - BASE_ADDRESS
+    out[skip_at] = NO_SWITCH if smithy_skip is None else smithy_skip
+    if smithy_skip is not None:
+        layout.reserve(out, "mod_options_state")       # the row's value, which layered_scene_kind reads
     layout.place(out, "layered_data", data + bytes(size - len(data)))
     layout.place(out, "felyne_looks_data", felyne_data(felynes, FELYNE_MESSAGES))
     rules = layered_rules(resolved, gen, felynes, tables=EquipmentTables.read(code), item_ids=item_ids, prices=prices,

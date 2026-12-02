@@ -188,7 +188,7 @@ def update_installed(targets: Iterable | None = None, preferences=None, search: 
     """Rebuild every emulator mod folder that holds our marker with a version other than `version`; see the module.
     The arguments are the tests': `targets` (default the emulators found), `preferences` (default the program's saved
     ones), `search` (default install/find_games.find), `build_dir` (default the program's build folder), `snapshot`
-    (default: a backup of the emulator's saves, taken before each rebuild; a failure of it is only told),
+    (default: the update backup of the emulator's saves, taken before each rebuild; a failure of it is only told),
     `move_patch` (default: Klark231's English Patch moved out of the emulator after an MH4G rebuild; a failure of it
     is only told)."""
     if move_patch is None:
@@ -199,7 +199,7 @@ def update_installed(targets: Iterable | None = None, preferences=None, search: 
     from core.install.hd_textures import adapt_pack, clear_generated
     if snapshot is None:
         try:
-            from core.save.backup import snapshot_installed_saves as snapshot
+            from core.save.backup import snapshot_before_install as snapshot
         except ImportError:     # an edition that ships no core/save: no backup of the saves to take
             snapshot = None
     if preferences is None:

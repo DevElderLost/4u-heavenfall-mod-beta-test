@@ -43,6 +43,10 @@
 /* The patcher writes it (layered_equipment.py SWITCH_LABEL): volatile, so that the compiler never takes the default. */
 __attribute__((used, section(".rodata.layered_switch"))) const volatile u8 layered_switch_option = NO_SWITCH;
 
+/* Mod Settings' row Skip Forging Scene (cheats/smithy_skip/): its place in mod_options.py OPTION_IDS, written by the
+   patcher (layered_equipment.py SKIP_LABEL, `smithy_skip`), NO_SWITCH without the row. */
+__attribute__((used, section(".rodata.layered_skip"))) const volatile u8 layered_skip_option = NO_SWITCH;
+
 /* 1 in an Android build, whose title reads the launcher's options (layered_equipment.py LAUNCHER_LABEL); 0 otherwise. */
 __attribute__((used, section(".rodata.layered_launcher"))) const volatile u8 layered_launcher = 0;
 
@@ -76,6 +80,14 @@ static u32 row_value(void)
         return HIDDEN;
     u32 option = layered_switch_option;
     return option == NO_SWITCH || mod_options_state[option] ? SHOWN : HIDDEN;
+}
+
+/* The smith's scene's kind for a purchase on the forge-style screens: 0 (no scene, FUN_009bf778 says it ended) while
+   Skip Forging Scene is on, as the row gives the Smithy's own purchases; else `kind`. */
+u32 layered_scene_kind(u32 kind)
+{
+    u32 option = layered_skip_option;
+    return option != NO_SWITCH && mod_options_state[option] ? 0 : kind;
 }
 
 int layered_shown(void)

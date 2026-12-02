@@ -21,7 +21,8 @@
 
 #define MAILBOX_MAGIC 0x424D4648u       /* "HFMB" */
 #define MAILBOX_VERSION 1u
-#define MAILBOX_OPTIONS 52              /* mod_options.c MOD_OPTIONS: option n's request at n */
+#define MAILBOX_OPTIONS 52              /* the options of half a byte (mod_options.c ZONE_OPTIONS): option n's request at n; a bit
+                                           option has none (the installed app's table has 52 places) */
 #define MAILBOX_WHEEL 6                 /* the wheel's fields: radial_choose's CHOOSE_POSITION + n (radial_choices.h) */
 #define MAILBOX_ZONE 48                 /* the save zone (curated mod_settings.json save_zone) */
 #define MAILBOX_ASKED 1u                /* `asked`: the requests below are the app's */

@@ -372,7 +372,7 @@ int install_set(const char *set_path, const char *version, int xx, int no_room, 
     HfInstallJob job;
     HfInstallResult res;
     HfInstalled prev, cur;
-    char raw_stamp[18] = "", restore[18] = "";
+    char raw_stamp[HF_SAVE_FOLDER_MAX] = "", restore[HF_SAVE_FOLDER_MAX] = "";
     u64 t_all = osGetTime();
     int rc = 0, dump_ok = 0, xx_ok = 0, region = REGION_EUR, had_record = 0, marked = 0, pending = 0, part = 0;
     const int game = kind == HF_TITLE_GAME;
@@ -468,7 +468,7 @@ int install_set(const char *set_path, const char *version, int xx, int no_room, 
     /* the save first, while the title is there: the install removes the title right before AM's import (remove_old)
      * and AM's removal takes the save with it. Backed up through FS and as its raw file (app_saves.c); no backup, no
      * install. The backup to bring back is in the record before anything is removed: a stop or a power cut keeps it */
-    if (!game && ctr_title_installed(title_id) && saves_backup_installed(title_id, raw_stamp)) {
+    if (!game && ctr_title_installed(title_id) && saves_backup_installed(title_id, had_record ? &prev : NULL, raw_stamp)) {
         LOG("install: the save could not be backed up: nothing removed or installed");
         rc = HF_E_SAVE_BACKUP;
         goto done;

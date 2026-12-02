@@ -42,6 +42,7 @@
  */
 
 #include "layered.h"
+#include "owned_zone.h"
 #include "../../interface/mod_settings/launcher_options.h"
 
 GAME u32 armor_model(u32 equipment, const u8 *record, u32 gender, u32 fallback);  /* FUN_002f4258 */
@@ -655,10 +656,15 @@ void layered_copy(void *to, const void *from, u32 size)
         *b++ = *a++;
 }
 
-/* A save loaded (save data <- the slot read from its file): take the looks out, leave the data as the game's. */
+/* A save loaded (save data <- the slot read from its file): take the looks out, leave the data as the game's. An owned
+   zone of format 1 (a build up to 0.3.1's, or this layout's after 0.3.1 bought in it or a join) is fixed to this layout
+   first (owned_zone.h, B304): MH4G's, whose save object's data moved (save_layout.data), keeps both meanings of every
+   bit (no tables). */
 ARM void layered_save_load(u8 *data, const u8 *slot, u32 size)
 {
+    const int mh4g = save_layout.data != 0;
     mem_copy(data, slot, size);
+    owned_zone_fix(data + OWNED_ZONE_AT, OWNED_MODE_MIXED, mh4g ? 0 : owned_valid_a, mh4g ? 0 : owned_valid_b);
     layered_debug.loads++;
     if (data[SAVE_AT + 1] == SAVE_MAGIC) {
         layered_copy(&layered_state, data + SAVE_AT, sizeof layered_state);

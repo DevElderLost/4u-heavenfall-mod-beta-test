@@ -9,10 +9,14 @@
  *
  * What it adds: the item of the level (the byte lobby + 0x9246: 0 low, 1 high) that the patcher wrote into
  * meownster_scrap_data, `count` of it, once per claim. A full haul (24, the game's maximum) gives its last entry up to
- * the extra. It draws no random number. Only the Meownster Hunters' own facility gets it: the lobby's facility byte
- * (lobby + 0x9788) is 0x21 there, while the Housekeeper's route (facility 0x22, FUN_00aa8298) reaches the same claim.
+ * the extra. It draws no random number. Both ways to the claim get it (B306): the lobby's facility byte (lobby +
+ * 0x9788) is 0x21 at the Meownster Hunters' own facility and 0x22 at the Housekeeper's menu (FUN_00aa8298), whose line
+ * reaches the same claim; any other byte is no expedition's claim.
  * In an Android build (`launcher`), the launcher's options can turn Layered Gear off, and the scraps with it (they are
- * Layered Gear's: a build without it adds none): then the haul is the game's.
+ * Layered Gear's: a build without it adds none): then the haul is the game's. Only an answer that says so counts: a
+ * claim is rolled once and cannot be had again, so before the title has the answer (launcher_options.answered 0) the
+ * scrap is added, as in 0.3.0 (B306); launcher_turned_off, which counts "no answer yet" as off, is for the features
+ * that can show again later.
  *
  * Hook (ARM, below; gameplay/meownster_scrap/meownster_scrap.py points the game at it):
  *   meownster_extra_hook   0xAABAA8  "ldr r0, [sp, #0x6c]": r1-r3 and r12 are free there (the code after it sets r4,
@@ -37,7 +41,8 @@ typedef unsigned char u8;
 #define FRAME_LOBBY 0x118         /* the lobby, FUN_00aab770's r0 pushed at its entry */
 #define LOBBY_LEVEL 0x9246        /* 0 low, 1 high */
 #define LOBBY_FACILITY 0x9788     /* the facility the lobby is running */
-#define FACILITY_MEOWNSTER 0x21   /* the Meownster Hunters' (the Housekeeper's is 0x22) */
+#define FACILITY_MEOWNSTER 0x21   /* the Meownster Hunters' own facility */
+#define FACILITY_HOUSEKEEPER 0x22 /* Room Service's menu (FUN_00aa8298), whose line also claims the expeditions */
 
 struct extra {
     u16 low, high;                /* the item of each level (0: none) */
@@ -53,8 +58,10 @@ ARM void meownster_extra(u8 *frame)
     u32 n = *(u32 *)(frame + FRAME_COUNT) & 0xFF;
     u16 item;
 
-    if (lobby[LOBBY_FACILITY] != FACILITY_MEOWNSTER ||
-        (meownster_scrap_data.launcher && launcher_turned_off(LAUNCHER_OFF_LAYERED)))
+    u8 facility = lobby[LOBBY_FACILITY];
+
+    if ((facility != FACILITY_MEOWNSTER && facility != FACILITY_HOUSEKEEPER) ||
+        (meownster_scrap_data.launcher && launcher_options.answered && (launcher_options.off & LAUNCHER_OFF_LAYERED)))
         return;
     item = lobby[LOBBY_LEVEL] ? meownster_scrap_data.high : meownster_scrap_data.low;
     if (item == 0)

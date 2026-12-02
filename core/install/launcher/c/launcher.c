@@ -52,7 +52,7 @@ int hf_installed_format(const HfInstalled *in, const char *region, char *out, si
     int n;
     if (strchr(in->version, '"') || strchr(in->version, '\\') || strlen(in->version) >= sizeof in->version ||
         !hf_game_hash_ok(in->game) || !hf_game_hash_ok(in->xx_dump) ||
-        (in->save_restore[0] && !hf_save_stamp_ok(in->save_restore)))
+        (in->save_restore[0] && !hf_save_folder_ok(in->save_restore)))
         return -1;
     n = snprintf(out, cap,
                  "{\"version\": \"%s\", \"tmd\": %u, \"region\": \"%s\", \"xx\": %s, \"xx_no_room\": %s, "
@@ -79,7 +79,7 @@ int hf_installed_parse(const char *json, size_t len, HfInstalled *out) {
     uint64_t tmd;
     int n = json_parse(json, len, toks, 48), v, t, c, x, r, s, ly, g, gc, xd, sr, ch;
     uint64_t layout;
-    char game[80], xx_dump[80], restore[32];      /* json_string wants room past the text */
+    char game[80], xx_dump[80], restore[64];      /* json_string wants room past the text */
     memset(out, 0, sizeof *out);
     if (n < 1 || toks[0].type != JT_OBJECT) return -1;
     v = json_find(json, toks, 0, "version");
@@ -94,7 +94,7 @@ int hf_installed_parse(const char *json, size_t len, HfInstalled *out) {
     xd = json_find(json, toks, 0, "xx_dump");
     sr = json_find(json, toks, 0, "save_restore");
     ch = json_find(json, toks, 0, "cheats");
-    if (sr >= 0 && (json_string(json, &toks[sr], restore, sizeof restore) || (restore[0] && !hf_save_stamp_ok(restore))))
+    if (sr >= 0 && (json_string(json, &toks[sr], restore, sizeof restore) || (restore[0] && !hf_save_folder_ok(restore))))
         return -1;
     if (v < 0 || t < 0 || c < 0 || json_string(json, &toks[v], out->version, sizeof out->version) ||
         json_uint(json, &toks[t], &tmd) || tmd > 0xFFFF || json_bool(json, &toks[c], &out->complete) ||
@@ -332,16 +332,82 @@ int hf_save_stamp_ok(const char *s) {
     return s[i] == 0;
 }
 
+static int tag_char(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-'; }
+
+int hf_save_folder_ok(const char *s) {
+    size_t i, n;
+    if (!s || strlen(s) < 17) return 0;
+    for (i = 0; i < 17; i++)
+        if (s[i] == '_' ? i != 10 : (s[i] == '-' ? i != 4 && i != 7 : (s[i] < '0' || s[i] > '9'))) return 0;
+    if (!s[17]) return 1;
+    if (s[17] != '_' || s[18] != 'v') return 0;
+    n = strlen(s + 19);
+    if (n < 1 || n > HF_UPDATE_TAG_MAX) return 0;
+    for (i = 19; s[i]; i++)
+        if (!tag_char(s[i])) return 0;
+    return 1;
+}
+
+void hf_update_tag(const char *version, char out[HF_UPDATE_TAG_MAX + 1]) {
+    size_t i = 0;
+    for (; version && version[i] && i < HF_UPDATE_TAG_MAX; i++) out[i] = tag_char(version[i]) ? version[i] : '-';
+    out[i] = 0;
+    if (!i) snprintf(out, HF_UPDATE_TAG_MAX + 1, "unknown");
+}
+
+int hf_save_folder_update(const char *stamp, const char *version, char out[HF_SAVE_FOLDER_MAX]) {
+    char tag[HF_UPDATE_TAG_MAX + 1];
+    if (!hf_save_stamp_ok(stamp)) return refuse(out, HF_SAVE_FOLDER_MAX);
+    hf_update_tag(version, tag);
+    snprintf(out, HF_SAVE_FOLDER_MAX, "%s_v%s", stamp, tag);
+    return 0;
+}
+
+int hf_update_name_ok(const char *name) {
+    size_t i, n = name ? strlen(name) : 0;
+    if (n < 1 || n > 15) return 0;
+    for (i = 0; i < n; i++)
+        if (!tag_char(name[i]) && name[i] != '_') return 0;
+    return 1;
+}
+
+int hf_update_folder_ok(const char *folder) { return hf_save_folder_ok(folder) && strlen(folder) > 17; }
+
+int hf_path_update_dir(const char *slug, const char *folder, char *out, size_t cap) {
+    int n;
+    if (bad_slug(slug) || !hf_update_folder_ok(folder)) return refuse(out, cap);
+    n = snprintf(out, cap, ROOT "/%s/saves/%s", slug, folder);
+    return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
+}
+
+int hf_path_update_marker(const char *slug, const char *folder, char *out, size_t cap) {
+    int n;
+    if (bad_slug(slug) || !hf_update_folder_ok(folder)) return refuse(out, cap);
+    n = snprintf(out, cap, ROOT "/%s/saves/%s/update_backup.json", slug, folder);
+    return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
+}
+
+int hf_path_update_pointer(const char *slug, char *out, size_t cap) {
+    return path(out, cap, ROOT "/%s/%s", slug, "update_backup.json");
+}
+
+int hf_path_update_file(const char *slug, const char *folder, uint32_t id, const char *name, char *out, size_t cap) {
+    int n;
+    if (bad_slug(slug) || !hf_update_folder_ok(folder) || !hf_update_name_ok(name)) return refuse(out, cap);
+    n = snprintf(out, cap, ROOT "/%s/saves/%s/extdata/%08lx/%s", slug, folder, (unsigned long)id, name);
+    return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
+}
+
 int hf_path_save_at(const char *slug, int which, const char *stamp, char *out, size_t cap) {
     int n;
-    if (bad_slug(slug) || !hf_save_stamp_ok(stamp)) return refuse(out, cap);
+    if (bad_slug(slug) || !hf_save_folder_ok(stamp)) return refuse(out, cap);
     n = snprintf(out, cap, ROOT "/%s/saves/%s/%s", slug, stamp, which == HF_SAVE_ORIGINAL ? "original" : "heavenfall");
     return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
 }
 
 int hf_path_save_raw(const char *slug, const char *stamp, char *out, size_t cap) {
     int n;
-    if (bad_slug(slug) || !hf_save_stamp_ok(stamp)) return refuse(out, cap);
+    if (bad_slug(slug) || !hf_save_folder_ok(stamp)) return refuse(out, cap);
     n = snprintf(out, cap, ROOT "/%s/saves/%s/heavenfall.sav", slug, stamp);
     return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
 }
@@ -372,6 +438,137 @@ int hf_save_raw_path(const char *ctr_root, uint64_t title_id, char *out, size_t 
         return refuse(out, cap);
     n = snprintf(out, cap, "%s/title/00040000/%08lx/data/00000001.sav", ctr_root, (unsigned long)(uint32_t)title_id);
     return n < 0 || (size_t)n >= cap ? refuse(out, cap) : 0;
+}
+
+/* ---- the backup an update makes (launcher.h) ---- */
+
+int hf_update_wants(int own, const char *name) {
+    if (!hf_update_name_ok(name) || !strcmp(name, HF_CHEAT_FLAG_NAME)) return 0;
+    return own || (name[0] == 'h' && name[1] == 'f');
+}
+
+static int plain(const char *s) {   /* a string JSON takes as it is: no quote, backslash or control letter */
+    for (; *s; s++)
+        if (*s == '"' || *s == '\\' || (unsigned char)*s < 0x20) return 0;
+    return 1;
+}
+
+int hf_update_marker_format(const HfUpdateMarker *m, char *out, size_t cap) {
+    size_t at;
+    int n, i;
+    if (m->count < 0 || m->count > HF_UPDATE_MAX_FILES || !hf_update_folder_ok(m->folder) || !plain(m->edition) ||
+        !m->edition[0] || strlen(m->edition) >= sizeof m->edition || !plain(m->version) ||
+        strlen(m->version) > HF_UPDATE_TAG_MAX)
+        return -1;
+    n = snprintf(out, cap, "{\"kind\": \"%s\", \"edition\": \"%s\", \"version\": \"%s\", \"folder\": \"%s\", "
+                           "\"title_save\": %s, \"extdata\": [",
+                 HF_UPDATE_KIND, m->edition, m->version, m->folder, m->title_save ? "true" : "false");
+    if (n < 0 || (size_t)n >= cap) return -1;
+    at = (size_t)n;
+    for (i = 0; i < m->count; i++) {
+        if (!hf_update_name_ok(m->files[i].name)) return -1;
+        n = snprintf(out + at, cap - at, "%s\"%08lx/%s:%lu\"", i ? ", " : "", (unsigned long)m->files[i].id,
+                     m->files[i].name, (unsigned long)m->files[i].size);
+        if (n < 0 || (size_t)n >= cap - at) return -1;
+        at += (size_t)n;
+    }
+    n = snprintf(out + at, cap - at, "]}\n");
+    if (n < 0 || (size_t)n >= cap - at) return -1;
+    return (int)(at + (size_t)n);
+}
+
+/* "<id: 8 hex digits>/<name>:<size in digits>" into a file; 0, or -1. */
+static int file_parse(const char *s, HfUpdateFile *f) {
+    size_t i, len;
+    uint32_t id = 0;
+    unsigned long long size = 0;
+    const char *slash, *colon;
+    for (i = 0; i < 8; i++) {
+        char c = s[i];
+        id = id << 4 | (uint32_t)(c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : 99);
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return -1;
+    }
+    slash = s + 8;
+    if (*slash != '/' || !(colon = strchr(slash, ':'))) return -1;
+    len = (size_t)(colon - slash - 1);
+    if (len < 1 || len >= HF_UPDATE_NAME_MAX) return -1;
+    memset(f, 0, sizeof *f);
+    memcpy(f->name, slash + 1, len);
+    if (!hf_update_name_ok(f->name) || !colon[1] || strlen(colon + 1) > 10) return -1;
+    for (colon++; *colon; colon++) {
+        if (*colon < '0' || *colon > '9') return -1;
+        size = size * 10 + (unsigned)(*colon - '0');
+    }
+    if (size > 0xFFFFFFFFull) return -1;
+    f->id = id;
+    f->size = (uint32_t)size;
+    return 0;
+}
+
+/* A string token into `out` (`cap` with its terminator): -1 when it is no string or does not fit; json_string wants room
+ * past the text, so it reads into a buffer of its own first. */
+static int field(const char *json, const JsonTok *tok, char *out, size_t cap) {
+    char text[96];
+    if (json_string(json, tok, text, sizeof text) || strlen(text) >= cap) return -1;
+    memcpy(out, text, strlen(text) + 1);
+    return 0;
+}
+
+int hf_update_marker_parse(const char *json, size_t len, HfUpdateMarker *out) {
+    JsonTok toks[HF_UPDATE_MAX_FILES + 24];
+    char kind[64], entry[96];
+    int n = json_parse(json, len, toks, (int)(sizeof toks / sizeof toks[0])), k, e, v, f, t, x, i;
+    memset(out, 0, sizeof *out);
+    if (n < 1 || toks[0].type != JT_OBJECT) return -1;
+    k = json_find(json, toks, 0, "kind");
+    e = json_find(json, toks, 0, "edition");
+    v = json_find(json, toks, 0, "version");
+    f = json_find(json, toks, 0, "folder");
+    t = json_find(json, toks, 0, "title_save");
+    x = json_find(json, toks, 0, "extdata");
+    if (k < 0 || e < 0 || v < 0 || f < 0 || t < 0 || x < 0 || toks[x].type != JT_ARRAY ||
+        toks[x].size > HF_UPDATE_MAX_FILES || field(json, &toks[k], kind, sizeof kind) || strcmp(kind, HF_UPDATE_KIND) ||
+        field(json, &toks[e], out->edition, sizeof out->edition) ||
+        field(json, &toks[v], out->version, sizeof out->version) ||
+        field(json, &toks[f], out->folder, sizeof out->folder) || !hf_update_folder_ok(out->folder) ||
+        toks[t].type != JT_PRIM)
+        goto bad;
+    if (toks[t].end - toks[t].start == 4 && !strncmp(json + toks[t].start, "true", 4)) out->title_save = 1;
+    else if (toks[t].end - toks[t].start != 5 || strncmp(json + toks[t].start, "false", 5)) goto bad;
+    for (i = x + 1; i < toks[x].next; i = toks[i].next) {
+        if (toks[i].type != JT_STRING || json_string(json, &toks[i], entry, sizeof entry) ||
+            file_parse(entry, &out->files[out->count]))
+            goto bad;
+        out->count++;
+    }
+    return 0;
+bad:
+    memset(out, 0, sizeof *out);
+    return -1;
+}
+
+int hf_update_marker_ours(const HfUpdateMarker *m, const char *slug, const char *folder) {
+    return slug && folder && hf_update_folder_ok(folder) && !strcmp(m->edition, slug) && !strcmp(m->folder, folder) &&
+           !strcmp(m->version, folder + 19);
+}
+
+int hf_update_pointer_format(const char *folder, char *out, size_t cap) {
+    int n;
+    if (!hf_update_folder_ok(folder)) return -1;
+    n = snprintf(out, cap, "{\"folder\": \"%s\"}\n", folder);
+    return n < 0 || (size_t)n >= cap ? -1 : n;
+}
+
+int hf_update_pointer_parse(const char *json, size_t len, char folder[HF_SAVE_FOLDER_MAX]) {
+    JsonTok toks[8];
+    char text[HF_SAVE_FOLDER_MAX + 16];
+    int n = json_parse(json, len, toks, 8), f;
+    folder[0] = 0;
+    if (n < 1 || toks[0].type != JT_OBJECT || (f = json_find(json, toks, 0, "folder")) < 0 ||
+        json_string(json, &toks[f], text, sizeof text) || !hf_update_folder_ok(text))
+        return -1;
+    snprintf(folder, HF_SAVE_FOLDER_MAX, "%s", text);
+    return 0;
 }
 
 /* ---- texts ---- */

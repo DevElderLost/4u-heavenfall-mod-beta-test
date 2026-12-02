@@ -34,7 +34,7 @@ EXT_START = 0x111E000
 # code. When the blocks outgrow it,
 # tools/build/build_code_space.py names the size to write and what to rebuild (the version maps' identity runs end
 # at the extension's variables' end). Its history:
-EXT_SIZE = 0x86000
+EXT_SIZE = 0x8F000
 PAGE = 0x1000                   # the extension grows by whole pages (the exheader counts .data in pages)
 # The extension's variables: pages after the extension, in
 # the file as zeros (zero at boot) and left read-write, since the bootstrap's range stops before them. A build that

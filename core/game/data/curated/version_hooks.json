@@ -9,10 +9,13 @@
      "versions": {"jpn_base": ["0xBE90DC", "0xE3A04000"]}},
     {"site": "0x69F854", "what": "FUN_0069f61c, the quest pouch: bl FUN_00c118f4 (MH4G's FUN_0067be2c, which keeps the item in r9)",
      "names": ["interface.item_marks.item_marks.SITES[3]", "interface.item_marks.item_marks.POUCH_SITE"],
-     "versions": {"jpn_base": ["0x67C090", "0xEB15B774"]}}
+     "versions": {"jpn_base": ["0x67C090", "0xEB15B774"]}},
+    {"site": "0x947C40", "what": "FUN_00947bf0, a large monster's maximum health (mode 1): b FUN_00934060 (MH4G's FUN_00924588 works the maximum out itself, int(the stat table's hp x the base), with no Caravan factor, stores it and leaves with pop {r4, r5, r6, pc}, r4 the monster)",
+     "names": ["gameplay.difficulty.difficulty.HEALTH_TAIL", "gameplay.difficulty.difficulty.ENEMY_MAX_HEALTH"],
+     "versions": {"jpn_base": ["0x924608", "0xE8BD8070"]}}
   ],
   "symbols": {
     "_doc": "GAME_SYMBOLS only the update's variant of a feature names: the version's own blocks never do (coverage \"variant\").",
-    "jpn_base": ["load_file", "empty_name"]
+    "jpn_base": ["load_file", "empty_name", "enemy_max_health"]
   }
 }

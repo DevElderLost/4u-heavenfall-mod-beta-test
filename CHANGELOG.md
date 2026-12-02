@@ -2,6 +2,27 @@
 
 What Heavenfall Beta gives you. The program's own changes are under "The program".
 
+## 0.3.2
+
+### Hunting
+- Solo HP (beta), in Mod Settings > Gameplay, gives monsters one-hunter health, part health and anger, and softer hits, when you hunt alone.
+
+### Android
+- The target camera's crosshair and the monster's icon stay together at every aspect ratio and HUD size.
+- Generic Bluetooth controllers whose right stick did nothing now turn the camera.
+
+### Layered Gear
+- Layered Gear bought before 0.3.1 is yours again: Felyne looks and weapons from Lance to Charge Blade.
+- Looks bought in 0.3.1 stay yours too; a few looks you never bought may also show as bought.
+
+### QoL
+- Every update keeps one copy of your save data, named after the version it replaced.
+- Meownster Hunters expeditions claimed from the Housekeeper also bring Foreign Scrap.
+- Mod Settings can skip the smith's forging scene after buying, on the weapon tree and Layered Gear too.
+
+### Cheats
+- The fast gathering cheat no longer leaves crouched gathering and carving without materials.
+
 ## 0.3.1
 
 ### Monster Hunter 4G

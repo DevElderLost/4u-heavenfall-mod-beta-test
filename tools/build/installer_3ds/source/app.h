@@ -49,7 +49,7 @@ typedef struct {
     char installed[48];           /* from its TMD version, "" when not installed */
     int installed_complete;       /* installed.json agrees and is not marked as cut */
     int save_pending;             /* installed.json: the first install's save copy was neither done nor declined */
-    char save_restore[18];        /* installed.json: the backup the removed title's save comes back from, "" none */
+    char save_restore[HF_SAVE_FOLDER_MAX];   /* installed.json: the backup the removed title's save comes back from, "" none */
     int layout;                   /* installed.json: 1 the old single title, 2 split; 0 no record */
     int game_installed;           /* the game data title (hf_game_title_id) is in the SD card's list */
     int game_complete;            /* installed.json: it was installed whole */
@@ -260,11 +260,15 @@ int saves_copy_flow(int quiet);
  * install or an update; `quiet`: nothing said while Heavenfall's extdata is not there yet. Not for Heavenfall Beta.
  * 1 when a hunter moved. */
 int saves_legacy_move(int quiet);
-/* The save of the edition's installed title copied to the card's backups (before an install removes the title). 0 when
- * done or when the title has no save yet; nonzero when the copy failed. */
-int saves_backup_installed(u64 title_id, char stamp[18]);
+/* The backup an update makes before it removes the title: one
+ * folder under saves/ named by the stamp and the version `replaced` (the record of the title being replaced, NULL when
+ * there is none) holds the title's save archive and the extdata files that hold the hunter's save, and the update
+ * backup before it goes. `folder` takes the name of the backup that holds the title's save, the one the restore around AM's
+ * removal brings back ("" when it holds none). 0 when done or when there is nothing to keep; nonzero when the backup
+ * failed (nothing is then removed). */
+int saves_backup_installed(u64 title_id, const HfInstalled *replaced, char folder[HF_SAVE_FOLDER_MAX]);
 /* After an install removed and put back the title: the raw save
- * file kept beside backup `stamp` written back at its place, then checked against the backup through FS. 0 when the
+ * file kept beside backup `stamp` (a folder: hf_save_folder_ok) written back at its place, then checked against the backup through FS. 0 when the
  * save is back as it was; nonzero when not (AM's new file is then written back: the game makes its save at its first
  * run, and saves_restore_flow brings the backup once it opens). */
 int saves_raw_restore(u64 title_id, const char *stamp);

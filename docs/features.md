@@ -67,7 +67,7 @@
 - It aims bowguns and the bow the same way, each at its own speed.
 - The D-pad turns the camera as in the original game.
 - In the game (START, third page, Mod Settings, Camera, Better Camera) you can turn it on or off, set **Max Speed** from x0.25 to x4 for the camera and the aims, and set **Acceleration** from 25% to 400%: how fast the turn reaches its speed and stops, relative to the speed.
-- It is on by default, with Max Speed x1 and Acceleration 100 %. Camera Speed (D-pad) no longer changes it.
+- It is on by default, with Max Speed x1 and Acceleration 100 %. D-pad Camera Speed no longer changes it.
 
 **Item wheel**
 
@@ -162,6 +162,7 @@
 - You can play MH4U in between; the extras are put back when you return. If an extra file cannot be written, the save is written whole instead and nothing is lost.
 - A save made with the earlier Beta (everything inside MH4U's files) is split the first time you save; the original is kept as a copy beside it.
 - The program copies your saves before every install or update (the "save_backups" folder of the program's own folder in your home).
+- Each update also keeps one copy of all your save data, named after the version it replaced; the next update replaces that copy with a new one, unless you moved, renamed or pinned it.
 - It needs the game's own files to build the mod (it is not made from a bare executable); without them the game keeps MH4U's plain save.
 
 **Layered Gear and the Wyporium**
@@ -176,6 +177,10 @@
 **A smaller HUD**
 
 - The HUD elements displayed over the game (clock, health, stamina, sharpness, item selector, minimap, talk windows during quests, etc.) can be scaled down, moving towards their respective corners. Available sizes are 90%, 80%, 70%, 60% and 50%. The default size is 70%.
+
+**Solo HP (beta)**
+
+- Turn it on in Mod Settings, the **Gameplay** group (START, third page); it is off at first and kept for each character. When you hunt alone, outside a multiplayer room (local or online), monsters in every quest but the Caravan's and the Expeditions get the health meant for one hunter in every rank. Their parts (staggers, breaks and tail cuts) follow that health and they get angry after the same share of it, and they hit softer in High and G rank. In a multiplayer room the game's own values stay.
 
 **Built-in cheats**
 

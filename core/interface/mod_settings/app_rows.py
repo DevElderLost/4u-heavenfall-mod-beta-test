@@ -19,7 +19,8 @@ from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import MOD_MAILBOX_SIZE
 from core.game.executable.code_space import Layout, load_layout
 from core.interface.mod_settings.mod_options import (
-    MAILBOX, MAX_OPTIONS, OPTION_IDS, ZONE_BYTES, default_value, load_options, option_half, page_gates, wide_options,
+    MAILBOX, MAILBOX_OPTIONS, OPTION_IDS, ZONE_BYTES, default_value, load_options, option_half, page_gates,
+    wide_options,
 )
 from core.interface.mod_settings.mod_settings import SCREENS, ModSettingsError, load_settings, load_zone
 from core.interface.mod_settings.mod_texts import load_texts, message_indices
@@ -36,7 +37,7 @@ MAILBOX_MAGIC = 0x424D4648      # "HFMB"
 MAILBOX_VERSION = 1
 MAILBOX_ZONE_AT = 8             # `zone`: the character's 48 bytes
 MAILBOX_ASKED_AT = 56           # `asked`: the app's table from here to the end
-MAILBOX_WHEEL = 6               # the wheel's fields, after the options' MAX_OPTIONS requests
+MAILBOX_WHEEL = 6               # the wheel's fields, after the options' MAILBOX_OPTIONS requests
 ZONE_SERIAL = 9                 # the zone's byte with the newest request applied (mod_mailbox.h ZONE_SERIAL)
 MAILBOX_SCREENS_AT = 176        # `screens`: the mod's screens the app counts as menus, written by the game (B235)
 SCREEN_HIRE_MENU = 1            # ... Hunters for Hire runs as a menu (mod_mailbox.h SCREEN_HIRE_MENU)
@@ -170,7 +171,8 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
                 made.update(help_off=text(keys[row["help_off"]]), help_needs=needs({"launcher": row["help_bits"]}))
             return made
         if "option" in row:
-            return option_row(row)
+            # a bit option (Solo HP (beta)) is out of the app's table of 52 requests: only the game's page has it
+            return option_row(row) if row["option"] < MAILBOX_OPTIONS else None
         if SCREENS[row["screen"]] == "radial_menu":
             return wheel_row(row)
         return None     # the aspect ratio's list (see the module's description)
@@ -184,7 +186,7 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
                      "mark": ZONE_SERIAL},
             "mailbox": {"address": layout.address(MAILBOX), "size": MOD_MAILBOX_SIZE, "magic": MAILBOX_MAGIC,
                         "version": MAILBOX_VERSION, "zone_at": MAILBOX_ZONE_AT, "asked_at": MAILBOX_ASKED_AT,
-                        "options": MAX_OPTIONS, "wheel": MAILBOX_WHEEL, "screens_at": MAILBOX_SCREENS_AT,
+                        "options": MAILBOX_OPTIONS, "wheel": MAILBOX_WHEEL, "screens_at": MAILBOX_SCREENS_AT,
                         "screens": {"hire_menu": SCREEN_HIRE_MENU}},
             "rows": rows}
 
@@ -206,7 +208,7 @@ def _signature(rows: list[dict]) -> int:
         if row["kind"] == "option":
             shape.append([row["option"], [value["en"] for value in row["values"]]])
         else:
-            shape += [[MAX_OPTIONS + field["field"], [value["en"] for value in field["values"]]]
+            shape += [[MAILBOX_OPTIONS + field["field"], [value["en"] for value in field["values"]]]
                       for field in row["fields"]]
     return zlib.crc32(json.dumps(sorted(shape), ensure_ascii=False).encode("utf-8"))
 

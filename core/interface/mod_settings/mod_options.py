@@ -3,7 +3,9 @@
 
 Each option has a list of values (curated mod_settings.json, `options`) and half a byte of the character's save zone
 (option_half; an option of more than MAX_VALUES values also a half of the spare byte, wide_options; the zone counts
-only with the magic and the mod's version). A
+only with the magic and the mod's version). The options from ZONE_OPTIONS on (is_bit_option: Solo HP (beta))
+keep a single bit of the zone's byte 7 instead, the item wheel's flags byte, whose bits 0-6 are the wheel's: a bit
+option has two values (Off first), and 0 in the bit is Off, whether chosen or not. A
 character with no choice, and the title screen, take the default the mod is installed with: the Settings field of the
 same name, what the player chose in the installer (it starts at gui_defaults.json's). An option with a `default` of its
 own in the curated file is the page's only: it has no Settings field, every edition's mod has it, and that value is its
@@ -63,6 +65,10 @@ VARIABLES = ("mod_options_state", "option_list_state")
 OPTION_IDS = {
     "cheat_3d_mode": 0, "cheat_no_bloom_dof": 1, "cheat_fps": 2, "cheat_fov": 3, "cheat_net_fix": 4,
     "cheat_raw_unbloat": 5, "touchless_target": 6, "hold_a": 7, "fast_text": 8,
+    # Quality of Life's Skip Forging Scene (Zarios' Skip Smithy Forging Animation, cheats/smithy_skip/; first a row of
+    # the Cheats group, with the same number and values): number 9, which no released
+    # version's list had (Heavenfall Beta 0.2.1 on: its half byte, 14's high one, is zero in every save made so far)
+    "cheat_smithy_skip": 9,
     "camera_speed": 10, "box_equipment": 11, "system_keyboard": 12, "skip_death_camera": 13, "damage_numbers": 14,
     "damage_numbers_other": 15, "damage_numbers_style": 16, "damage_numbers_size": 17, "damage_numbers_duration": 18,
     "modern_camera": 19,
@@ -101,6 +107,9 @@ OPTION_IDS = {
     "select_kick": 50,
     # The Cheats group's Advanced Quests that stop rotating, JamoMH's (cheats/quest_rotation/)
     "cheat_quest_rotation": 51,
+    # Solo HP (beta), Heavenfall Beta's Gameplay row (difficulty/solo_hp.py):
+    # a bit option, kept in one bit of the zone's byte 7 (BIT_OPTION_BYTE) because the zone's half bytes are all taken
+    "solo_hp": 52,
 }
 # The rows of a feature the installer chooses, which mean nothing without it: the row, the feature's Settings field
 # (or property)
@@ -121,7 +130,17 @@ LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED}
 # module, so the launcher's LAUNCHER_OFF_QOL takes it off with the module's options (patch_mod_options' `module`)
 WHEEL_ROW = "radial_menu"
 GATE_SIZE = 20                  # struct cheats_gate: two words of gated options, two of the module's, retry, `launcher`
-MAX_OPTIONS = 52                # the room (mod_options.c MOD_OPTIONS; mod_options_state.values): zone bytes 10-35
+MAX_OPTIONS = 53                # the numbers the code has room for (mod_options.c MOD_OPTIONS): the options of half a
+                                # byte (ZONE_OPTIONS, mod_options_state.values) and the bit options
+ZONE_OPTIONS = 52               # the options that keep half a byte of the zone: bytes 10-35
+# A bit option (mod_options.c BIT_BYTE, BIT_SHIFT, value_slot): its choice is one bit of the zone's byte 7, the item
+# wheel's flags (bits 0-6: radial_menu.py ZONE_ENABLED), bit 7 is Solo HP (beta)'s; its value is in
+# mod_options_state's bit_values (BIT_VALUES_AT, after the fields the hooks read by offset). The app's mailbox has no
+# request for it (MAILBOX_OPTIONS places: the installed app's table), so only the page sets it.
+BIT_OPTION_BYTE, BIT_OPTION_SHIFT = 7, 7
+BIT_VALUES_AT = 104
+NO_HALF = 0xFF                  # struct mod_option's half of a bit option
+MAILBOX_OPTIONS = 52            # the app's table of requests (mod_mailbox.h MAILBOX_OPTIONS): options 0 to 51
 MAX_VALUES = 15                 # a list of values (two pages): a value's place + 1 fits half a byte
 # A wide option, of more than MAX_VALUES values (the damage multipliers): its place + 1 keeps its high four bits in a
 # half of the zone's spare byte, after the options' bytes and before the item wheel's slots
@@ -177,8 +196,15 @@ def _words(code: bytes | bytearray, at: int) -> int:
 
 def option_half(number: int) -> int:
     """The save zone's half byte of option `number`: byte half // 2, its low half for an even number and its high half
-    for an odd one, holding the value's place + 1 (0: no choice yet)."""
+    for an odd one, holding the value's place + 1 (0: no choice yet). A bit option (ZONE_OPTIONS on) has none."""
+    if not 0 <= number < ZONE_OPTIONS:
+        raise ValueError(f"option {number} keeps no half byte of the zone (the room is 0-{ZONE_OPTIONS - 1})")
     return 2 * ZONE_FIRST_BYTE + number
+
+
+def is_bit_option(number: int) -> bool:
+    """The option keeps one bit of the zone's byte BIT_OPTION_BYTE (bit BIT_OPTION_SHIFT) instead of a half byte."""
+    return ZONE_OPTIONS <= number < MAX_OPTIONS
 
 
 def wide_options(path: Path = SETTINGS_FILE) -> dict[str, int]:
@@ -213,6 +239,8 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
         for text in (entry.get("name"), entry.get("help"), title, *(value.get("name") for value in values)):
             if text not in known:
                 raise ModOptionsError(f"mod_settings.json: {key}: no menu text {text!r}")
+        if is_bit_option(OPTION_IDS[key]) and len(values) != 2:
+            raise ModOptionsError(f"mod_settings.json: {key} keeps one bit of the zone: it has exactly two values")
         option = {"key": key, "name": entry["name"], "help": entry["help"], "title": title,
                   "values": [{"name": value["name"], "setting": value["setting"], "payload": _payload(key, value)}
                              for value in values]}
@@ -223,6 +251,8 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
         if "default" in entry:
             if not any(_same(value["setting"], entry["default"]) for value in values):
                 raise ModOptionsError(f"mod_settings.json: {key}: its default is none of its values' settings")
+            if is_bit_option(OPTION_IDS[key]) and not _same(values[0]["setting"], entry["default"]):
+                raise ModOptionsError(f"mod_settings.json: {key}: a bit option is Off (its first value) until chosen")
             option["default"] = entry["default"]
         options.append(option)
     if 1 + sum(len(option["values"]) for option in options) > VALUE_POOL:
@@ -341,11 +371,12 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
     names, payload = [0], [0] * PAYLOAD_WORDS
     for number in range(MAX_OPTIONS):
         option = by_id.get(number)
+        half = NO_HALF if is_bit_option(number) else option_half(number)
         if option is None:
-            data += struct.pack("<4B", 0, 0, 0, option_half(number))
+            data += struct.pack("<4B", 0, 0, 0, half)
             continue
         values = option["values"]
-        data += struct.pack("<4B", len(values), default_value(option, settings), len(names), option_half(number))
+        data += struct.pack("<4B", len(values), default_value(option, settings), len(names), half)
         names += [known[value["name"]] for value in values]
         payload += [word for value in values for word in value["payload"]]
     names += [0] * (VALUE_POOL - len(names))
@@ -403,6 +434,9 @@ def supports_option(code: bytes, key: str) -> bool:
     if key == "trap_remove":
         from core.gameplay.trap_remove.trap_remove import supports_trap_remove
         return supports_trap_remove(code)
+    if key == "solo_hp":
+        from core.gameplay.difficulty.solo_hp import supports_solo_hp
+        return supports_solo_hp(code)
     from core.interface.system_keyboard.system_keyboard import supports_system_keyboard
     from core.gameplay.death_camera_skip.death_camera_skip import supports_death_camera_skip
     from core.gameplay.modern_camera.modern_camera import supports_modern_camera
@@ -457,12 +491,14 @@ def _cheat_supports() -> dict[str, Any]:
     from core.cheats.map_skills.map_skills import CHEATS as MAP_SKILLS, supports_map_skills
     from core.cheats.quest_timers.quest_timers import CHEATS as QUEST_TIMERS, supports_quest_timers
     from core.cheats.quest_rotation.quest_rotation import CHEATS as QUEST_ROTATION, supports_quest_rotation
+    from core.cheats.smithy_skip.smithy_skip import CHEATS as SMITHY_SKIP, supports_smithy_skip
     from core.cheats.spirit_gauge.spirit_gauge import CHEATS as SPIRIT_GAUGE, supports_spirit_gauge
     return {**dict.fromkeys((FLEX_OPTION, WHETSTONE_OPTION), supports_action_cancel),
             **dict.fromkeys(MAP_SKILLS, supports_map_skills), **dict.fromkeys(QUEST_TIMERS, supports_quest_timers),
             **dict.fromkeys(DAMAGE_MULTIPLIERS, supports_damage_multipliers),
             **dict.fromkeys(GUARD_POINT, supports_guard_point), **dict.fromkeys(SPIRIT_GAUGE, supports_spirit_gauge),
             **dict.fromkeys(QUEST_ROTATION, supports_quest_rotation),
+            **dict.fromkeys(SMITHY_SKIP, supports_smithy_skip),
             ASPECT_ROW: lambda code: supports_aspect_ratio(code, menu=False)}
 
 
@@ -603,31 +639,38 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if "trap_remove" in available or "trap_remove" in built_in:     # a cheat row, or built in with no gate
         from core.gameplay.trap_remove.trap_remove import patch_trap_remove
         out = bytearray(patch_trap_remove(bytes(out), layout, gated="trap_remove" in available))
+    if "solo_hp" in available:      # a row of the page, no cheat: not behind Enable cheats or the launcher's flag
+        from core.gameplay.difficulty.solo_hp import patch_solo_hp
+        out = bytearray(patch_solo_hp(bytes(out), {"solo_hp": OPTION_IDS["solo_hp"]}, layout))
     return patch_cheats_options(bytes(out), available, layout)
 
 
 def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> bytes:
     """`code` with the hooks of the Cheats group's rows in `available` (a mod without `cheats_enabled` has none of them
-    there): each cheat reads its row's number in OPTION_IDS (core/cheats/gates.py). The extra aspect ratio's row has
-    no hook here: the aspect ratio's code reads it (cheats/aspect_ratio.py CHEAT_ROW)."""
+    there) and of Quality of Life's Skip Forging Scene (Zarios' code, kept in core/cheats/): each reads its row's number
+    in OPTION_IDS (core/cheats/gates.py). The extra aspect ratio's row has no hook here: the aspect ratio's code reads
+    it (cheats/aspect_ratio.py CHEAT_ROW)."""
     from core.cheats.action_cancel.action_cancel import FLEX_OPTION, NO_OPTION, WHETSTONE_OPTION, patch_action_cancel
     from core.cheats.damage_multipliers.damage_multipliers import patch_damage_multipliers
     from core.cheats.guard_point.guard_point import patch_guard_point
     from core.cheats.map_skills.map_skills import patch_map_skills
     from core.cheats.quest_timers.quest_timers import patch_quest_timers
     from core.cheats.quest_rotation.quest_rotation import patch_quest_rotation
+    from core.cheats.smithy_skip.smithy_skip import patch_smithy_skip
     from core.cheats.spirit_gauge.spirit_gauge import patch_spirit_gauge
     chosen = {key: OPTION_IDS[key] for key in available if key in OPTION_IDS}
     out = patch_map_skills(patch_quest_timers(code, chosen, layout), chosen, layout)
     out = patch_guard_point(patch_damage_multipliers(out, chosen, layout), chosen, layout)
     out = patch_quest_rotation(patch_spirit_gauge(out, chosen, layout), chosen, layout)
+    out = patch_smithy_skip(out, chosen, layout)
     if FLEX_OPTION in chosen or WHETSTONE_OPTION in chosen:
         out = patch_action_cancel(out, layout, (chosen.get(FLEX_OPTION, NO_OPTION),
                                                 chosen.get(WHETSTONE_OPTION, NO_OPTION)))
     return out
 
 
-__all__ = ["OPTION_IDS", "available_options", "built_in_options", "cheat_options", "cheats_retry", "default_value",
+__all__ = ["BIT_OPTION_BYTE", "BIT_OPTION_SHIFT", "MAILBOX_OPTIONS", "OPTION_IDS", "ZONE_OPTIONS",
+           "available_options", "built_in_options", "cheat_options", "cheats_retry", "default_value",
            "gate_data",
-           "load_options", "option_half", "options_data", "page_only_options", "patch_cheats_options",
+           "is_bit_option", "load_options", "option_half", "options_data", "page_only_options", "patch_cheats_options",
            "patch_mod_options", "raw_table", "supports_mod_options", "supports_option"]
