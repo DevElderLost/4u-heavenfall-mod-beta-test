@@ -13,7 +13,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### Layered Gear
 - Layered Gear bought before 0.3.1 is yours again: Felyne looks and weapons from Lance to Charge Blade.
-- Looks bought in 0.3.1 stay yours too; a few looks you never bought may also show as bought.
+- Looks bought in 0.3.1 stay yours too; most weapon and Felyne purchases also give one more look free.
 
 ### QoL
 - Every update keeps one copy of your save data, named after the version it replaced.
