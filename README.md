@@ -68,7 +68,7 @@ The full list is in **[what the mod adds](docs/features.md)**, and every change 
 
 - **Developed by:** popzol and BlitzWOLF.
 - **Cheats:** the field-of-view (FOV) code is by mikewii7, and the online fix is by Klark231. The visual and frame-rate cheats come from the Monster Hunter 4 Ultimate community.
-- **English translation of Monster Hunter 4G:** by Klark231, from his "MH4G English Patch" (v7), used with permission.
+- **English translation of Monster Hunter 4G:** by Klark231, from his "MH4G English Patch" (v7)
 - **Game data reference:** [Kiranico](https://mh4u.kiranico.com/).
 - **Damage numbers:** their features and options follow PurplefinNeptuna's Monster Hunter Generations Ultimate mod "Damage Numbers"; the digits are drawn from Open Sans (SIL Open Font License 1.1).
 - **World-style sharpness gauge:** by Jamo (JamoMH), from the mod "MH4U MH4G World Style Sharpness Indicator"
