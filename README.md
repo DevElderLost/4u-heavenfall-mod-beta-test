@@ -68,11 +68,13 @@ The full list is in **[what the mod adds](docs/features.md)**, and every change 
 
 - **Developed by:** popzol and BlitzWOLF.
 - **Cheats:** the field-of-view (FOV) code is by mikewii7, and the online fix is by Klark231. The visual and frame-rate cheats come from the Monster Hunter 4 Ultimate community.
-- **English translation of Monster Hunter 4G:** by Klark231, from his "MH4G English Patch" (v7), used with permission.
+- **English translation of Monster Hunter 4G:** by Klark231, from his "MH4G English Patch" (v7)
 - **Game data reference:** [Kiranico](https://mh4u.kiranico.com/).
 - **Damage numbers:** their features and options follow PurplefinNeptuna's Monster Hunter Generations Ultimate mod "Damage Numbers"; the digits are drawn from Open Sans (SIL Open Font License 1.1).
 - **World-style sharpness gauge:** by Jamo (JamoMH), from the mod "MH4U MH4G World Style Sharpness Indicator"
-- **Fixed Advanced Quests cheat:** by Jamo (JamoMH), from his codes "Quest Rotation Stabilizer" and "Advanced Quest Stabilizer"
+- **Fixed Advanced Quests cheat:** by Jamo (JamoMH), from his code "Quest Rotation Stabilizer / Advanced Quest Stabilizer"
+- **Skip Smithy Forging Animation:** by Zarios, from his codes "Skip Smithy forging animation" and "Restore Smithy forging animation"
+- **Long Sword Spirit Gauge (P3rd) cheat:** by QQ 207565704, ZiRan_ice and Caza_MH, from their codes "Long Sword Spirit Gauge MHP3rd Mod" (MH4U USA 1.1)
 - **Linux start script:** based on the one hndll56 contributed.
 
 **License:** [GNU General Public License v3.0 or later](LICENSE). Monster Hunter is a trademark of Capcom. This is an unofficial fan project, not affiliated with or endorsed by Capcom.

@@ -85,6 +85,11 @@ GAME void facility_help(u32 kind, u32 file, u32 message);              /* FUN_00
 GAME void hammer_scene(u32 scene, u32 kind);                           /* FUN_009d61e4 */
 GAME u32 hammer_scene_busy(u32 scene);                                 /* FUN_009bf778: not 0 once ended */
 GAME u32 hammer_kind(u32 obj);                                         /* FUN_00a92af0 */
+/* Mod Settings' row Skip Forging Scene: its byte of mod_options_state.values (interface/mod_settings/mod_options.c fills
+   it each frame; 0 when the mod has no such row). The tree is built only with Mod Settings (pipeline.py), and
+   patch_weapon_tree reserves the variable. */
+#define OPT_SMITHY_SKIP 9        /* mod_options.py OPTION_IDS cheat_smithy_skip */
+extern const volatile u8 mod_options_state[];
 GAME void smithy_panel(u32 obj, u32 shown, u32 zero);                  /* FUN_00296248 */
 GAME void smithy_panel_b(u32 obj, u32 shown, u32 zero);                /* FUN_0029e484 */
 GAME void smithy_panel_c(u32 obj, u32 shown);                          /* FUN_00a8e230 */
@@ -1392,14 +1397,17 @@ static void buy_refused(u32 obj, u8 *st)
 
 /* The smith's hammer scene, as FUN_009ca7e8's Yes asks for it before the purchase: the status view as at the entry,
    the preview closed, FUN_009d61e4 with the smith's kind (3 for the smith 'H', 2 when FUN_00a92af0, else 1). Both
-   ways start it on the tree, though the game's own upgrade has no scene. */
+   ways start it on the tree, though the game's own upgrade has no scene. With Mod Settings' Skip Forging Scene on, kind
+   0, as the row gives the Smithy's own purchases (cheats/smithy_skip/): no scene, FUN_009bf778 says it ended (B312). */
 static void scene_start(u32 obj, u8 *st)
 {
     status_reset(obj, st, 1);
     preview_close(obj);
     S->sub = T_SCENE_START;
     u32 kind;
-    if (*(u8 *)(*(u32 *)(*(u32 *)(st + ST_FORGER) + SMITH_STATUS) + SMITH_KIND) == SMITH_HAMMER)
+    if (mod_options_state[OPT_SMITHY_SKIP])
+        kind = 0;
+    else if (*(u8 *)(*(u32 *)(*(u32 *)(st + ST_FORGER) + SMITH_STATUS) + SMITH_KIND) == SMITH_HAMMER)
         kind = 3;
     else
         kind = hammer_kind(obj) ? 2 : 1;

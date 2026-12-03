@@ -503,8 +503,11 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                     patched = felyne_pack.patch_executable(patched, felyne_looks_pack.needs)
                 # the page's Layered Gear row (its place: the block reads that value) shows or hides the looks
                 switch = OPTION_IDS["layered_looks"] if in_menu and "layered_looks" in menu_options else None
+                # ... and Skip Forging Scene's row: a purchase on its screens then plays no smith's scene (B312)
+                skip = OPTION_IDS["cheat_smithy_skip"] if in_menu and "cheat_smithy_skip" in menu_options else None
                 patched = patch_layered_equipment(patched, gen=gen_looks, felynes=felynes, item_ids=item_ids,
-                                                  by_rank=settings.layered_by_rank, switch=switch, launcher=launcher)
+                                                  by_rank=settings.layered_by_rank, switch=switch, launcher=launcher,
+                                                  smithy_skip=skip)
                 if materials and materials.expedition:
                     # the run has XX's looks, so it has the foreign scraps: each Meownster Hunters expedition
                     # brings one more

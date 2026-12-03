@@ -806,7 +806,14 @@ static void field_join(u8 *plain, const u8 *image, const struct field *f, struct
         } else if (f->rule == HF_EXTRAS_OR) {
             ours = f->check_size ? le(mine + f->check_at, f->check_size) : 0;
             its = f->check_size ? le(theirs + f->check_at, f->check_size) : 0;
-            if (ours != 0 && its != 0 && ours != its) {
+            if (ours != 0 && its != 0 && ours != its &&
+                ((ours == HF_EXTRAS_OWNED_WRITTEN && its == HF_EXTRAS_OWNED_FIXED) ||
+                 (ours == HF_EXTRAS_OWNED_FIXED && its == HF_EXTRAS_OWNED_WRITTEN))) {
+                for (i = 0; i < f->size; i++)       /* both, marked as written: the game fixes it at the load (B304) */
+                    mine[i] |= theirs[i];
+                for (i = 0; i < f->check_size; i++)
+                    mine[f->check_at + i] = (u8)(HF_EXTRAS_OWNED_WRITTEN >> (8 * i));
+            } else if (ours != 0 && its != 0 && ours != its) {
                 if (its > ours)
                     copy(mine, theirs, f->size);    /* another layout: the later one's whole, never mixed */
             } else {

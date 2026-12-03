@@ -243,9 +243,9 @@ ASPECT_LIST_DATA_SIZE = 28
 # touch_rows_data (the rows' texts, the wait, the switch's button) and struct touch_rows_state
 TOUCH_ROWS_DATA_SIZE = 24
 TOUCH_ROWS_STATE_SIZE = 62
-# mod_options.c: the header, 52 options, a pool of 256 values, the Cheats group's gate (struct cheats_gate, with the
-# launcher's module), the two wide options' second halves (struct wide_option)
-MOD_OPTIONS_DATA_SIZE = 16 + 52 * 4 + 256 * (2 + 8) + 20 + 4
+# mod_options.c: the header, 53 options (52 of half a byte, a bit option), a pool of 256 values, the Cheats group's
+# gate (struct cheats_gate, with the launcher's module), the two wide options' second halves (struct wide_option)
+MOD_OPTIONS_DATA_SIZE = 16 + 53 * 4 + 256 * (2 + 8) + 20 + 4
 # HUD Layout (interface/hud_elements/): struct hud_data (the 32 wrappers' hashes, the
 # visible pixels, the sizes and moves, eight elements of 32 bytes) and struct hud_state (the owner, the editor, the
 # choices)
@@ -370,6 +370,23 @@ SKILL_MEMO_STATE_SIZE = 8 + SKILL_MEMO_SLOTS * 288
 # and the quest pouch's item mark in a version whose functions differ from the update's. After the skill memo, so that
 # they move no other product block (a run of another version never places them), and before a probe's diagnostics
 MH4G_LAYOUTS = "mh4g_layouts"
+# The cheat Skip Smithy Forging Animation, Zarios' (cheats/smithy_skip/smithy_skip.py): after the
+# MH4G layouts, so that it moves no other product block, and before a probe's diagnostics
+SMITHY_SKIP = "cheat_smithy_skip"
+SMITHY_SKIP_DATA_SIZE = 4
+# FUN_00922d1c's exit, shared (gameplay/monster_phases/rage_exit.py): the monster phases' speed and the Difficulty
+# overhaul's attack each take a slot of its
+# table of calls. After Skip Smithy Forging Animation, so that it moves no other product block, and before a probe's
+# diagnostics
+RAGE_EXIT = "rage_exit"
+RAGE_EXIT_SLOTS = 2             # rage_exit.py PHASES, DIFFICULTY
+# The Difficulty overhaul (gameplay/difficulty/difficulty.py):
+# after the shared exit, so that it moves no other product block, and before a probe's diagnostics. Its data block's
+# size is data.DATA_SIZE; its state (difficulty.c struct difficulty_state, the quest's snapshot) is in the extension's
+# variables
+DIFFICULTY = "difficulty"
+DIFFICULTY_MARKS = 16           # the large monsters whose health it scaled that the state remembers (difficulty.c)
+DIFFICULTY_STATE_SIZE = 12 + 12 * DIFFICULTY_MARKS
 # Heavenfall Beta's sidecars (save/beta_sidecar.py): the four sites' stubs and
 # the C with the extras core; its state (struct state in beta_sidecar.c: the slots, the request, the log) and its two
 # card images are in the extension's variables, after every variable of the full mod (a full mod's file stops before
@@ -547,7 +564,8 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                    MOD_SETTINGS, SPLIT_ROMFS, ASPECT_RATIO, WEAPON_TREE, NEW_MAP, BOLTREAVER_PULL, MISTY_FOG_DEBUG,
                    RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, BETA_SIDECAR,
                    GUARD_POINT, AUTOTARGET, TRAP_REMOVE, SPIRIT_GAUGE, QUEST_ROTATION, SKILL_MEMO, MH4G_LAYOUTS,
-                   TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
+                   SMITHY_SKIP, RAGE_EXIT, DIFFICULTY, TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
+    from core.gameplay.difficulty.data import DATA_SIZE as DIFFICULTY_DATA_SIZE, FLOOR_MAX as DIFFICULTY_FLOOR_MAX
     specs = (
     # Makes the extension executable at the game's entry; placed with the first block in "ext"
     # (code_space.Layout.extend).
@@ -1257,6 +1275,29 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="the quest counter's list of Advanced Quests (town)"),
     BlockSpec("quest_rotation_data", QUEST_ROTATION, size=QUEST_ROTATION_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the quest counter's list of Advanced Quests (town)"),
+    # Skip Smithy Forging Animation: the four calls' stub, the C that asks the row and the row's option
+    # (smithy_skip.py smithy_skip_data)
+    BlockSpec("smithy_skip_stub", SMITHY_SKIP, "cheats/smithy_skip/smithy_skip_stub.s", region="ext",
+              scene=RESIDENT, resident="the Smithy's purchases (town)"),
+    BlockSpec("smithy_skip", SMITHY_SKIP, "cheats/smithy_skip/smithy_skip.c", region="ext",
+              scene=RESIDENT, resident="the Smithy's purchases (town)"),
+    BlockSpec("smithy_skip_data", SMITHY_SKIP, size=SMITHY_SKIP_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="the Smithy's purchases (town)"),
+    # FUN_00922d1c's exit, shared: the stub that calls each slot's function and its table of calls (rage_exit.py)
+    BlockSpec("rage_exit", RAGE_EXIT, "gameplay/monster_phases/rage_exit.s", region="ext", scene=QUEST),
+    BlockSpec("rage_exit_calls", RAGE_EXIT, size=4 * RAGE_EXIT_SLOTS, region="ext", scene=QUEST),
+    # The Difficulty overhaul: the hooks' stubs (every version's; the large monster's health of the update and the base
+    # games, MH4G's own), the C and the data block of the tuning (data.py pack_data)
+    BlockSpec("difficulty_stub", DIFFICULTY, "gameplay/difficulty/difficulty_stub.s", region="ext", scene=QUEST),
+    BlockSpec("difficulty_health_stub", DIFFICULTY, "gameplay/difficulty/difficulty_health.s", region="ext",
+              scene=QUEST),
+    BlockSpec("difficulty_health_stub_g", DIFFICULTY, "gameplay/difficulty/difficulty_health_g.s", region="ext",
+              scene=QUEST),
+    BlockSpec("difficulty", DIFFICULTY, "gameplay/difficulty/difficulty.c", region="ext",
+              defines=(f"FLOOR_MAX={DIFFICULTY_FLOOR_MAX}", f"DATA_SIZE={DIFFICULTY_DATA_SIZE}",
+                       f"STATE_SIZE={DIFFICULTY_STATE_SIZE}", f"MARKS={DIFFICULTY_MARKS}"),
+              scene=QUEST),
+    BlockSpec("difficulty_data", DIFFICULTY, size=DIFFICULTY_DATA_SIZE, region="ext", values=True, scene=QUEST),
     # The skills of a set kept: FUN_00282d38's call of FUN_002f304c (skill_memo.py)
     BlockSpec("skill_memo", SKILL_MEMO, "interface/weapon_tree/skill_memo.c", region="ext",
               scene=RESIDENT, resident="a set's status, in every scene's equipment and status screens"),
@@ -1372,7 +1413,7 @@ VARIABLES = (
     VariableSpec("option_list_state", MOD_SETTINGS, 4),
     # HUD Layout's choices, their owner and the editor (hud_elements.h struct hud_state); patch_hud_elements reserves it
     VariableSpec("hud_elements_state", MOD_SETTINGS, HUD_ELEMENTS_STATE_SIZE, region="ext_vars"),
-    VariableSpec("mod_options_state", MOD_SETTINGS, 104, region="ext_vars"),
+    VariableSpec("mod_options_state", MOD_SETTINGS, 108, region="ext_vars"),
     VariableSpec("appearance_peek_state", MOD_SETTINGS, 4, region="ext_vars"),   # appearance_peek.c struct peek_state
     # touch_rows.c struct touch_rows_state: the page's line table, its touch rows, a panel's list, the pick waiting for
     # the menu to close
@@ -1586,12 +1627,17 @@ VARIABLES = (
     VariableSpec("mod_mailbox", MOD_MAILBOX, MOD_MAILBOX_SIZE, region="ext_vars"),
     # damage_multipliers.c: what the hunter's last losses left below one point (a float)
     VariableSpec("damage_taken_carry", DAMAGE_MULTIPLIERS, 4, region="ext_vars"),
+    # damage_multipliers.c: the factor of the hit whose damage types FUN_00be9c64 is counting (a float, 0: none)
+    VariableSpec("damage_type_factor", DAMAGE_MULTIPLIERS, 4, region="ext_vars"),
     # Remove Traps' removal in flight, from A to the trap setting's frame 190 (trap_remove.c struct trap_remove_state);
     # patch_trap_remove reserves it
     VariableSpec("trap_remove_state", TRAP_REMOVE, TRAP_REMOVE_STATE_SIZE, region="ext_vars"),
     # The skills of the last sets and the slots' lock (skill_memo.c struct skill_memo_state); place_skill_memo
     # reserves it
     VariableSpec("skill_memo_state", SKILL_MEMO, SKILL_MEMO_STATE_SIZE, region="ext_vars"),
+    # The Difficulty overhaul's snapshot of the quest (difficulty.c struct difficulty_state); patch_difficulty reserves
+    # it
+    VariableSpec("difficulty_state", DIFFICULTY, DIFFICULTY_STATE_SIZE, region="ext_vars"),
     # The debug fog control's steps and live text (a diagnostics file's only), after every other variable
     VariableSpec("misty_fog_debug_state", MISTY_FOG_DEBUG, FOG_DEBUG_STATE_SIZE, region="ext_vars"),
     # The diagnostics rings (diagnostics/trio_diag.c struct trio_log; a diagnostics file's only), after the others
@@ -3155,10 +3201,11 @@ GAME_SYMBOLS |= {
     "quest_list_roll_skip": 0xA19964,       # the roll's branch's target: the pool's quest is left out
 }
 
-# The damage multipliers (cheats/damage_multipliers/damage_multipliers_stub.s): the call their dealt hook replaces and
+# The damage multipliers (cheats/damage_multipliers/damage_multipliers_stub.s): the calls their dealt hooks replace and
 # the health change past the words their taken hook keeps
 GAME_SYMBOLS |= {
     "monster_damage_rate": 0x92BF98,    # FUN_0092bf98(uEnemy, total, flag, 1): a hit's final damage, the monster's rate
+    "enemy_hit_type": 0x930518,         # FUN_00930518(uEnemy, region, type, value, value2, flag): a type's counters
     "hunter_health_body": 0xB6B4C4,     # FUN_00b6b4bc(hunter, change), the hunter's health change, past its first two
 }
 
@@ -3256,4 +3303,15 @@ GAME_SYMBOLS |= {
 # game's call it makes for a set it has not kept
 GAME_SYMBOLS |= {
     "set_skills": 0x2F304C,     # FUN_002f304c(manager, pieces, ids, points, kinds): the active skills of seven pieces
+}
+
+# The Difficulty overhaul (gameplay/difficulty/difficulty.c, difficulty_stub.s, difficulty_health.s): the large
+# monster's maximum health its hook calls (the update's
+# and the base games'; MH4G has no such function: curated/version_hooks.json), the quest manager's readers its snapshot
+# asks and the quest scene's setup call its hook replaces
+GAME_SYMBOLS |= {
+    "enemy_max_health": 0x934060,   # FUN_00934060(monster, base): em+0x3EC = base x the hp record (Caravan x0.8, 0.9)
+    "quest_header": 0x69DCC4,       # FUN_0069dcc4(qm): the loaded quest's header (+0x22 stars, +0x24 map), 0 for none
+    "quest_is_guild": 0x6A2664,     # FUN_006a2664(qm, id): 1 for the Guild Quest ids (45100-45109, 45200-45215)
+    "quest_scene_copy": 0x6A92D0,   # FUN_006a92d0(qm): the quest scene's setup copies the loaded quest's words
 }

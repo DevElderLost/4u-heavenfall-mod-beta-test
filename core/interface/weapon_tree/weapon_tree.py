@@ -42,6 +42,7 @@ from core.interface.weapon_tree.skill_memo import place_skill_memo, supports_ski
 from core.interface.weapon_tree.tree_texts import CAPS_SOURCES, CHOICE, MAKESHOP_FILE, MESSAGE_BASE, message_index
 
 CODE, DATA, STATE, PRELOAD = "weapon_tree", "weapon_tree_data", "weapon_tree_state", "weapon_tree_preload"
+OPTIONS_STATE = "mod_options_state"  # Mod Settings' values, which the tree reads (Skip Forging Scene)
 SETTINGS_PATH = CURATED_DIR / "weapon_tree.json"
 
 # FUN_009ad59c, the Smithy: its state jump table (12 words; state 7's is the switch's end, as no code sets state 7) and
@@ -210,6 +211,7 @@ def patch_weapon_tree(code: bytes, layout: Layout | None = None, message_base: i
     layout.place(out, DATA, data_block(settings, message_base))
     layout.reserve(out, STATE)
     layout.reserve(out, PRELOAD)
+    layout.reserve(out, OPTIONS_STATE)      # Skip Forging Scene's value (weapon_tree.c scene_start)
     struct.pack_into("<I", out, SMITHY_STATES + 4 * TREE_STATE - BASE_ADDRESS,
                      layout.symbol(CODE, "weapon_tree_smithy_update"))
     entry, upgrade = ((layout.symbol("mod_options_stub", gate) for gate in ("gate_smithy_view", "gate_smithy_upgrade"))

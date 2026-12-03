@@ -42,7 +42,12 @@ typedef int s32;
 #include "mod_mailbox.h"
 #include "../radial_menu/radial_choices.h"
 
-#define MOD_OPTIONS 52        /* mod_options.py MAX_OPTIONS */
+#define MOD_OPTIONS 53        /* mod_options.py MAX_OPTIONS */
+#define ZONE_OPTIONS 52         /* mod_options.py ZONE_OPTIONS: the options that keep half a byte of the zone; the next
+                                   ones are bit options, whose value is in mod_options_state.bit_values */
+#define BIT_BYTE 7              /* mod_options.py BIT_OPTION_BYTE, BIT_OPTION_SHIFT: the bit option's place, the item wheel's
+                                   flags byte's high bit (the wheel keeps bits 0-6); 0 no choice or Off, 1 On */
+#define BIT_SHIFT 7
 #define MOD_POOL 256            /* mod_options.py VALUE_POOL: the values of all the options; the first is none */
 #define MOD_WIDE 2              /* mod_options.py WIDE_HALVES: the halves of the zone's spare byte */
 #define NO_WIDE 0xFF            /* mod_options.py NO_WIDE */
@@ -53,6 +58,8 @@ typedef int s32;
    28 on is the Cheats group, whose own code reads its ids from its data block) */
 enum {
     OPT_3D, OPT_BLOOM, OPT_FPS, OPT_FOV, OPT_NET, OPT_RAW, OPT_LOCK, OPT_HOLD_A, OPT_FAST_TEXT,
+    OPT_SMITHY_SKIP,                /* read by cheats/smithy_skip/smithy_skip.c through mod_option_value, and in
+                                       mod_options_state by the weapon tree and Layered Gear's purchases */
     OPT_CAMERA = 10, OPT_BOX, OPT_KEYBOARD, OPT_DEATH_CAMERA, OPT_DAMAGE_NUMBERS, OPT_DAMAGE_OTHER, OPT_DAMAGE_STYLE,
     OPT_DAMAGE_SIZE, OPT_DAMAGE_DURATION, OPT_MODERN_CAMERA, OPT_HORN_SONGS, OPT_INTRO_SKIP,
     OPT_CAMERA_MAX, OPT_CAMERA_ACCEL, OPT_HORN_COLOUR, OPT_DISTANCE, OPT_SMITHY_VIEW,
@@ -65,7 +72,8 @@ enum {
     OPT_ITEM_BAR_HIDE = 48,         /* read by mod_options_stub.s mod_item_bar_mode */
     OPT_LS_SPIRIT_GAUGE = 49,
     OPT_SELECT_KICK = 50,           /* read by gameplay/select_kick/select_kick.c from its own byte */
-    OPT_QUEST_ROTATION = 51
+    OPT_QUEST_ROTATION = 51,
+    OPT_SOLO_HP = 52                /* a bit option (Solo HP (beta)); read by gameplay/difficulty/difficulty.c through mod_option_value */
 };
 
 #define SLOT_3D 0               /* mod_options_state.saved: the game's word an option overwrites */
@@ -81,8 +89,10 @@ struct mod_option {             /* mod_options.py options_data */
     u8 count;                   /* its values; 0: the mod does not have the option */
     u8 default_value;           /* the place the mod was installed with */
     u8 first;                   /* its first value in the pool (0, the none value, without the option) */
-    u8 half;                    /* its half byte of the save zone: byte half / 2, the high half when odd */
+    u8 half;                    /* its half byte of the save zone: byte half / 2, the high half when odd; NO_HALF for a
+                                   bit option */
 };
+#define NO_HALF 0xFF            /* mod_options.py NO_HALF */
 
 /* The Cheats group's gate (mod_options.py cheats_gate): a 3DS title has the
  * group's rows and hooks, but they show and act only once the launcher's flag file allows them. All zeros in every
@@ -130,7 +140,7 @@ struct cheats_allowed {         /* blocks.py: the variable cheats_allowed (a tit
 _Static_assert(sizeof(struct cheats_allowed) == 12, "blocks.py CHEATS_ALLOWED_SIZE");
 
 struct mod_options_state {      /* mod_options_stub.s has the offsets */
-    u8 values[MOD_OPTIONS];     /* 0: each option's value this frame */
+    u8 values[ZONE_OPTIONS];    /* 0: the value of each option of half a byte this frame (a bit option's: bit_values) */
     u16 net_waits;              /* 52: the online waits (frames, polls; mod_options.py NET_LIMIT) */
     u16 net_polls;              /* 54 */
     u32 fov_one;                /* 56: the camera's literal in the reset case with the flags "not equal", and the other */
@@ -147,6 +157,8 @@ struct mod_options_state {      /* mod_options_stub.s has the offsets */
     u32 camera_rest;            /* 92: the camera's resting distance (FUN_00bfff70; a float, 0 the game's 490) */
     u32 camera_event;           /* 96: an event's zoom-out (FUN_00c056d4; 0 the game's 630) */
     u32 camera_state;           /* 100: the distance in a state of the hunter (FUN_00c009ac; 0 the game's 300) */
+    u8 bit_values[4];           /* 104: the value of each bit option (option ZONE_OPTIONS + n), after the fields the
+                                   hooks read by offset, which stay where they were */
 };
 
 _Static_assert(__builtin_offsetof(struct mod_options_state, values) == 0, "equipment/layered/layered_switch.c reads values[]");
@@ -163,7 +175,9 @@ _Static_assert(__builtin_offsetof(struct mod_options_state, frame) == 91, "moder
 _Static_assert(__builtin_offsetof(struct mod_options_state, camera_rest) == 92, "mod_options_stub.s CAMERA_REST");
 _Static_assert(__builtin_offsetof(struct mod_options_state, camera_event) == 96, "mod_options_stub.s CAMERA_EVENT");
 _Static_assert(__builtin_offsetof(struct mod_options_state, camera_state) == 100, "mod_options_stub.s CAMERA_STATE");
-_Static_assert(sizeof(struct mod_options_state) <= 104, "blocks.py: the variable mod_options_state");
+_Static_assert(__builtin_offsetof(struct mod_options_state, bit_values) == 104, "mod_options.py BIT_VALUES_AT");
+_Static_assert(MOD_OPTIONS - ZONE_OPTIONS <= 4, "mod_options_state.bit_values");
+_Static_assert(sizeof(struct mod_options_state) <= 108, "blocks.py: the variable mod_options_state");
 
 extern const struct mod_options_data mod_options_data;
 extern struct mod_options_state mod_options_state;
@@ -264,6 +278,28 @@ static int high_half(int id)
     return -1;
 }
 
+/* Where the value of option `id` is held this frame: values[] for an option of half a byte, bit_values[] for a bit
+ * option */
+static u8 *value_slot(int id)
+{
+    return id < ZONE_OPTIONS ? &mod_options_state.values[id] : &mod_options_state.bit_values[id - ZONE_OPTIONS];
+}
+
+/* The character's choice of option `id` in the zone, the place + 1 (0: no choice yet). A bit option's is 2 (On) while
+ * its bit is set, else 0: Off and no choice are the same, and it is Off by default */
+static int choice_of(const u8 *zone, int id)
+{
+    int chosen, high;
+
+    if (id >= ZONE_OPTIONS)
+        return zone[BIT_BYTE] >> BIT_SHIFT & 1 ? 2 : 0;
+    chosen = half_of(zone, mod_options_data.options[id].half);
+    high = high_half(id);
+    if (high >= 0)
+        chosen |= half_of(zone, high) << 4;
+    return chosen;
+}
+
 /* The value of an option: the character's choice, else the default; the forced value while there is one (the choice
  * stays in the zone) */
 static int value_of(int id)
@@ -278,10 +314,8 @@ static int value_of(int id)
     if (forced >= 0)
         return forced;
     if (zone_ours(zone)) {
-        int chosen = half_of(zone, option->half), high = high_half(id);
+        int chosen = choice_of(zone, id);
 
-        if (high >= 0)
-            chosen |= half_of(zone, high) << 4;
         if (chosen != 0 && chosen <= option->count)
             return chosen - 1;
     }
@@ -290,7 +324,7 @@ static int value_of(int id)
 
 int mod_option_value(int id)
 {
-    return mod_options_state.values[id];
+    return *value_slot(id);
 }
 
 int mod_option_count(int id)
@@ -302,7 +336,7 @@ int mod_option_count(int id)
  * option the mod does not have */
 const u32 *mod_option_payload(int id)
 {
-    return mod_options_data.payload[mod_options_data.options[id].first + mod_options_state.values[id]];
+    return mod_options_data.payload[mod_options_data.options[id].first + *value_slot(id)];
 }
 
 int mod_option_name(int id, int value)
@@ -322,7 +356,7 @@ void mod_option_choose(int id, int value)
 {
     const struct mod_option *option = &mod_options_data.options[id];
     u8 *zone = save_zone();
-    int word, high = high_half(id), forced;
+    int word, high = id < ZONE_OPTIONS ? high_half(id) : -1, forced;
 
     if (zone == 0)
         return;
@@ -332,11 +366,15 @@ void mod_option_choose(int id, int value)
         *(u32 *)zone = mod_options_data.magic;
         *(u16 *)(zone + ZONE_VERSION) = mod_options_data.version;
     }
-    set_half(zone, option->half, value + 1);
-    if (high >= 0)
-        set_half(zone, high, (value + 1) >> 4);
+    if (id >= ZONE_OPTIONS) {       /* one bit; the byte's other bits are the item wheel's */
+        zone[BIT_BYTE] = (zone[BIT_BYTE] & ~(1u << BIT_SHIFT)) | (value != 0) << BIT_SHIFT;
+    } else {
+        set_half(zone, option->half, value + 1);
+        if (high >= 0)
+            set_half(zone, high, (value + 1) >> 4);
+    }
     forced = forced_value(id);
-    mod_options_state.values[id] = forced >= 0 ? forced : value;    /* the cheats' gate and the launcher's module */
+    *value_slot(id) = forced >= 0 ? forced : value;    /* the cheats' gate and the launcher's module */
 }
 
 /* A word of one of the game's objects: written while the option is on, the game's own put back when it goes off */
@@ -493,7 +531,7 @@ u32 mod_new_game(u32 save, u32 profile)
 /* ---- Mod Settings in the app (an Android build's: mod_mailbox.h)
 ------------------------------------------------------------------------------------------------------------ */
 
-_Static_assert(MAILBOX_OPTIONS == MOD_OPTIONS && MAILBOX_ZONE == ZONE_WORDS * 4, "mod_mailbox.h");
+_Static_assert(MAILBOX_OPTIONS <= ZONE_OPTIONS && MAILBOX_ZONE == ZONE_WORDS * 4, "mod_mailbox.h");
 _Static_assert(ZONE_SERIAL == 9, "the byte before the options' halves (curated mod_settings.json save_zone)");
 _Static_assert(CHOOSE_TEXT == CHOOSE_POSITION + MAILBOX_WHEEL - 1, "radial_choices.h: the wheel's fields in a row");
 
@@ -530,7 +568,7 @@ static void mailbox_apply(u8 *zone)
     if (box->asked != MAILBOX_ASKED || box->asked_version != MAILBOX_VERSION || newest == 0 || mark == newest ||
         mod_settings_open())
         return;
-    for (id = 0; id < MOD_OPTIONS; id++) {
+    for (id = 0; id < MAILBOX_OPTIONS; id++) {      /* (a bit option is out of the app's table: only the page sets it) */
         u32 code = box->code[id];
 
         if (code != 0 && code <= mod_options_data.options[id].count && asked_since(box->at[id], mark, newest))
@@ -580,7 +618,7 @@ void mod_frame(void)
     launcher_frame();
     mailbox_frame();
     for (id = 0; id < MOD_OPTIONS; id++)
-        state->values[id] = value_of(id);
+        *value_slot(id) = value_of(id);
     write_word(gx_main, DISPLAY_MODE, state->values[OPT_3D] != 0, payload_of(OPT_3D)[0], SLOT_3D, 0);
     write_word(game_main, FRAME_RATE, state->values[OPT_FPS] != 0,
                frame_rate_word(payload_of(OPT_FPS)[0], state->values[OPT_FPS] != 0), SLOT_FPS, 0);

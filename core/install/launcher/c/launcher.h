@@ -55,6 +55,12 @@ int hf_cia_launcher_version(const uint8_t *head, size_t len, char *out, size_t c
  * ("sdmc:/", a name before ".3dsx", any case), never a folder, another device, a ".." step, Nintendo 3DS/ or luma/. */
 int hf_own_3dsx_ok(const char *path);
 
+/* A backup's folder under saves/ (hf_save_folder_ok): "YYYY-MM-DD_HHMMSS", or an update's, which names the version it was
+ * taken from, "YYYY-MM-DD_HHMMSS_v<tag>" (hf_save_folder_update; the tag is the version made safe for a path, at most
+ * HF_UPDATE_TAG_MAX letters). */
+#define HF_UPDATE_TAG_MAX 24
+#define HF_SAVE_FOLDER_MAX (17 + 2 + HF_UPDATE_TAG_MAX + 1)
+
 /* ---- the installed record, sdmc:/3ds/heavenfall/<slug>/installed.json ---- */
 
 typedef struct {
@@ -71,7 +77,7 @@ typedef struct {
                            set may name another printing of the game whose files were checked equal at the install.
                            Without: the dump whose files were found to differ from this version's XX set (not tried
                            again until a new version: hf_xx_came). "" none */
-    char save_restore[18];  /* the save backup (saves/<stamp>, hf_save_stamp_ok) the title's save must come back from:
+    char save_restore[HF_SAVE_FOLDER_MAX];  /* the save backup (saves/<folder>, hf_save_folder_ok) the title's save must come back from:
                                written before an install removes the title (its save goes with it), cleared once the
                                save is back; "" none */
     int cheats;         /* read only: the title was built from a cheats set (0.2.1), for the migration to the cheats file
@@ -159,9 +165,31 @@ int hf_path_save_backup(const char *slug, int which, int year, int month, int da
 int hf_save_stamp(int year, int month, int day, int hour, int minute, int second, char out[18]);
 /* 1 when `s` is such a stamp: digits where the stamp has them, nothing more. */
 int hf_save_stamp_ok(const char *s);
-/* .../saves/<stamp>/original or /heavenfall (hf_path_save_backup by its stamp). */
+/* The paths of an update's backup; `folder` is
+ * hf_save_folder_ok and, but for the pointer, an update's (a tag after the stamp). -1 and "" otherwise.
+ * dir: .../saves/<folder>; marker: its update_backup.json; pointer: sdmc:/3ds/heavenfall/<slug>/update_backup.json, the
+ * folder the last update made; file: .../saves/<folder>/extdata/<id as 8 hex digits>/<name> (hf_update_name_ok). */
+int hf_path_update_dir(const char *slug, const char *folder, char *out, size_t cap);
+int hf_path_update_marker(const char *slug, const char *folder, char *out, size_t cap);
+int hf_path_update_pointer(const char *slug, char *out, size_t cap);
+int hf_path_update_file(const char *slug, const char *folder, uint32_t id, const char *name, char *out, size_t cap);
+/* 1 when `folder` is an update's: hf_save_folder_ok with the version's tag after the stamp. */
+int hf_update_folder_ok(const char *folder);
+/* 1 when `name` is a file name of an extdata the backup may keep: 1 to 15 letters of [A-Za-z0-9._-]. */
+int hf_update_name_ok(const char *name);
+
+/* 1 when `s` is a backup's folder: a stamp (hf_save_stamp_ok), or a stamp, "_v" and 1 to HF_UPDATE_TAG_MAX letters of
+ * [A-Za-z0-9.-] (what hf_update_tag makes). Nothing else is ever put into a path. */
+int hf_save_folder_ok(const char *s);
+/* A version made safe for a folder's name: letters, digits, '.' and '-' kept, any other letter '-', cut at
+ * HF_UPDATE_TAG_MAX; "unknown" for NULL or a version with nothing in it. `out` takes HF_UPDATE_TAG_MAX + 1. */
+void hf_update_tag(const char *version, char out[HF_UPDATE_TAG_MAX + 1]);
+/* The folder an update's backup takes: `stamp` (hf_save_stamp_ok) + "_v" + hf_update_tag(version). 0, or -1 (and "") for
+ * a bad stamp. */
+int hf_save_folder_update(const char *stamp, const char *version, char out[HF_SAVE_FOLDER_MAX]);
+/* .../saves/<folder>/original or /heavenfall (hf_path_save_backup by its stamp). `stamp` is a folder (hf_save_folder_ok). */
 int hf_path_save_at(const char *slug, int which, const char *stamp, char *out, size_t cap);
-/* .../saves/<stamp>/heavenfall.sav: the title's raw save file (hf_save_raw_path), kept beside its backup while an
+/* .../saves/<folder>/heavenfall.sav: the title's raw save file (hf_save_raw_path), kept beside its backup while an
  * install removes the title and puts it back. */
 int hf_path_save_raw(const char *slug, const char *stamp, char *out, size_t cap);
 /* The SD card's raw, encrypted save file of an installed application title, as an ARCHIVE_SDMC path:
@@ -171,6 +199,52 @@ int hf_path_save_raw(const char *slug, const char *stamp, char *out, size_t cap)
  * CTR-SIGN), so the same bytes put back at the same path after the title was removed and installed again are the same
  * save. Only Heavenfall's application titles (hf_title_ours, high word 00040000): -1 and "" for anything else. */
 int hf_save_raw_path(const char *ctr_root, uint64_t title_id, char *out, size_t cap);
+
+/* ---- the backup an update makes of the save data ----
+ * One folder, sdmc:/3ds/heavenfall/<slug>/saves/<stamp>_v<version>/: the title's save archive as `heavenfall/` and its
+ * raw file as `heavenfall.sav` (what the restore around AM's removal of the title reads), the extdata files that hold
+ * the hunter's save as `extdata/<id>/<name>`, and `update_backup.json`, the marker, written last. The pointer,
+ * sdmc:/3ds/heavenfall/<slug>/update_backup.json, names the folder the last update made: only that folder, and only
+ * while its marker is intact, is removed when the next update has made its own. The console's calls are app_saves.c's
+ * `saves_backup_installed`; the marker, the pointer and the names are here, tested on the PC. */
+#define HF_UPDATE_KIND "heavenfall-update-backup"
+#define HF_UPDATE_MAX_FILES 64          /* the files of an extdata the game makes: room for 0x40 */
+#define HF_UPDATE_NAME_MAX 16           /* a file name's room, its terminator included (bring.h HF_BRING_NAME) */
+#define HF_UPDATE_MARKER_MAX 4096       /* the longest marker with its terminator */
+#define HF_UPDATE_EDITION_MAX 32
+
+typedef struct {
+    uint32_t id;                        /* the extdata's id */
+    char name[HF_UPDATE_NAME_MAX];
+    uint32_t size;                      /* its bytes */
+} HfUpdateFile;
+
+typedef struct {
+    char edition[HF_UPDATE_EDITION_MAX];     /* the edition's slug */
+    char folder[HF_SAVE_FOLDER_MAX];         /* its own folder's name (hf_update_folder_ok) */
+    char version[HF_UPDATE_TAG_MAX + 1];     /* the version it was taken from, as the folder's tag */
+    int title_save;                          /* the title's save archive is in `heavenfall/` */
+    int count;
+    HfUpdateFile files[HF_UPDATE_MAX_FILES];
+} HfUpdateMarker;
+
+/* 1 when the backup keeps extdata file `name`: the hunter's save and what goes with it. `own`: the edition plays on
+ * Heavenfall's own extdata (every file of the game's set); else MH4U's extdata (Heavenfall Beta's sidecars: names
+ * beginning "hf"). Never the cheats' switch (HF_CHEAT_FLAG_NAME: a setting, not a save), never a name that is no file
+ * name (hf_update_name_ok). */
+int hf_update_wants(int own, const char *name);
+
+/* The marker as JSON; its length, or -1 when it does not fit or a field is damaged (a name, a count, a folder). */
+int hf_update_marker_format(const HfUpdateMarker *m, char *out, size_t cap);
+/* Reads it back: 0, or -1 for anything that is not a marker of this kind with every field well formed. */
+int hf_update_marker_parse(const char *json, size_t len, HfUpdateMarker *out);
+/* 1 when the marker is the one of `folder` of edition `slug`: it names them both and its version is the folder's tag. */
+int hf_update_marker_ours(const HfUpdateMarker *m, const char *slug, const char *folder);
+
+/* The pointer as JSON ({"folder": ...}); its length, or -1. Read back: 0 and the folder (hf_update_folder_ok), or -1. */
+#define HF_UPDATE_POINTER_MAX 128
+int hf_update_pointer_format(const char *folder, char *out, size_t cap);
+int hf_update_pointer_parse(const char *json, size_t len, char folder[HF_SAVE_FOLDER_MAX]);
 
 /* ---- texts ---- */
 

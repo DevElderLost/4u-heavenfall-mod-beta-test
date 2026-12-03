@@ -263,6 +263,8 @@ int layered_shown(void);
 RESIDENT int layered_gone(void);
 /* 1 while an Android build's launcher has "by rank" off (layered_switch.c): every rank's looks open. 0 in every other. */
 RESIDENT int layered_rank_all(void);
+/* The smith's scene's kind for a purchase: 0 while Mod Settings' Skip Forging Scene is on, else `kind`. */
+RESIDENT u32 layered_scene_kind(u32 kind);
 /* The quest's preload begins: the switch's value holds for the quest (its models are the ones loaded). */
 void layered_switch_latch(void);
 /* Each town frame (layered_town_frame): back from a quest the row's value is live again, and a change dresses the local

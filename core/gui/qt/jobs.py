@@ -146,12 +146,14 @@ def discard_build(request: InstallRequest, build_dir: Path) -> None:
 
 def save_snapshot(request: InstallRequest, snapshot: Callable[..., object] | None = None) -> tuple[str, ...]:
     """Before anything is built or copied: a backup of the saves of the emulator the mod goes into (not the 3DS: its
-    saves are encrypted and the launcher's). A failure never stops the install; it comes back as a notice."""
+    saves are encrypted and the launcher's); an install over an older version of the mod is an update and takes the
+    update backup (core/save/backup.py, `update_backup`). A failure never stops the install; it comes back as a
+    notice."""
     if request.console:
         return ()
     try:
         if snapshot is None:
-            from core.save.backup import snapshot_installed_saves as snapshot
+            from core.save.backup import snapshot_before_install as snapshot
         snapshot(request.target)
     except Exception as error:      # noqa: BLE001 - a backup of the saves never stops an install
         return (f"Your saves could not be backed up first ({error}); the install went on.",)

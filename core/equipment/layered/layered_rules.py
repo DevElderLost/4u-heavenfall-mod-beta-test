@@ -121,15 +121,16 @@ ZENNY_KIND = {KIND_ARMOR: "armor", KIND_WEAPON: "weapons", KIND_FELYNE: "felyne"
 # MH4U's armor looks by model (`armor_bits`: the male's, the female's for a look with none, NOTHING_BIT for "Nothing";
 # MH4U's highest is 582), XX's by their series' model (mhgen.looks.series_model; XX_SERIES_MODELS is one past XX's
 # highest, 747, so every set XX has fits), weapons by model in a table per class of ZONE_WEAPON_MODELS bits
-# (STATE_WEAPONS' order: the class' highest model in both catalogs and a margin, in whole bytes; a model is a byte, so
-# 256 is the most), Felynes by model number. What follows the Felynes is free but the last byte, the zone's format
-# (ZONE_FORMAT_AT): ZONE_FORMAT is written there with every purchase; 0 says no look was ever bought by a build that
-# writes it (a new character, or one of the builds that kept armor by catalog place, none of them released). The
-# builder checks every look fits its zone and has a bit of its own.
+# (STATE_WEAPONS' order, in whole bytes; a model is a byte, so 256 is the most), Felynes by model number. What follows
+# the Felynes is free but the last byte, the zone's format (ZONE_FORMAT_AT): ZONE_FORMAT is written there with every
+# purchase; 0 says no look was ever bought by a build that writes it (a new character, or one of the builds that kept
+# armor by catalog place, none of them released). The builder checks every look fits its zone and has a bit of its own.
+# Saves hold these places: each table stays where 0.2.0 to 0.3.0 put it, never grown in place (B304: 0.3.1 moved them;
+# owned_zone.py fixes such a zone); a model past its table gets new room after the Felynes, as an addition.
 ZONE_AT = 0x12288
 ZONE_SIZE = 600
-ZONE_WEAPON_MODELS = {"great_sword": 224, "sword_and_shield": 256, "hammer": 224, "lance": 208, "light_bowgun": 176,
-                      "heavy_bowgun": 168, "long_sword": 216, "switch_axe": 192, "gunlance": 208, "bow": 192,
+ZONE_WEAPON_MODELS = {"great_sword": 224, "sword_and_shield": 256, "hammer": 216, "lance": 208, "light_bowgun": 176,
+                      "heavy_bowgun": 168, "long_sword": 216, "switch_axe": 184, "gunlance": 192, "bow": 192,
                       "dual_blades": 208, "hunting_horn": 184, "insect_glaive": 144, "charge_blade": 136}
 XX_SERIES_MODELS = 748
 NOTHING_BIT = 0                   # model 0 is no armor: no look of MH4U wears it
@@ -139,7 +140,7 @@ ZONE_ARMOR_XX = ZONE_ARMOR_MH4U + ZONE_ROOM["armor_mh4u"]
 ZONE_WEAPONS = ZONE_ARMOR_XX + ZONE_ROOM["armor_xx"]
 ZONE_FELYNE = ZONE_WEAPONS + sum(ZONE_WEAPON_MODELS.values()) // 8
 ZONE_FORMAT_AT = ZONE_SIZE - 1
-ZONE_FORMAT = 1                   # armor by model (this layout); a later layout writes another value
+ZONE_FORMAT = 2                   # this layout, its bits checked (owned_zone.py); 1: every build up to 0.3.1
 assert tuple(ZONE_WEAPON_MODELS) == STATE_WEAPONS and all(n % 8 == 0 and n <= 256 for n in ZONE_WEAPON_MODELS.values())
 assert ZONE_FELYNE + ZONE_ROOM["felyne"] <= ZONE_FORMAT_AT
 

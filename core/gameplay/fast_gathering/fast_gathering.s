@@ -7,8 +7,10 @@
 @
 @ _start: the hunter's frame update sets the model's motion speed with `bl motion_speed` (0xB14B1C:
 @ FUN_00b06624(hunter, s0), s0 = mPlayerSpeed (pbw + 0x39C) times a factor; pbw = *(hunter + 0xE30)).
-@ That call comes here. While the local hunter's action (pl_st +0x370 = act_st +0x371 = 0, act_no
-@ +0x372) is one of `actions`, a mPlayerSpeed that differs from the value this routine last wrote
+@ That call comes here. While the local hunter's action (group act_st +0x371 = 0, act_no +0x372; any
+@ stance pl_st +0x370: crouched, 1, the gathering and the carving are acts 78, 84 and 149,
+@ which count the timer down through a first motion too) is one of `actions`, a mPlayerSpeed that
+@ differs from the value this routine last wrote
 @ (fast_gathering_state) is the game's own: it is multiplied by `speed` and kept, and so is this frame's
 @ s0 (later frames the game computes it from mPlayerSpeed). Out of those actions, a mPlayerSpeed still
 @ equal to that value is put back (times `inverse`). Then it goes on to motion_speed.
@@ -54,7 +56,7 @@ fast_gathering_motion:
     ldr     r7, [r6]                  @ the value last written (0: none)
     ldr     r3, [r5, #PLAYER_SPEED]
     add     r2, r5, #0x300
-    ldrh    r1, [r2, #0x70]           @ pl_st | act_st << 8
+    ldrb    r1, [r2, #0x71]           @ act_st: group 0 (pl_st, the stance, is 0 or 1: both gather)
     cmp     r1, #0
     bne     leave
     ldrh    r1, [r2, #0x72]           @ act_no

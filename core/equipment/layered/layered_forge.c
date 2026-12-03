@@ -1685,8 +1685,9 @@ static void buy_ask(u32 obj, const struct look *l)
     screens_open = 0;
 }
 
-/* Yes: as the forge does (FUN_009ca7e8), without making any gear: the model closes, the hammer scene starts, the money and
-   the materials go, the panels hide; the look is bought and on. */
+/* Yes: as the forge does (FUN_009ca7e8), without making any gear: the model closes, the hammer scene starts (none with
+   Mod Settings' Skip Forging Scene on: layered_scene_kind), the money and the materials go, the panels hide; the look is
+   bought and on. */
 static void buy(u32 obj)
 {
     struct look l;
@@ -1698,7 +1699,7 @@ static void buy(u32 obj)
         kind = HAMMER_ALONE;
     else
         kind = hammer_kind(obj) ? 2 : 1;
-    hammer_scene((u32)preview_mode, kind);
+    hammer_scene((u32)preview_mode, layered_scene_kind(kind));
     money_add(save_control, -(int)price_of(&l));
     play(SOUND_PAY);
     for (u32 i = 0; i < 4; i++)
