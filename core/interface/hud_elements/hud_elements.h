@@ -68,8 +68,13 @@ extern struct hud_state hud_elements_state;
 
 /* The element's size and place now: 1 with a choice, 0 for the installed ones. `ratio`: its size against the
  * installed one (the files are at the installed size, so this is what scales them), `dx`, `dy`: its move in
- * top-screen pixels, right and down. */
+ * top-screen pixels, right and down, kept inside the picture shown now (hud_keep_inside: a choice made on a wider
+ * picture is drawn at a narrower one's edge, the choice kept). */
 int hud_element_place(int element, float *ratio, float *dx, float *dy);
+/* The move (`dx`, `dy`) of the element at `scale` kept inside the picture shown now (B366): the ratio in use in
+ * Azahar (aspect_way, aspect_rise), what the app shows in an Android build (mod_options.c mod_hud_view), else the
+ * installed ratio's pixels. Its top right corner stays on the picture when the box is bigger than it. */
+void hud_keep_inside(int element, float scale, short *dx, short *dy);
 /* The element the editor has open, HUD_NONE without one. */
 int hud_editing(void);
 /* The note set the Hunting Horn's songs show while the editor has them open and the hunter holds no horn. */

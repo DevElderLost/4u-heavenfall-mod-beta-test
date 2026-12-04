@@ -66,14 +66,11 @@ SLOT_SIZE = 0x40
 CARD_LEFT_AT = 0xD0
 assert LOG_AT + 16 * LOG_RING == BETA_SIDECAR_STATE_SIZE
 SENTINEL = 16                   # beta_sidecar.c read_file: the bytes past an image a read may fill
-NO_SLOT = 0xFF                  # beta_sidecar.c: a note of no slot (the cheats' flag, the launcher's options)
+NO_SLOT = 0xFF                  # beta_sidecar.c: a note of no slot
 assert BETA_SIDECAR_CARD_SIZE == 2 * files.CARD_EXTRAS_SIZE + SENTINEL
 
-# 6: the cheats' flag read (beta_cheats_flag): "done" it allows them, "nothing" no file, "refused" a file that does not;
-# 7: the launcher's options read (beta_launcher_options): "done" the launcher's file (the note's `core`: the options it
-# turns off), "nothing" no file, "refused" another file (nothing off)
-SITES = {1: "split user", 2: "split card", 3: "join user", 4: "join card", 5: "sweep", 6: "cheats flag",
-         7: "launcher options"}
+# (6 and 7 were the launcher's files' reads, core/save/launcher_files.c now)
+SITES = {1: "split user", 2: "split card", 3: "join user", 4: "join card", 5: "sweep"}
 WHATS = {1: "done", 2: "nothing", 3: "no extdata", 4: "refused", 5: "no image", 6: "other hunter",
          7: "as it is", 8: "newer ignored", 9: "keep joined", 10: "flag failed", 11: "read failed", 12: "kept failed",
          13: "original failed", 14: "write failed", 15: "core failed", 16: "not known",

@@ -103,7 +103,8 @@ class Rebased:
     branch_slots: tuple[int, ...]
     pointer_slots: tuple[int, ...]
     carried: int                # changed words carried
-    version_words: tuple[int, ...] = ()     # version addresses of the words written from `Session.version_words`
+    # version addresses of the words written from `Session.version_words` and `Session.version_only`
+    version_words: tuple[int, ...] = ()
     packs: dict[str, bytes] = field(default_factory=dict)
 
 
@@ -286,7 +287,8 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
     `vmap`. `layout`: the blocks `notes.placed` names (their relocations); `canonical`: the unpatched image if the
     caller has it; `symbols`: the names of the relocations (GAME_SYMBOLS); `game_code` and `free`: the canonical
     ranges of the game's code and of our free regions (the leak detector's). `notes.version_words` (words in a hole of
-    the version) are checked and written at the version's own address. Nothing patched gives `original` back as it
+    the version) are checked and written at the version's own address, and so are the player's version's
+    `notes.version_only` (words of code that version alone has). Nothing patched gives `original` back as it
     is, without output_size's zeros."""
     if symbols is None:
         from core.game.executable.blocks import GAME_SYMBOLS as symbols
@@ -527,6 +529,13 @@ def rebase(patched: bytes | bytearray, original: bytes, vmap: VersionMap, notes:
         here, old, new = words[vmap.key]
         if here + 4 - BASE > len(original) or _word(original, here) != old:
             raise RebaseError(f"{vmap.key}: {place(at)} is this game version's {here:#x}, which does not hold "
+                              f"{old:#x}")
+        put(here, new)
+        version_words.append(here)
+    # The words of code this version alone has, each checked first
+    for here, (old, new) in sorted(notes.version_only.get(vmap.key, {}).items()):
+        if here + 4 - BASE > len(original) or _word(original, here) != old:
+            raise RebaseError(f"{vmap.key}: the patch writes this game version's own {here:#x}, which does not hold "
                               f"{old:#x}")
         put(here, new)
         version_words.append(here)

@@ -428,14 +428,16 @@ PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autota
                    "cheat_no_bloom_dof", "cheat_fps",
                    "cheat_fov", "cheat_net_fix", "cheat_insta_kill", "cheat_raw_unbloat",
                    "cheat_aspect_allowed", "cheat_aspect_ratio", "cheats_enabled", "hd_pack",
-                   "debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log")
+                   "debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log",
+                   "debug_rocket_loop")
 
 # Settings.mh4g_language's values: Klark231's English translation, or the game's own Japanese
 MH4G_LANGUAGES = ("eng", "jpn")
 
 # The debug options that place executable bytes (core/app/debug_options.py holds their patches; the Debug tab, main
 # edition only). A run with none of them on carries none of their bytes.
-DEBUG_PATCH_FIELDS = ("debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log")
+DEBUG_PATCH_FIELDS = ("debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log",
+                      "debug_rocket_loop")
 
 # Options a real 3DS does not get: the GUI hides them on the 3DS platform
 # (gui/options.py, Option.emulator_only), a 3DS run takes their defaults (Settings.for_console) and the START menu's
@@ -698,6 +700,7 @@ class Settings:
     # Debug (the main installer's Debug tab, core/app/debug_options.py: off by default, in no preset). Insta kill is
     # `cheat_insta_kill` above. A patch's bytes are placed only when its field is on (DEBUG_PATCH_FIELDS)
     debug_weak_monsters: bool = False    # lowest health and attack index for every monster
+    debug_rocket_loop: bool = False      # the Felynes' union attack without its waits (diagnostics/rocket_loop.py)
     debug_sync_log: bool = False         # the online sync log's ring in the executable (diagnostics/sync_diag.py)
     debug_trio_diag: bool = False        # the trio diagnostics' rings (diagnostics/trio_diag.py); needs the sync log
     debug_sound_latch: bool = False      # the Felynes' rocket sound latch (diagnostics/sound_latch.py)

@@ -25,6 +25,7 @@
 
 - **To update:** close the program and open `HeavenfallBeta-update.exe`, in the same folder. It downloads the latest version, replaces the program and rebuilds the mod you installed with the same options. Then restart emulation. If your folder doesn't have that file, download the latest release again.
 - **To change your options:** change them on the Options page and click **Update** on the Install page (or **Apply now** on the Options page).
+- **To play MH4U without the mod for a while:** click **Remove Heavenfall Beta for now** on the Install page: it keeps your Heavenfall Beta data in a folder, and installing the mod again brings it back ([details](../back_to_mh4u.md)).
 - **To uninstall:** click **Uninstall** on the Install page. The program only removes the files it installed. Materials from Monster Hunter XX and Foreign Scrap then show as unknown items in your save: do not sell or discard them; they come back when you install the mod again.
 
 Problems? See [questions and problems](../faq.md).

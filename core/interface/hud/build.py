@@ -190,9 +190,9 @@ def hud_files(rom: GameFiles, factor: float,
 def find_update() -> Path | None:
     """The update's 00000000.app installed in an emulator, if any: for research tools that build from it on
     purpose (research/probes/port_probe.py update_app); a run never looks for it."""
-    from core.install.targets import emulator_folders
+    from core.install.targets import emulator_folders, sd_folder
     for folder in emulator_folders():
-        sd_card = folder / "sdmc" / "Nintendo 3DS"
+        sd_card = sd_folder(folder) / "Nintendo 3DS"
         if sd_card.is_dir():
             for path in sorted(sd_card.glob("*/*/" + UPDATE_CONTENT.as_posix())):
                 if path.is_file():

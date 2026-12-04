@@ -1,9 +1,13 @@
-"""An emulator's save files: the containers of one region (MH4U's
-three, MH4G's two: `files.containers_of`) under an emulator's user folder, read and written through one object.
+"""An emulator's save files: the containers of one region (the
+game's two and the edition's own extdata: `files.containers_of`) under an emulator's user folder, read and written
+through one object.
 
     <user folder>/sdmc/Nintendo 3DS/<id0>/<id1>/                        the console folder
         title/00040000/<title low>/data/00000001                        MH4U's save archive
         extdata/00000000/<id>/user                                      MH4U's extdata, Heavenfall's own extdata
+
+`sdmc` is the SD card folder the emulator's settings name when the player chose another (install/targets.py
+`sd_folder`, B382).
 
 Every write goes through `write_all`: the files it replaces or deletes are snapshotted first (core/save/backup.py),
 each file is written to a temporary name beside it and moved over the old one, and a journal in the snapshot's folder
@@ -70,9 +74,10 @@ class SaveStore:
     # ---- where ---------------------------------------------------------------------------------------------------
 
     def _find(self) -> tuple[Path | None, str]:
-        root = self.user_folder / "sdmc" / "Nintendo 3DS"
+        from core.install.targets import sd_folder
+        root = sd_folder(self.user_folder) / "Nintendo 3DS"
         if not root.is_dir():
-            return None, f"{self.user_folder} has no SD card folder yet (sdmc/Nintendo 3DS): start the emulator once"
+            return None, f"{root.parent} has no SD card folder yet (Nintendo 3DS): start the emulator once"
         candidates = [p for p in sorted(root.glob("*/*")) if p.is_dir()]
         if not candidates:
             return None, f"{root} has no console folder yet: start the game once"
@@ -238,7 +243,7 @@ class SaveStore:
         shutil.rmtree(staging, ignore_errors=True)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(source, staging)
-        os.replace(staging, target)
+        _replace(staging, target)
         return target
 
 
@@ -246,10 +251,17 @@ def _digest(data: bytes | None) -> str | None:
     return None if data is None else hashlib.sha256(data).hexdigest()
 
 
+def _replace(source: Path, target: Path) -> None:
+    """`os.replace`, waiting out a passing hold: another program (an antivirus scanning what was just written, a reader
+    of the old file) keeps a file open a moment, and Windows then refuses to replace it or move its folder (B384)."""
+    from core.install.deploy import FOLDER_MOVE_WAIT, retrying
+    retrying(lambda: os.replace(source, target), seconds=FOLDER_MOVE_WAIT)
+
+
 def _write_atomically(target: Path, data: bytes) -> None:
     temporary = target.with_name(target.name + TEMPORARY)
     temporary.write_bytes(data)
-    os.replace(temporary, target)
+    _replace(temporary, target)
 
 
 # ---- the emulators on this PC -------------------------------------------------------------------------------------

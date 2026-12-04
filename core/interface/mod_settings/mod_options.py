@@ -74,7 +74,9 @@ OPTION_IDS = {
     "modern_camera": 19,
     "horn_songs": 20,
     "skip_monster_intro": 21,
-    "modern_camera_speed": 22, "modern_camera_acceleration": 23,
+    # 23 was Modern Camera's Acceleration, taken out (retired_options: its number and half byte stay reserved, never
+    # read and never given to another option)
+    "modern_camera_speed": 22,
     "horn_songs_colour": 24,
     "camera_distance": 25,
     "smithy_view": 26,
@@ -110,6 +112,12 @@ OPTION_IDS = {
     # Solo HP (beta), Heavenfall Beta's Gameplay row (difficulty/solo_hp.py):
     # a bit option, kept in one bit of the zone's byte 7 (BIT_OPTION_BYTE) because the zone's half bytes are all taken
     "solo_hp": 52,
+    # The card zone's options (CARD_FIRST_OPTION on: the slot's own Guild Card, curated card_zone), the first zone's
+    # room being all taken: the Cheats group's Instant Gather (cheats/instant_gather/) and Send All to Box
+    # (cheats/send_all_box/)
+    "cheat_instant_gather": 53, "cheat_send_all_box": 54,
+    # Urgent Co-op Clear, the Gameplay group's (gameplay/urgent_coop/): an urgent quest joined counts as the poster's
+    "urgent_coop": 55,
 }
 # The rows of a feature the installer chooses, which mean nothing without it: the row, the feature's Settings field
 # (or property)
@@ -123,6 +131,8 @@ FEATURE_ROWS = {"layered_looks": "layered_equipment",  # Layered Gear's switch (
 CHEATS_ALLOWED = "cheats_allowed"   # the gate's variable (mod_options.c struct cheats_allowed)
 LAUNCHER_OPTIONS = "launcher_options"   # the launcher's options read (launcher_options.h struct launcher_options)
 MAILBOX = "mod_mailbox"   # Mod Settings in the app: the game's and the app's mailbox (mod_mailbox.h struct mod_mailbox)
+HUD_VIEW = "hud_view"     # what the app shows of the top screen, for HUD Layout's editor (mod_mailbox.h; B366)
+HUD_REQUEST = "hud_request"   # the app's HUD editor's requests to HUD Layout's minimap (mod_mailbox.h)
 # The rows of a feature the launcher's options can turn off in an Android build: off, the row is not on the page, as in
 # a build without the feature (mod_settings.c entry_shown): the row -> its LAUNCHER_OFF_* (save/files.py)
 LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED}
@@ -130,8 +140,9 @@ LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED}
 # module, so the launcher's LAUNCHER_OFF_QOL takes it off with the module's options (patch_mod_options' `module`)
 WHEEL_ROW = "radial_menu"
 GATE_SIZE = 20                  # struct cheats_gate: two words of gated options, two of the module's, retry, `launcher`
-MAX_OPTIONS = 53                # the numbers the code has room for (mod_options.c MOD_OPTIONS): the options of half a
-                                # byte (ZONE_OPTIONS, mod_options_state.values) and the bit options
+MAX_OPTIONS = 64                # the numbers the code has room for (mod_options.c MOD_OPTIONS): the options of half a
+                                # byte (ZONE_OPTIONS, mod_options_state.values), the bit option and the card zone's
+                                # (the Cheats gate's two words of a bit per number hold 64; the card zone holds to 163)
 ZONE_OPTIONS = 52               # the options that keep half a byte of the zone: bytes 10-35
 # A bit option (mod_options.c BIT_BYTE, BIT_SHIFT, value_slot): its choice is one bit of the zone's byte 7, the item
 # wheel's flags (bits 0-6: radial_menu.py ZONE_ENABLED), bit 7 is Solo HP (beta)'s; its value is in
@@ -140,6 +151,19 @@ ZONE_OPTIONS = 52               # the options that keep half a byte of the zone:
 BIT_OPTION_BYTE, BIT_OPTION_SHIFT = 7, 7
 BIT_VALUES_AT = 104
 NO_HALF = 0xFF                  # struct mod_option's half of a bit option
+# The card zone (curated card_zone; mod_options.c card_zone): CARD_BYTES bytes in the slot's own Guild Card, ours when
+# its magic, its version (CARD_VERSION_AT) and its check (CARD_CHECK_AT: the bytes add up to 0) are right. Option n from
+# CARD_FIRST_OPTION on keeps half 2 * CARD_FIRST_BYTE + n - CARD_FIRST_OPTION of it, a struct mod_option's half with the
+# zone's bit CARD_HALF; the wide options' second halves are bytes 6-7 (CARD_WIDE_HALVES); the values are in
+# mod_options_state's card_values (CARD_VALUES_AT, after bit_values: no offset a hook reads moves).
+CARD_FIRST_OPTION = 53
+CARD_HALF = 0x80
+CARD_FIRST_BYTE = 8
+CARD_BYTES = 64
+CARD_VERSION_AT, CARD_CHECK_AT = 4, 5
+CARD_WIDE_HALVES = (CARD_HALF | 12, CARD_HALF | 13, CARD_HALF | 14, CARD_HALF | 15)
+CARD_VALUES_AT = 108
+CARD_ZONE_SIZE = 12             # struct card_zone (mod_options_data's last): its place in the card, magic, version
 MAILBOX_OPTIONS = 52            # the app's table of requests (mod_mailbox.h MAILBOX_OPTIONS): options 0 to 51
 MAX_VALUES = 15                 # a list of values (two pages): a value's place + 1 fits half a byte
 # A wide option, of more than MAX_VALUES values (the damage multipliers): its place + 1 keeps its high four bits in a
@@ -148,13 +172,14 @@ ZONE_SPARE_BYTE = 36
 WIDE_HALVES = (2 * ZONE_SPARE_BYTE, 2 * ZONE_SPARE_BYTE + 1)    # the wide options' second halves, in OPTION_IDS order
 MAX_WIDE_VALUES = 0xFE          # a wide option's place + 1 fits a byte
 NO_WIDE = 0xFF                  # struct wide_option's id where no option takes the half
-WIDE_SIZE = 2 * len(WIDE_HALVES)    # struct wide_option: the option's number, its second half
+WIDE_SIZE = 2 * (len(WIDE_HALVES) + len(CARD_WIDE_HALVES))  # struct wide_option: the option's number, its half
 PAYLOAD_WORDS = 2               # what a value writes or hands to a hook
 VALUE_POOL = 256                # the values of all the options together (mod_options.c MOD_POOL); the first is none
 ZONE_FIRST_BYTE = 10            # the options' first byte of the save zone (9: the ratio; the wheel's: 6-7, 37-47)
 ZONE_BYTES = 48                 # the zone's size (curated mod_settings.json)
 OPTION_SIZE = 4                 # struct mod_option: count, default place, first value in the pool, half byte
 HEADER_SIZE = 16
+GATE_AT = HEADER_SIZE + MAX_OPTIONS * OPTION_SIZE + VALUE_POOL * (2 + 4 * PAYLOAD_WORDS)   # struct cheats_gate's place
 NO_MULTIPLIER = 100             # a weapon class's display multiplier in percent: 100 shows the true attack
 CLASS_MULTIPLIERS = 16          # the table's words
 
@@ -195,24 +220,54 @@ def _words(code: bytes | bytearray, at: int) -> int:
 
 
 def option_half(number: int) -> int:
-    """The save zone's half byte of option `number`: byte half // 2, its low half for an even number and its high half
-    for an odd one, holding the value's place + 1 (0: no choice yet). A bit option (ZONE_OPTIONS on) has none."""
-    if not 0 <= number < ZONE_OPTIONS:
-        raise ValueError(f"option {number} keeps no half byte of the zone (the room is 0-{ZONE_OPTIONS - 1})")
-    return 2 * ZONE_FIRST_BYTE + number
+    """Option `number`'s half byte: byte (half & 0x7F) // 2 of its zone, its low half for an even half and its high half
+    for an odd one, holding the value's place + 1 (0: no choice yet). Below ZONE_OPTIONS the save zone's (20 + n); from
+    CARD_FIRST_OPTION the card zone's, with the bit CARD_HALF (CARD_HALF | 16 + n - CARD_FIRST_OPTION). The bit option
+    (between them) has none."""
+    if 0 <= number < ZONE_OPTIONS:
+        return 2 * ZONE_FIRST_BYTE + number
+    if is_card_option(number):
+        return CARD_HALF | 2 * CARD_FIRST_BYTE + number - CARD_FIRST_OPTION
+    raise ValueError(f"option {number} keeps no half byte (the zones' room is 0-{ZONE_OPTIONS - 1} and "
+                     f"{CARD_FIRST_OPTION}-{MAX_OPTIONS - 1})")
 
 
 def is_bit_option(number: int) -> bool:
     """The option keeps one bit of the zone's byte BIT_OPTION_BYTE (bit BIT_OPTION_SHIFT) instead of a half byte."""
-    return ZONE_OPTIONS <= number < MAX_OPTIONS
+    return ZONE_OPTIONS <= number < CARD_FIRST_OPTION
+
+
+def is_card_option(number: int) -> bool:
+    """The option keeps half a byte of the card zone (the slot's own Guild Card) instead of the save zone."""
+    return CARD_FIRST_OPTION <= number < MAX_OPTIONS
+
+
+def value_offset(number: int) -> int:
+    """Where option `number`'s value is in mod_options_state (mod_options.c value_slot): values[number], the bit
+    option's bit_values, the card zone's card_values."""
+    if is_card_option(number):
+        return CARD_VALUES_AT + number - CARD_FIRST_OPTION
+    if is_bit_option(number):
+        return BIT_VALUES_AT + number - ZONE_OPTIONS
+    if 0 <= number < ZONE_OPTIONS:
+        return number
+    raise ValueError(f"option {number} is past the code's room ({MAX_OPTIONS})")
+
+
+def _wide_halves(keys: Collection[str]) -> dict[str, int]:
+    """Each zone's wide options in OPTION_IDS order, with that zone's second halves (WIDE_HALVES, CARD_WIDE_HALVES)."""
+    keys = sorted(keys, key=OPTION_IDS.__getitem__)
+    first = [key for key in keys if not is_card_option(OPTION_IDS[key])]
+    card = [key for key in keys if is_card_option(OPTION_IDS[key])]
+    return {**dict(zip(first, WIDE_HALVES)), **dict(zip(card, CARD_WIDE_HALVES))}
 
 
 def wide_options(path: Path = SETTINGS_FILE) -> dict[str, int]:
-    """The options of more than MAX_VALUES values, each with the half of the zone's spare byte that keeps the high
-    four bits of its place + 1 (WIDE_HALVES, given in OPTION_IDS order, so that a build with or without one keeps the
-    others' halves)."""
-    wide = [option["key"] for option in load_options(path) if len(option["values"]) > MAX_VALUES]
-    return dict(zip(sorted(wide, key=OPTION_IDS.__getitem__), WIDE_HALVES))
+    """The options of more than MAX_VALUES values, each with the half that keeps the high four bits of its place + 1:
+    the save zone's spare byte (WIDE_HALVES) for an option of the save zone, bytes 6-7 of the card zone
+    (CARD_WIDE_HALVES) for one of the card zone, given in OPTION_IDS order within each zone, so that a build with or
+    without one keeps the others' halves."""
+    return _wide_halves([option["key"] for option in load_options(path) if len(option["values"]) > MAX_VALUES])
 
 
 def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
@@ -258,10 +313,40 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
     if 1 + sum(len(option["values"]) for option in options) > VALUE_POOL:
         raise ModOptionsError(f"mod_settings.json: the options have more values than the pool holds ({VALUE_POOL - 1})")
     wide = [option["key"] for option in options if len(option["values"]) > MAX_VALUES]
-    if len(wide) > len(WIDE_HALVES):
-        raise ModOptionsError(f"mod_settings.json: {', '.join(wide)} have more than {MAX_VALUES} values; the zone's "
-                              f"spare byte keeps the high bits of {len(WIDE_HALVES)} such options")
+    for name, card, halves in (("the zone's spare byte", False, WIDE_HALVES), ("the card zone's bytes 6-7", True,
+                                                                                 CARD_WIDE_HALVES)):
+        mine = [key for key in wide if is_card_option(OPTION_IDS[key]) == card]
+        if len(mine) > len(halves):
+            raise ModOptionsError(f"mod_settings.json: {', '.join(mine)} have more than {MAX_VALUES} values; {name} "
+                                  f"keeps the high bits of {len(halves)} such options")
     return options
+
+
+def retired_options(path: Path = SETTINGS_FILE) -> dict[str, dict]:
+    """The options Mod Settings no longer has (curated `retired_options`): {key: {"number", "values": [the value names
+    in place order]}}. Their numbers stay reserved: no option of OPTION_IDS takes one, the code never reads their half
+    byte of the save zone (a character's old choice is only ignored), and the released-ids guard keeps their numbers
+    and value places (tools/release/released_ids.py). Refuses a retired option that is live again, a number a live
+    option takes or outside the code's room, and a list of values that is empty or repeats one."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8")).get("retired_options")
+    entries = raw.get("value") if isinstance(raw, dict) else None
+    if not isinstance(entries, dict):
+        raise ModOptionsError("mod_settings.json: retired_options must be {\"value\": {key: {number, values}}, ...}")
+    live = {option["key"] for option in load_options(path)}
+    taken = set(OPTION_IDS.values())
+    for key, entry in entries.items():
+        number, values = entry.get("number"), entry.get("values")
+        if key in OPTION_IDS or key in live:
+            raise ModOptionsError(f"mod_settings.json: {key} is retired and live (OPTION_IDS or options)")
+        if not isinstance(number, int) or not 0 <= number < MAX_OPTIONS or number in taken:
+            raise ModOptionsError(f"mod_settings.json: retired {key}: its number {number!r} is outside 0-"
+                                  f"{MAX_OPTIONS - 1} or a live option's")
+        if not isinstance(values, list) or not values or len(set(values)) != len(values):
+            raise ModOptionsError(f"mod_settings.json: retired {key}: its values must be a list of different names")
+    numbers = [entry["number"] for entry in entries.values()]
+    if len(set(numbers)) != len(numbers):
+        raise ModOptionsError("mod_settings.json: two retired options share a number")
+    return {key: {"number": entry["number"], "values": list(entry["values"])} for key, entry in entries.items()}
 
 
 def _same(a: Any, b: Any) -> bool:
@@ -360,11 +445,14 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
     default place, its first value in the pool and its half byte of the zone (option_half), then the pool: each value's
     name and what it writes (PAYLOAD_WORDS words), the options' values one after another from the second; the first is
     none (no name, zeros), which an option the mod lacks points at; last the Cheats group's gate (gate_data of `gated`,
-    options of `available`, `launcher` and `module`, options of `available` too) and the wide options' second halves
-    (WIDE_HALVES: the option's number and its half, NO_WIDE for a half no option takes)."""
-    from core.interface.mod_settings.mod_settings import load_zone
+    options of `available`, `launcher` and `module`, options of `available` too), the wide options' second halves
+    (WIDE_HALVES, then CARD_WIDE_HALVES: the option's number and its half, NO_WIDE for a half no option takes) and the
+    card zone's place in the own Guild Card, magic and version (struct card_zone, curated card_zone)."""
+    from core.interface.mod_settings.mod_settings import load_card_zone, load_zone
 
-    zone, known = load_zone(path), message_indices()
+    zone, card, known = load_zone(path), load_card_zone(path), message_indices()
+    if card["size"] != CARD_BYTES:
+        raise ModOptionsError(f"mod_settings.json: card_zone holds {CARD_BYTES} bytes (mod_options.c CARD_BYTES)")
     data = struct.pack("<I4s4H", zone["offset"], zone["magic"], zone["version"], known["aspect_row"],
                        known["aspect_marked"], 0)
     by_id = {OPTION_IDS[option["key"]]: option for option in load_options(path) if option["key"] in available}
@@ -387,9 +475,12 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
     if set(module) - set(available):
         raise ModOptionsError(f"module options the mod does not have: {sorted(set(module) - set(available))}")
     data += gate_data(gated, path, launcher, module)
-    wide = list(wide_options(path).items())
-    data += b"".join(struct.pack("<2B", OPTION_IDS[key], half) for key, half in wide)
-    data += struct.pack("<2B", NO_WIDE, 0) * (len(WIDE_HALVES) - len(wide))
+    wide = wide_options(path)
+    for halves in (WIDE_HALVES, CARD_WIDE_HALVES):
+        taken = {half: OPTION_IDS[key] for key, half in wide.items()}
+        data += b"".join(struct.pack("<2B", taken[half], half) if half in taken else struct.pack("<2B", NO_WIDE, 0)
+                         for half in halves)
+    data += struct.pack("<I4sHH", card["offset"], card["magic"], card["version"], 0)
     if len(data) != MOD_OPTIONS_DATA_SIZE:
         raise ModOptionsError(f"mod_options_data holds {MOD_OPTIONS_DATA_SIZE} bytes, the options make {len(data)}")
     return data
@@ -471,10 +562,13 @@ def supports_option(code: bytes, key: str) -> bool:
     if key == "select_kick":
         from core.gameplay.select_kick.select_kick import supports_select_kick
         return supports_select_kick(code)
+    if key == "urgent_coop":
+        from core.gameplay.urgent_coop.urgent_coop import supports_urgent_coop
+        return supports_urgent_coop(code)
     checks = {"touchless_target": supports_target_switch, "hold_a": supports_hold_a, "fast_text": supports_fast_text,
               "fast_gathering": supports_fast_gathering, "system_keyboard": supports_system_keyboard,
               "skip_death_camera": supports_death_camera_skip, "modern_camera": supports_modern_camera,
-              "modern_camera_speed": supports_modern_camera, "modern_camera_acceleration": supports_modern_camera,
+              "modern_camera_speed": supports_modern_camera,
               "skip_monster_intro": supports_intro_skip}
     return checks[key](code) if key in checks else True
 
@@ -488,9 +582,11 @@ def _cheat_supports() -> dict[str, Any]:
         CHEATS as DAMAGE_MULTIPLIERS, supports_damage_multipliers,
     )
     from core.cheats.guard_point.guard_point import CHEATS as GUARD_POINT, supports_guard_point
+    from core.cheats.instant_gather.instant_gather import CHEATS as INSTANT_GATHER, supports_instant_gather
     from core.cheats.map_skills.map_skills import CHEATS as MAP_SKILLS, supports_map_skills
     from core.cheats.quest_timers.quest_timers import CHEATS as QUEST_TIMERS, supports_quest_timers
     from core.cheats.quest_rotation.quest_rotation import CHEATS as QUEST_ROTATION, supports_quest_rotation
+    from core.cheats.send_all_box.send_all_box import CHEATS as SEND_ALL_BOX, supports_send_all_box
     from core.cheats.smithy_skip.smithy_skip import CHEATS as SMITHY_SKIP, supports_smithy_skip
     from core.cheats.spirit_gauge.spirit_gauge import CHEATS as SPIRIT_GAUGE, supports_spirit_gauge
     return {**dict.fromkeys((FLEX_OPTION, WHETSTONE_OPTION), supports_action_cancel),
@@ -499,6 +595,8 @@ def _cheat_supports() -> dict[str, Any]:
             **dict.fromkeys(GUARD_POINT, supports_guard_point), **dict.fromkeys(SPIRIT_GAUGE, supports_spirit_gauge),
             **dict.fromkeys(QUEST_ROTATION, supports_quest_rotation),
             **dict.fromkeys(SMITHY_SKIP, supports_smithy_skip),
+            **dict.fromkeys(INSTANT_GATHER, supports_instant_gather),
+            **dict.fromkeys(SEND_ALL_BOX, lambda code: supports_send_all_box(code)),
             ASPECT_ROW: lambda code: supports_aspect_ratio(code, menu=False)}
 
 
@@ -563,12 +661,12 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     single-screen mode's patches, the stage lists).
     `cheats_gate` (a 3DS title): the Cheats group's rows of `available` and
     their hooks are there, but the page leaves the group out and their options are 0 until the launcher's flag file
-    allows them, which the game reads once a launch through Heavenfall Beta's sidecars (save/beta_sidecar.c
-    beta_cheats_flag: the run must also patch_beta_sidecar). Without it a mod is exactly as before: the group shows
+    allows them, which the game reads once a launch (save/launcher_files.c launcher_cheats_flag: the run must also
+    patch_launcher_files). Without it a mod is exactly as before: the group shows
     and acts when `available` has its rows.
     `launcher` (an Android build): the game also reads
-    the launcher's options file once a launch through the sidecars (save/beta_sidecar.c beta_launcher_options: the run
-    must also patch_beta_sidecar) into the variable LAUNCHER_OPTIONS, which the features it can turn off read when
+    the launcher's options file once a launch (save/launcher_files.c launcher_options_read: the run must also
+    patch_launcher_files) into the variable LAUNCHER_OPTIONS, which the features it can turn off read when
     their own patch was given `launcher` too (music/jukebox/patch.py), and the page leaves out the rows of
     LAUNCHER_ROWS while their feature is off. `module` (with `launcher`): the quality-of-life module's options (the
     Beta's gui_presets.json install.modules), whose rows the page leaves out, and the Radial Menu's (WHEEL_ROW) with
@@ -588,7 +686,7 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if gated:
         layout.reserve(out, CHEATS_ALLOWED)
     if launcher:
-        layout.reserve(out, LAUNCHER_OPTIONS, MAILBOX)
+        layout.reserve(out, LAUNCHER_OPTIONS, MAILBOX, HUD_VIEW, HUD_REQUEST)
     layout.place(out, RAW_TABLE, raw_table())
     layout.hook(out, FRAME_CALL, STUB, calls=FRAME_UPDATE)
     word = lambda value: value.to_bytes(4, "little")  # noqa: E731
@@ -621,6 +719,9 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if "supply_no_delay" in available:
         from core.gameplay.supply_box.supply_box import patch_supply_no_delay
         out = bytearray(patch_supply_no_delay(bytes(out), layout))
+    if "urgent_coop" in available:
+        from core.gameplay.urgent_coop.urgent_coop import patch_urgent_coop
+        out = bytearray(patch_urgent_coop(bytes(out), layout))
     from core.gameplay.fast_gathering.fast_gathering import patch_fast_gathering
     from core.gameplay.hold_a.hold_a import patch_hold_a
     from core.interface.fast_text.fast_text import patch_fast_text
@@ -649,13 +750,16 @@ def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> b
     """`code` with the hooks of the Cheats group's rows in `available` (a mod without `cheats_enabled` has none of them
     there) and of Quality of Life's Skip Forging Scene (Zarios' code, kept in core/cheats/): each reads its row's number
     in OPTION_IDS (core/cheats/gates.py). The extra aspect ratio's row has no hook here: the aspect ratio's code reads
-    it (cheats/aspect_ratio.py CHEAT_ROW)."""
+    it (cheats/aspect_ratio.py CHEAT_ROW). Send All to Box comes after Hold A (patch_mod_options' quality-of-life rows,
+    before this): its two calls are the ones Hold A's hooks take, which its stubs then call."""
     from core.cheats.action_cancel.action_cancel import FLEX_OPTION, NO_OPTION, WHETSTONE_OPTION, patch_action_cancel
     from core.cheats.damage_multipliers.damage_multipliers import patch_damage_multipliers
     from core.cheats.guard_point.guard_point import patch_guard_point
+    from core.cheats.instant_gather.instant_gather import patch_instant_gather
     from core.cheats.map_skills.map_skills import patch_map_skills
     from core.cheats.quest_timers.quest_timers import patch_quest_timers
     from core.cheats.quest_rotation.quest_rotation import patch_quest_rotation
+    from core.cheats.send_all_box.send_all_box import patch_send_all_box
     from core.cheats.smithy_skip.smithy_skip import patch_smithy_skip
     from core.cheats.spirit_gauge.spirit_gauge import patch_spirit_gauge
     chosen = {key: OPTION_IDS[key] for key in available if key in OPTION_IDS}
@@ -663,14 +767,18 @@ def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> b
     out = patch_guard_point(patch_damage_multipliers(out, chosen, layout), chosen, layout)
     out = patch_quest_rotation(patch_spirit_gauge(out, chosen, layout), chosen, layout)
     out = patch_smithy_skip(out, chosen, layout)
+    out = patch_send_all_box(patch_instant_gather(out, chosen, layout), chosen, layout)
     if FLEX_OPTION in chosen or WHETSTONE_OPTION in chosen:
         out = patch_action_cancel(out, layout, (chosen.get(FLEX_OPTION, NO_OPTION),
                                                 chosen.get(WHETSTONE_OPTION, NO_OPTION)))
     return out
 
 
-__all__ = ["BIT_OPTION_BYTE", "BIT_OPTION_SHIFT", "MAILBOX_OPTIONS", "OPTION_IDS", "ZONE_OPTIONS",
+__all__ = ["BIT_OPTION_BYTE", "BIT_OPTION_SHIFT", "CARD_FIRST_OPTION", "MAILBOX_OPTIONS", "OPTION_IDS",
+           "ZONE_OPTIONS",
            "available_options", "built_in_options", "cheat_options", "cheats_retry", "default_value",
            "gate_data",
-           "is_bit_option", "load_options", "option_half", "options_data", "page_only_options", "patch_cheats_options",
-           "patch_mod_options", "raw_table", "supports_mod_options", "supports_option"]
+           "is_bit_option", "is_card_option", "load_options", "option_half", "options_data", "page_only_options",
+           "patch_cheats_options", "patch_mod_options", "raw_table", "retired_options", "supports_mod_options",
+           "supports_option",
+           "value_offset"]

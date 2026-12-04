@@ -37,6 +37,23 @@ class ConsoleTitle:
         return dict(self.title_ids)[region]
 
 
+def _application_id(title: str) -> bool:
+    """`title` (lowercase) is an application's id of variation 0 (only demos and Download Play children use one)."""
+    return len(title) == 16 and all(c in "0123456789abcdef" for c in title) and title.startswith(APPLICATION) and \
+        title.endswith("00")
+
+
+def _mh4g_own_title(value: str | None, console: ConsoleTitle | None, path: Path) -> str | None:
+    """`value` (edition.json's mh4g_own_title) checked: an application's id, none of the console title's (MH4U's and
+    MH4G's hunters would share one extdata)."""
+    if value is None:
+        return None
+    title = str(value).lower()
+    if not _application_id(title) or console is not None and title in dict(console.title_ids).values():
+        raise ValueError(f"{path}: bad mh4g_own_title {value}")
+    return title
+
+
 def _console_title(values: dict | None, path: Path) -> ConsoleTitle | None:
     """`values` (edition.json's console_title) checked: an application's id for each region, unique id per region,
     variation 0 (only demos and Download Play children use one). That none is a game's own is checked where the
@@ -44,9 +61,7 @@ def _console_title(values: dict | None, path: Path) -> ConsoleTitle | None:
     if values is None:
         return None
     ids = {region: str(title).lower() for region, title in values["title_ids"].items()}
-    bad = [title for title in ids.values()
-           if len(title) != 16 or any(c not in "0123456789abcdef" for c in title) or not title.startswith(APPLICATION)
-           or not title.endswith("00")]
+    bad = [title for title in ids.values() if not _application_id(title)]
     if sorted(ids) != sorted(REGIONS) or bad or len(set(ids.values())) != len(ids):
         raise ValueError(f"{path}: bad console_title title_ids ({', '.join(bad) or 'one a region'})")
     return ConsoleTitle(tuple((region, ids[region]) for region in REGIONS), values["short_name"],
@@ -213,8 +228,17 @@ class Edition:
     xx_optional: bool = False   # MH XX is never required; the Install page offers its file (state.offers_xx)
     new_maps: bool = False      # the product builds the maps ported from XX whenever XX's file is given
     own_save: bool = False      # the game plays on Heavenfall's own save; the program brings hunters in
+    # the hunters of the main edition's earlier save system (`hfuserN` in MH4U's extdata) move into this edition's own
+    # save (core/save/bring.py migrate_legacy): the main edition's only
+    legacy_hunters: bool = False
+    # an update from an earlier version, which played on MH4U's own save, brings every hunter of MH4U's save into
+    # this edition's own save and leaves MH4U's save as their clean export (core/save/move_in.py): Heavenfall Beta's
+    moves_hunters: bool = False
     mod_credits: bool = False   # Mod Settings > Other has the mod's Credits (mod_settings/credits.py)
     console_title: ConsoleTitle | None = None       # required with the "console" platform
+    # the application id whose unique id (bits 8-27) names the edition's own extdata on MH4G (core/save/files.py
+    # own_titles; emulator only, no title is installed with it)
+    mh4g_own_title: str | None = None
     console_release: ConsoleRelease | None = None   # the release files the 3DS app downloads (launcher)
     android_release: AndroidRelease | None = None   # the ones Heavenfall for Android downloads (with console_release)
 
@@ -241,7 +265,9 @@ def load_edition(path: Path = EDITION_FILE) -> Edition:
     console = _console_title(values.pop("console_title", None), path)
     release = _console_release(values.pop("console_release", None), path)
     android = _android_release(values.pop("android_release", None), path)
-    edition = Edition(**{**values, **lists}, console_title=console, console_release=release, android_release=android)
+    mh4g = _mh4g_own_title(values.pop("mh4g_own_title", None), console, path)
+    edition = Edition(**{**values, **lists}, console_title=console, console_release=release, android_release=android,
+                      mh4g_own_title=mh4g)
     unknown = [key for key in edition.pages if key not in PAGES] + \
         [key for key in edition.platforms if key not in PLATFORMS]
     if unknown or not edition.pages or not edition.platforms or edition.tools_language not in TOOLS_LANGUAGES:

@@ -125,6 +125,14 @@ T_ASK_UNKNOWN = T(
     "it, with no backup. Continue?")
 T_ASK_UNINSTALL = T(f"Se quitará {edition().name} de esa carpeta. ¿Continuar?",
                     f"{edition().name} will be removed from that folder. Continue?")
+T_REMOVE_FOR_NOW = T(f"Quitar {edition().name} por ahora", f"Remove {edition().name} for now")
+T_ASK_REMOVE = T(
+    f"Para jugar a MH4U sin el mod con tus mismos cazadores: se guardan en una carpeta los datos que solo tiene "
+    f"{edition().name} (equipo superpuesto comprado, materiales nuevos, ajustes, gramola) y se quita el mod. Al "
+    "instalarlo otra vez, vuelven solos. ¿Continuar?",
+    f"To play MH4U without the mod with the same hunters: what only {edition().name} has (Layered Gear bought, new "
+    "materials, settings, the Jukebox) is kept in a folder and the mod is removed. Installing it again brings it "
+    "back. Continue?")
 T_ASK_TITLE = T("Confirmar", "Confirm")
 
 T_DONE_EMU = T("Listo. Reinicia la emulación para jugar.", "Done. Restart the emulation to play.")
@@ -134,6 +142,14 @@ T_DONE_SD = T(
 T_DONE_EXPORT = T("Exportado en {folder}. Sigue los 3 pasos de arriba.",
                   "Exported to {folder}. Follow the 3 steps above.")
 T_DONE_REMOVED = T("Desinstalado.", "Uninstalled.")
+T_DONE_KEPT = T(
+    f"Quitado. Los datos de {edition().name} están guardados en {{folder}}; al instalarlo otra vez vuelven solos. Ya "
+    "puedes jugar a MH4U sin el mod: reinicia la emulación.",
+    f"Removed. {edition().name}'s data is kept in {{folder}}; installing it again brings it back. You can play MH4U "
+    "without the mod now: restart the emulation.")
+T_DONE_KEPT_NOTHING = T(
+    f"Quitado. Esa partida no tenía datos de {edition().name} que guardar. Reinicia la emulación.",
+    f"Removed. That save held no {edition().name} data to keep. Restart the emulation.")
 T_FAILED = T("No se pudo completar: {reason}", "Could not finish: {reason}")
 T_NO_TARGET = T("Elige primero dónde instalar.", "Choose where to install first.")
 T_FILES_FIRST = T("Elige primero los archivos del juego en la página Instalar.",
@@ -214,6 +230,9 @@ class Jobs:
 
     def uninstall(self, request: jobs.InstallRequest, report: Reporter):
         return jobs.run_uninstall(request, report)
+
+    def remove_for_now(self, request: jobs.InstallRequest, report: Reporter):
+        return jobs.run_remove_for_now(request, report)
 
     def export(self, request: jobs.InstallRequest, dest: Path, report: Reporter) -> ExportOutcome:
         from core.install.build import build
@@ -362,12 +381,15 @@ class InstallJob(QObject):
             try:
                 if action == "uninstall":
                     return runner.uninstall(request, report)
+                if action == "remove":
+                    return runner.remove_for_now(request, report)
                 if action == "export":
                     return runner.export(request, dest, report)
                 return runner.install(request, report)
             except InputsError as error:
                 return Failure(error.problems)
-            except (ForeignContent, UnsafeTarget, UnsupportedVersion, RebaseError) as error:
+            except (ForeignContent, UnsafeTarget, UnsupportedVersion, RebaseError, jobs.SavesNotMoved,
+                    jobs.StillRunning) as error:
                 return Failure([str(error)])    # an unknown game version: INSTALL_ERRORS says it in his language
 
         self._task = Task(work, self)
@@ -688,7 +710,12 @@ class InstallPage(Page):
         self.uninstall_button = button(T_UNINSTALL)
         self.uninstall_button.setMinimumHeight(44)
         self.uninstall_button.clicked.connect(self.uninstall)
+        # Remove Heavenfall for now: an edition on MH4U's own save (Heavenfall Beta), on an emulator
+        self.remove_button = button(T_REMOVE_FOR_NOW)
+        self.remove_button.setMinimumHeight(44)
+        self.remove_button.clicked.connect(self.remove_for_now)
         row.addWidget(self.run_button, 1)
+        row.addWidget(self.remove_button)
         row.addWidget(self.uninstall_button)
         layout.addLayout(row)
         self.run_hint = label(lambda _lang: "", "muted")   # why Install is disabled
@@ -986,6 +1013,8 @@ class InstallPage(Page):
         self.run_button.setEnabled(idle and self.files_ok and has_target)
         self.uninstall_button.setVisible(installed)
         self.uninstall_button.setEnabled(idle)
+        self.remove_button.setVisible(installed and self.can_remove_for_now)
+        self.remove_button.setEnabled(idle)
         self.export_button.setEnabled(idle and self.files_ok)
         for widget in (self.emulator_pick, self.sd_pick, self.emulator_combo, self.sd_combo):
             widget.setEnabled(idle)
@@ -1010,6 +1039,20 @@ class InstallPage(Page):
             return
         if ask(self, translator.text(T_ASK_UNINSTALL)):
             self._start("uninstall", request)
+
+    @property
+    def can_remove_for_now(self) -> bool:
+        """Remove Heavenfall for now is offered: an edition whose game plays on MH4U's own save, on an emulator."""
+        return not edition().own_save and not self.state.console
+
+    def remove_for_now(self) -> None:
+        try:
+            request = resolve_request(self.state, self.finder)
+        except jobs.NoTarget:
+            self.progress.show_message(T_NO_TARGET, error=True)
+            return
+        if ask(self, translator.text(T_ASK_REMOVE)):
+            self._start("remove", request)
 
     def export_ftp(self) -> None:
         folder = choose_folder(self, translator.text(T_FTP))
@@ -1046,6 +1089,10 @@ class InstallPage(Page):
         self.progress.on_stage("done")
         if self._action == "uninstall":
             self.progress.show_message(T_DONE_REMOVED)
+        elif self._action == "remove":
+            kept = getattr(payload, "kept", None)
+            self.progress.show_message(T_DONE_KEPT_NOTHING if kept is None
+                                       else (lambda lang: T_DONE_KEPT.format(lang, folder=kept)))
         elif self._action == "export":
             self.progress.show_message(lambda lang: T_DONE_EXPORT.format(lang, folder=self._dest))
         else:

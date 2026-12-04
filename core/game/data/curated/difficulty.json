@@ -1,7 +1,11 @@
 {
   "description": "Difficulty overhaul (core/gameplay/difficulty/): every tuning value of its rules. Ranks are listed low, high, G. core/gameplay/difficulty/data.py checks this file and turns it into the engine's data block; tools/build/build_difficulty_floor.py reads the floor's values for generated/difficulty_floor.json.",
   "k": {"value": [0.9, 0.85, 0.75], "description": "Rule 1: a quest's health for one hunter is the base game's times this factor, by rank (low, high, G)."},
-  "gogmazios": {"value": {"species": 89, "map": 19, "k": 0.6}, "description": "Rule 1's exception: this species (its id in the quest files) on this map (Battlequarters) takes this k instead of its rank's."},
+  "species_k": {"value": [
+    {"name": "Gogmazios", "species": [89], "map": 19, "k": 0.6},
+    {"name": "Dalamadur", "species": [24, 83], "map": 8, "k": 0.68},
+    {"name": "Shah Dalamadur", "species": [110, 111], "map": 8, "k": 0.6}
+  ], "description": "Rule 1's exceptions (at most 4 entries, each species in one entry only): a monster of one of the `species` (their ids in the quest files; at most 2, the head and the tail of one monster, which share one health pool and so one factor) on this `map` (Gogmazios: Battlequarters; Dalamadur and Shah Dalamadur: Speartip Crag) takes this k instead of its rank's, in every rank. `name` only labels the entry."},
   "floor": {"value": {"factor": 1.1, "slack": 1}, "description": "Rule 1's floor: a health for one hunter is never below `factor` times the equivalent Caravan quest's. `slack`: how many Caravan stars past a Hall star's window still count when the window holds no match."},
   "caravan_windows": {"value": {"1": [1, 2], "2": [3, 4], "3": [5, 6], "4": [7, 7], "5": [8, 8], "6": [9, 9], "7": [10, 10]}, "description": "Rule 1's floor: a Hall quest's stars (low and high rank only; G has no Caravan match) -> the first and last Caravan stars that match its progress."},
   "caravan_health": {"value": {"low_max_stars": 6, "low": 0.8, "high": 0.9}, "description": "The game's own scaling of a Caravan quest's health: `low` for stars 1 to `low_max_stars`, `high` for the stars above."},

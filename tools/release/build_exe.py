@@ -5,7 +5,8 @@ its own).
     python tools/release/build_exe.py [--work DIR] [--no-zip] [--no-check]
 
 The folder also holds <updater>.exe (install/self_update.py), a single-file console program that brings the program and
-the installed mod to the latest published release; it bundles only the edition file and the standard library.
+the installed mod to the latest published release; it bundles only the edition file, the standard library and the
+packages of its certificate check (`UPDATER_PACKAGES`).
 
 Needs PyInstaller (requirements-build.txt) and the packages of requirements.txt. PyInstaller reads
 tools/release/heavenfall.spec, which takes every list from this module. Output, under DIR (default <main
@@ -25,6 +26,7 @@ programs keep Windows' icon.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import re
 import shutil
@@ -122,11 +124,14 @@ TOOLS_ONLY = ("core.interface.game_gui.check", "core.interface.game_gui.edit", "
 #                                                        file is tools/build/build_felyne_body_skin.py's
 # The command line has no Qt.
 CLI_EXCLUDES = ("PySide6", "shiboken6")
-# The updater (tools/release/exe/heavenfall_update.py) is one file with the standard library and these modules of the
-# package: tests/tools/release/test_packaging.py checks that it imports nothing else of `core`.
+# The updater (tools/release/exe/heavenfall_update.py) is one file with the standard library, these modules of the
+# package (tests/tools/release/test_packaging.py checks that it imports nothing else of `core`) and the packages of
+# its certificate check (install/self_update.py `trust_contexts`, B365; pinned in requirements-build.txt, the build
+# refuses to start without them; PyInstaller's hook brings certifi's cacert.pem).
 UPDATER_SCRIPT = "heavenfall_update.py"
 UPDATER_MODULES = ("core.install.self_update", "core.app.edition", "core.app.i18n", "core.game.data.paths",
                    "core.gui.i18n", "core.gui.preferences")
+UPDATER_PACKAGES = ("certifi", "truststore")
 UPDATER_DATA = "game/data/curated/edition.json"             # the one data file it reads
 UPDATER_EXCLUDES = (*EXCLUDES, *CLI_EXCLUDES, "sqlite3", "unittest")
 # Files of the Qt that PyInstaller collects and the app never loads (it is a Widgets app on the raster painter that
@@ -166,6 +171,18 @@ def data_files() -> list[tuple[str, str]]:
     files = [(str(source), folder) for source, folder in resource_files()]
     files += [(str(ROOT / name), ".") for name in ROOT_RESOURCES if (ROOT / name).is_file()]
     return files
+
+
+def updater_imports() -> list[str]:
+    """The updater's `hiddenimports`."""
+    return [*UPDATER_MODULES, *UPDATER_PACKAGES]
+
+
+def require_packages(names: tuple[str, ...]) -> None:
+    """Stop the build when a package the programs need is not installed (PyInstaller would only warn)."""
+    missing = [name for name in names if importlib.util.find_spec(name) is None]
+    if missing:
+        raise SystemExit(f"not installed: {', '.join(missing)}: python -m pip install -r requirements-build.txt")
 
 
 def updater_data_files() -> list[tuple[str, str]]:
@@ -246,6 +263,7 @@ def build(work: Path) -> Path:
         import PyInstaller.__main__ as pyinstaller
     except ImportError:
         raise SystemExit("PyInstaller is not installed: python -m pip install -r requirements-build.txt") from None
+    require_packages(UPDATER_PACKAGES)
     work.mkdir(parents=True, exist_ok=True)
     if LOGO.is_file():
         os.environ[ICON_ENV] = str(make_icon(work / "build" / f"{APP_NAME}.ico"))

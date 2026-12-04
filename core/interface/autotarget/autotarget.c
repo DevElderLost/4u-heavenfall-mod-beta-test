@@ -14,6 +14,8 @@
  *       1 - e^(-frame / ease), less of it right under the monster (from `near_start` to `near_end` away), the pitch
  *       aimed from `eye` above the hunter to `aim` above the monster, upward toward `up_soft` and never past it. The
  *       quest camera's rig turns by as much, so the turn shows in the same frame instead of being eased in again.
+ *       With the row at Horizontal only (autotarget_data.option's value) only the yaw follows: the pitch is the
+ *       player's, and a tilt by hand pauses nothing.
  *   autotarget_hunter(hunter)   instead of the hunter loop's call of FUN_00b17260 (the hunter's update, before its
  *       input step FUN_00b1cdf0; through gate_autotarget_hunter). For the hunter this console plays while the camera
  *       follows a monster:
@@ -120,7 +122,11 @@ struct autotarget_data {            /* autotarget.py data_block */
     float hand_before;              /* ticks before a draw a turn by hand counts as the player's aim */
     float aim_cone;                 /* the player's aim: a monster within this angle (units) of the camera's look */
     u32 chain;                      /* the call FUN_00c009ac made before the patch (enum chain) */
+    u32 option;                     /* the row's number in Mod Settings (NO_OPTION: none, both ways) */
 };
+
+#define NO_OPTION         0xFF      /* autotarget.py NO_OPTION */
+#define HORIZONTAL_ONLY   2         /* the row's value (autotarget.py HORIZONTAL_ONLY): the pitch stays the player's */
 
 enum chain { CHAIN_GAME, CHAIN_GATE, CHAIN_ENTRY };    /* autotarget.py CHAINS */
 
@@ -149,6 +155,7 @@ extern struct autotarget_state autotarget_state;
 extern u8 *const game_control;                      /* the variable holding sGameControl */
 extern u8 *const camera_control;                    /* the variable holding sCamera */
 extern u8 *const pad_control;                       /* the variable holding the pad object */
+extern const volatile u8 mod_options_state[];       /* interface/mod_settings/mod_options.c: values[] first */
 
 /* Game functions */
 u8 *target_monster(u8 *camera);                     /* FUN_00bfeadc: the Target Cam's monster (0 none) */
@@ -257,8 +264,16 @@ static u8 *followed(u8 *camera)
     return monster;
 }
 
-/* The quest camera a part of the way toward the monster */
-static void follow(u8 *camera, u8 *input, int by_hand)
+/* The row's value is Horizontal only: the camera turns sideways alone, its pitch the player's */
+static int horizontal_only(void)
+{
+    u32 option = autotarget_data.option;
+
+    return option != NO_OPTION && mod_options_state[option] == HORIZONTAL_ONLY;
+}
+
+/* The quest camera a part of the way toward the monster (sideways alone with `flat`) */
+static void follow(u8 *camera, u8 *input, int by_hand, int flat)
 {
     const struct autotarget_data *data = &autotarget_data;
     struct autotarget_state *state = &autotarget_state;
@@ -304,7 +319,7 @@ static void follow(u8 *camera, u8 *input, int by_hand)
         pitch_to = -PITCH_LIMIT;
     if (pitch_to > 0)               /* up: toward the soft limit, never past it */
         pitch_to = round_int(data->up_soft * tanh_up((float)pitch_to / data->up_soft));
-    pitch = round_int((float)(pitch_to - pitch_now) * part);
+    pitch = flat ? 0 : round_int((float)(pitch_to - pitch_now) * part);
     if (yaw == 0 && pitch == 0)
         return;
     U32(input, INPUT_YAW) = (u32)(yaw_now + yaw) & 0xFFFF;
@@ -332,9 +347,11 @@ __attribute__((used, section(".text.entry"))) u32 autotarget_turn(u8 *camera, u8
 {
     u32 pitch = U32(input, INPUT_PITCH), yaw = U32(input, INPUT_YAW);
     u32 result = autotarget_game_turn(camera, input, flags);
+    int flat = horizontal_only();
 
+    /* a turn by hand pauses the following; with Horizontal only a tilt is the player's own and pauses nothing */
     if (input == camera + CAMERA_MAIN)
-        follow(camera, input, U32(input, INPUT_PITCH) != pitch || U32(input, INPUT_YAW) != yaw);
+        follow(camera, input, (!flat && U32(input, INPUT_PITCH) != pitch) || U32(input, INPUT_YAW) != yaw, flat);
     return result;
 }
 

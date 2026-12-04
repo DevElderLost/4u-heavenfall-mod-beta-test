@@ -128,6 +128,10 @@
     "red": 7200
    },
    "description": "Cheat 'Long Sword Spirit Gauge (P3rd)' (cheats/spirit_gauge/spirit_gauge.py): the time a spirit level lasts, in the game's units (60 a second): yellow's after red's is over, white's after yellow's, and red's again after a Spirit Roundslash hits at red (the players' Gateway codes' 15300, 23400 and 7200; the game's own are 16200 yellow, 23400 white, 7200 red). Each above 0 and below 1000000."
+  },
+  "instant_gather_limit": {
+   "value": 40,
+   "description": "Cheat 'Instant Gather' (cheats/instant_gather/instant_gather.py): the most gathers one press adds to the game's own from a gathering point or a carve (a safety bound: a point has a handful; from 1 to 255)."
   }
  }
 }

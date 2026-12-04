@@ -187,8 +187,8 @@ it also sets `death_camera_skip_state`, which `select_kick`'s menu gate counts d
 
 ## Better Camera
 
-Its code is called `modern_camera`; Mod Settings shows it as Better Camera, a row that opens a list of three: the option
-`modern_camera` (Use Better Camera: Yes or No), Max Speed and Acceleration.
+Its code is called `modern_camera`; Mod Settings shows it as Better Camera, a row that opens a list of two: the option
+`modern_camera` (Use Better Camera: Yes or No) and Max Speed.
 
 The game turns the camera by four buttons: FUN_00b3cc64 turns the D-pad and the C-stick into "camera up, down, left,
 right", and FUN_00bfd028 turns the camera's angles by them, one axis a frame. Block `modern_camera`
@@ -197,19 +197,18 @@ FUN_00b3cc64's question "is the C-stick tilted" goes to `modern_camera_stick`, w
 stick sets the game's buttons for every other reader) and, when the game takes the stick for the camera (not while a
 gunner looks through the scope), keeps its direction and length. The cameras' three calls of FUN_00bfd028 go to
 `modern_camera_turn`, which makes the game's call with the stick's buttons hidden (the D-pad turns as before) and then
-turns both angles by the kept stick: a dead zone, a response curve, a top speed per axis times Max Speed, and
-an exponential speeding up and slowing down over the frame's time (its time constants divided by Acceleration), within the game's pitch limit and its invert
-settings.
+turns both angles by the kept stick: a dead zone (the game's own minimum, a stick under 30 of 127), a response curve (the
+tilt past the dead zone to the power 1.6, by the game's own powf) and a top speed per axis times Max Speed, the turn of
+the stick's speed in the same frame (nothing eases it), within the game's pitch limit and its invert settings.
 
 The aims (a bowgun over the shoulder or through the scope, the Bow) are FUN_00b2041c's, which turns them by digital
 commands, one step a frame. Three more places inside it go through gates: its loads of the commands over the shoulder
 and the Bow's go to `aim_commands_hook`, which takes the C-stick's command out of the register (not the D-pad's); its
 test of the scope's C-stick bits goes to `aim_scope_hook`, which hides them; both then turn the aim's yaw and pitch by
-the stick with the camera's dead zone, each aim's own curve, smoothing and top speed (the scope's curve stronger and its
-turn slower to start and settle, since its view is the aim itself), Max Speed and Acceleration as for the camera, the game's Aim Speed, the scope's zoom, the
-aim's limits and invert settings. Its calls of FUN_00b1ea04 go to `modern_aim_view`, which makes the pitch's angle from
+the stick with the camera's dead zone and curve and each aim's own top speed, Max Speed as for the camera, the game's Aim
+Speed, the scope's zoom, the aim's limits and invert settings. Its calls of FUN_00b1ea04 go to `modern_aim_view`, which makes the pitch's angle from
 the whole pitch, not its integer part. A bowgun with the Scope part keeps the game's scope, where the C-stick zooms
-and the circle pad aims. Only the hunter this console plays is turned. Max Speed and Acceleration are options of the page
+and the circle pad aims. Only the hunter this console plays is turned. Max Speed is an option of the page
 whose values carry a float (`floats` in `curated/mod_settings.json`); the block reads the one in use through
 `mod_option_payload`. The tuning is `curated/modern_camera.json`. With Better Camera disabled, every gate makes the game's own call or instruction.
 

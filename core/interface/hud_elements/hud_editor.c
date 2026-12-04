@@ -13,7 +13,8 @@
  *   - L and R take the size before or after the one shown, of the curated sizes;
  *   - Y gives back the installed size and place; A keeps what is shown; B and every other way out (the menu closed,
  *     the quest over) put back what the element had when the screen opened.
- * The element always stays inside the top screen's visible pixels at the installed ratio.
+ * The element always stays inside the picture shown now (B366): the ratio in use in Azahar, what the app shows on
+ * Android, else the installed ratio's pixels (hud_elements.c hud_keep_inside).
  */
 
 #include "hud_elements.h"
@@ -75,25 +76,12 @@ static void show_help(int element)
     mod_list_number_help(D->help, S->digits, (int)length);
 }
 
-static int clamped(int value, float low, float high)
-{
-    if (low > high)                     /* bigger than the screen: its top right corner stays on it */
-        low = high;
-    if ((float)value < low)
-        return (int)(low + (low < 0.0f ? -0.5f : 0.5f));
-    if ((float)value > high)
-        return (int)(high + (high < 0.0f ? -0.5f : 0.5f));
-    return value;
-}
-
-/* The element's box inside the visible pixels: its top right corner moves, its size scales from there */
+/* The element's box inside the picture shown now (hud_elements.c hud_keep_inside): its top right corner moves, its
+   size scales from there */
 static void keep_inside(int element)
 {
-    const struct hud_element_data *e = &D->element[element];
     struct hud_choice *c = &S->choice[element];
-    float scale = scale_of(element), width = e->width * scale, height = e->height * scale;
-    c->dx = (short)clamped(c->dx, D->left + width - e->right, D->right - e->right);
-    c->dy = (short)clamped(c->dy, D->top - e->top, D->bottom - height - e->top);
+    hud_keep_inside(element, scale_of(element), &c->dx, &c->dy);
 }
 
 /* The size before (`up` 0) or after the one shown: its place + 1 in the sizes, 0 when there is none */

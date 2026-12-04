@@ -39,6 +39,10 @@
 #define HF_HEAV_FELYNE_SHOWN 0xc8u
 #define HF_HEAV_FELYNE_STEP 0xc8u
 #define HF_HEAV_WORN_INDICES 0x10cu
+#define HF_HEAV_TAIL_SIZE 0x408u
+#define HF_HEAV_TAIL_MAGIC 0x4648u
+#define HF_HEAV_TAIL_VERSION 1u
+#define HF_HEAV_TAIL_HEADER 8u
 #define HF_HEAV_NOTHING 0u
 #define HF_HEAV_APPENDED 1u
 #define HF_HEAV_ALREADY 2u
@@ -50,6 +54,7 @@
 #define HF_HEAV_FELYNE_MARKS 6u
 #define HF_HEAV_QUEST_WORD 7u
 #define HF_HEAV_RECORDS 8u
+#define HF_HEAV_TAIL 9u
 #define HF_HEAV_COPY 0u
 #define HF_HEAV_BOX 1u
 #define HF_HEAV_WORN 2u
@@ -83,24 +88,25 @@
     X(1u, 168u) \
     X(2u, 179u) \
 
-/* X(file, kind, at, count, stride, groups, group_stride, first, rule), in the order of
+/* X(file, kind, at, count, stride, groups, group_stride, first, rule, strip), in the order of
  * core/save/heav.py FIELDS (an entry's field is its row + 1) */
 #define HF_HEAV_FIELDS(X) \
-    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x1746u, 1500u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_BOX) /* box */ \
-    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x48u, 7u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_WORN) /* worn */ \
-    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x12638u, 7u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_COPY) /* card gear */ \
-    X(HF_EXTRAS_USER, HF_HEAV_LOG, 0x127ecu, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* quest log */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_BOX, 0xbb56u, 600u, 0x4u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* felyne box */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xc4ecu, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* main cat */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xf374u, 50u, 0xe8u, 1u, 0x0u, 1u, HF_HEAV_COPY) /* card cats */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xdd04u, 10u, 0x130u, 1u, 0x0u, 51u, HF_HEAV_COPY) /* felyne cards kept */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0x1391cu, 1u, 0x0u, 1u, 0x0u, 61u, HF_HEAV_COPY) /* felyne card sent */ \
-    X(HF_EXTRAS_USER, HF_HEAV_MARKS, 0xce1cu, 3u, 0x454u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* equipment marks */ \
-    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_MARKS, 0xdb18u, 3u, 0x4bu, 1u, 0x0u, 0u, HF_HEAV_COPY) /* felyne marks */ \
-    X(HF_EXTRAS_USER, HF_HEAV_QUEST_WORD, 0xdc38u, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* quest bits 488-511 */ \
-    X(HF_EXTRAS_USER, HF_HEAV_RECORDS, 0xc5a0u, 4u, 0x0u, 1u, 0x0u, 124u, HF_HEAV_COPY) /* records */ \
-    X(HF_EXTRAS_CARD, HF_HEAV_REFS, 0x48u, 7u, 0x1cu, 100u, 0x1200u, 0u, HF_HEAV_BOOK) /* book gear */ \
-    X(HF_EXTRAS_CARD, HF_HEAV_LOG, 0x1fcu, 1u, 0x0u, 100u, 0x1200u, 0u, HF_HEAV_BOOK) /* book log */ \
-    X(HF_EXTRAS_CARD, HF_HEAV_FELYNE_WORN, 0x7216cu, 50u, 0x130u, 1u, 0x0u, 0u, HF_HEAV_COPY) /* felyne cards */ \
+    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x1746u, 1500u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_BOX, 1u) /* box */ \
+    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x48u, 7u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_WORN, 1u) /* worn */ \
+    X(HF_EXTRAS_USER, HF_HEAV_REFS, 0x12638u, 7u, 0x1cu, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* card gear */ \
+    X(HF_EXTRAS_USER, HF_HEAV_LOG, 0x127ecu, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* quest log */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_BOX, 0xbb56u, 600u, 0x4u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* felyne box */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xc4ecu, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* main cat */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xf374u, 50u, 0xe8u, 1u, 0x0u, 1u, HF_HEAV_COPY, 1u) /* card cats */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0xdd04u, 10u, 0x130u, 1u, 0x0u, 51u, HF_HEAV_COPY, 0u) /* registered guild quests */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_WORN, 0x1391cu, 1u, 0x0u, 1u, 0x0u, 61u, HF_HEAV_COPY, 0u) /* guild quest sent */ \
+    X(HF_EXTRAS_USER, HF_HEAV_MARKS, 0xce1cu, 3u, 0x454u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* equipment marks */ \
+    X(HF_EXTRAS_USER, HF_HEAV_FELYNE_MARKS, 0xdb18u, 3u, 0x4bu, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* felyne marks */ \
+    X(HF_EXTRAS_USER, HF_HEAV_QUEST_WORD, 0xdc38u, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* quest bits 488-511 */ \
+    X(HF_EXTRAS_USER, HF_HEAV_RECORDS, 0xc5a0u, 4u, 0x0u, 1u, 0x0u, 124u, HF_HEAV_COPY, 1u) /* records */ \
+    X(HF_EXTRAS_CARD, HF_HEAV_REFS, 0x48u, 7u, 0x1cu, 100u, 0x1200u, 0u, HF_HEAV_BOOK, 1u) /* book gear */ \
+    X(HF_EXTRAS_CARD, HF_HEAV_LOG, 0x1fcu, 1u, 0x0u, 100u, 0x1200u, 0u, HF_HEAV_BOOK, 1u) /* book log */ \
+    X(HF_EXTRAS_CARD, HF_HEAV_FELYNE_WORN, 0x7216cu, 50u, 0x130u, 1u, 0x0u, 0u, HF_HEAV_COPY, 0u) /* guild quest pool */ \
+    X(HF_EXTRAS_USER, HF_HEAV_TAIL, 0x139f8u, 1u, 0x0u, 1u, 0x0u, 0u, HF_HEAV_COPY, 1u) /* records tail */ \
 
 #endif /* HEAVENFALL_SAVE_HEAV_TABLES_H */

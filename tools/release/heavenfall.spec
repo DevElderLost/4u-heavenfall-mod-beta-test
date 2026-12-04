@@ -32,7 +32,7 @@ app_exe = EXE(PYZ(app.pure), app.scripts, [], exclude_binaries=True, name=cfg.AP
 cli_exe = EXE(PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name=cfg.CLI_NAME, console=True, icon=ICON,
               upx=False)
 up = Analysis([str(cfg.LAUNCHERS / cfg.UPDATER_SCRIPT)], pathex=[str(cfg.ROOT)], datas=cfg.updater_data_files(),
-              hiddenimports=list(cfg.UPDATER_MODULES), excludes=list(cfg.UPDATER_EXCLUDES), noarchive=False)
+              hiddenimports=cfg.updater_imports(), excludes=list(cfg.UPDATER_EXCLUDES), noarchive=False)
 up_exe = EXE(PYZ(up.pure), up.scripts, up.binaries, up.datas, [], name=cfg.UPDATER_NAME, console=True, icon=ICON,
              upx=False)
 COLLECT(app_exe, app.binaries, app.datas, cli_exe, cli.binaries, cli.datas, name=cfg.APP_NAME, upx=False)

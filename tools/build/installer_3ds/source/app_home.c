@@ -240,7 +240,7 @@ static void more_view(int selected, int language_changed) {
     }
     put(v->detail, sizeof v->detail, app_edition()->name);
     ui_button(v, T(HT_BTN_INFO), ID_INFO, 0, 1);
-    ui_button(v, T(app_edition()->own_save ? HT_BTN_BRING : HT_BTN_SAVES), ID_SAVE, 0, 1);
+    ui_button(v, T(HT_BTN_SAVES), ID_SAVE, 0, 1);
     ui_button(v, T(HT_BTN_REINSTALL), ID_REINSTALL, 0, app.status.title_installed);
     /* the switch says the game's cheats file (cheat_flag_refresh reads it when this page opens); it works once a title
        is installed (off until the player asks) */
@@ -273,10 +273,8 @@ static int more_run(void) {
         at = selected_now();   /* the page an action opens moves the selection: it comes back here */
         switch (id) {
         case ID_INFO: info_run(); break;
-        case ID_SAVE:   /* Heavenfall Beta: the page with Bring, Take my save to MH4U and Restore */
-            if (app_edition()->own_save) saves_copy_flow(0);
-            else saves_mh4u_page();
-            break;
+        case ID_SAVE: saves_page(); break;   /* the save copy, Take my save to MH4U and Restore: the edition's own
+                                                page (the main edition's export, Heavenfall Beta's title save) */
         case ID_REINSTALL:   /* back to the home page after it, which says the state it left */
             if (!ui_confirm(T(HT_REINSTALL_ASK))) break;
             LOG("more: reinstall");
@@ -334,6 +332,10 @@ static int start_offers(void) {
     if (s->title_installed && s->save_restore[0]) {
         LOG("start: the save from backup %s is to be put back", s->save_restore);
         saves_restore_flow(0);
+        return 0;
+    }
+    if (s->title_installed && saves_move_in(1)) {   /* earlier hunters (moves_hunters), once the game made its save */
+        LOG("start: the earlier hunters moved");
         return 0;
     }
     if (s->title_installed && s->save_pending) {

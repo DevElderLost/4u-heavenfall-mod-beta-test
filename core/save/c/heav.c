@@ -18,7 +18,7 @@ typedef uint32_t u32;
 #define DATA_MAX   (4u + HF_HEAV_LOG_SIZE)      /* the largest entry: a book card's log after its CRC */
 #define BOOK_CARDS 100u
 
-struct field { u32 file, kind, at, count, stride, groups, group_stride, first, rule; };
+struct field { u32 file, kind, at, count, stride, groups, group_stride, first, rule, strip; };
 
 /* ---- bytes ------------------------------------------------------------------------------------------------------ */
 
@@ -127,10 +127,10 @@ static u32 fingerprint(struct crc *c, const u8 *record)
 static int field_get(u32 wanted, struct field *f)
 {
     u32 row = 0;
-#define HFH_ROW(file_, kind_, at_, count_, stride_, groups_, group_stride_, first_, rule_) \
+#define HFH_ROW(file_, kind_, at_, count_, stride_, groups_, group_stride_, first_, rule_, strip_) \
     if (row++ == wanted) { \
         f->file = file_; f->kind = kind_; f->at = at_; f->count = count_; f->stride = stride_; f->groups = groups_; \
-        f->group_stride = group_stride_; f->first = first_; f->rule = rule_; \
+        f->group_stride = group_stride_; f->first = first_; f->rule = rule_; f->strip = strip_; \
         return 1; \
     }
     HF_HEAV_FIELDS(HFH_ROW)
@@ -167,6 +167,8 @@ static u32 place_of(const struct field *f, u32 index, u32 *card)
     u32 n = index - f->first, group = 0;
     if (f->kind == HF_HEAV_RECORDS)
         return f->at + 2u * index;
+    if (f->kind == HF_HEAV_TAIL)
+        return f->at;
     while (n >= f->count) {
         n -= f->count;
         group++;
@@ -193,6 +195,8 @@ static u32 data_size(const struct field *f)
         size = HF_HEAV_FELYNE_MARK_BYTES;
     else if (f->kind == HF_HEAV_QUEST_WORD)
         size = 4;
+    else if (f->kind == HF_HEAV_TAIL)
+        size = HF_HEAV_TAIL_SIZE;
     else
         size = 8;
     return size + (f->rule == HF_HEAV_BOOK ? 4u : 0u);
@@ -372,11 +376,27 @@ static void record_put(u8 *file, const struct field *f, u32 index, const u8 *dat
     copy(file + f->at + HF_HEAV_SIZES_FROM + 4u * index, data + 4, 4);
 }
 
-/* Whether entry `index` holds something MH4U lacks (`file` is only read: the marks' op 0 writes nothing) */
+/* The user file's tail holds the main edition's records of the new ids 128-255: its header checks (magic, version, the
+ * byte sum of the records) and a record is set */
+static int tail_past(const u8 *tail)
+{
+    u32 sum = 0, i;
+    for (i = HF_HEAV_TAIL_HEADER; i < HF_HEAV_TAIL_SIZE; i++)
+        sum += tail[i];
+    return rd16(tail) == HF_HEAV_TAIL_MAGIC && rd16(tail + 2) == HF_HEAV_TAIL_VERSION && rd32(tail + 4) == sum &&
+           any(tail + HF_HEAV_TAIL_HEADER, HF_HEAV_TAIL_SIZE - HF_HEAV_TAIL_HEADER);
+}
+
+/* Whether entry `index` holds something MH4U lacks and is set apart (`file` is only read: the marks' op 0 writes
+ * nothing). A field that does not strip (the Guild Quests' rows, B380) never is. */
 static int past(const u8 *file, const struct field *f, u32 index)
 {
     u32 at = place_of(f, index, 0);
     u8 record[8];
+    if (!f->strip)
+        return 0;
+    if (f->kind == HF_HEAV_TAIL)
+        return tail_past(file + at);
     if (f->kind == HF_HEAV_REFS)
         return ref_past(file + at);
     if (f->kind == HF_HEAV_LOG)
@@ -413,6 +433,8 @@ static void clean_at(u8 *file, const struct field *f, u32 index)
         felyne_marks(file + at, 1, 0);
     else if (f->kind == HF_HEAV_QUEST_WORD)
         wr32(file + at, rd32(file + at) & ~HF_HEAV_QUEST_MASK);
+    else if (f->kind == HF_HEAV_TAIL)
+        zero(file + at, HF_HEAV_TAIL_SIZE);
     else {
         u8 none[8];
         zero(none, 8);
@@ -485,6 +507,8 @@ static u32 entry_data(struct crc *c, const u8 *file, const struct field *f, u32 
         felyne_marks((u8 *)file + at, 2, p);
     else if (f->kind == HF_HEAV_QUEST_WORD)
         wr32(p, rd32(file + at) & HF_HEAV_QUEST_MASK);
+    else if (f->kind == HF_HEAV_TAIL)
+        copy(p, file + at, HF_HEAV_TAIL_SIZE);
     else
         record_get(file, f, index, p);
     return data_size(f);
@@ -714,6 +738,59 @@ int hf_heav_append(const uint8_t *file, uint32_t size, uint8_t *heav, uint32_t h
     return HF_HEAV_APPENDED;
 }
 
+int hf_heav_without(const uint8_t *heav, uint32_t heav_size, const uint8_t *identities, uint32_t count, uint32_t slot,
+                    uint8_t *out)
+{
+    struct crc c;
+    u32 end, at, put = HF_HEAV_HEADER_SIZE, kept = 0, k, e;
+    if (heav == 0 || out == 0 || (count != 0 && identities == 0) || slot > 255 ||
+        overlap(heav, heav_size, out, HF_HEAV_SIZE))
+        return HF_EXTRAS_E_ARG;
+    if (heav_size != HF_HEAV_SIZE)
+        return HF_EXTRAS_E_SIZE;
+    crc_table(&c);
+    zero(out, HF_HEAV_SIZE);
+    if (!header_valid(&c, heav, slot))
+        return 0;
+    end = walk_end(&c, heav, 0);
+    for (at = HF_HEAV_HEADER_SIZE; at < end; at = block_end(heav, at)) {
+        u32 size = rd32(heav + at + 4);
+        for (k = 0; k < count && !same(heav + at + 8, identities + k * HF_EXTRAS_IDENTITY_SIZE,
+                                       HF_EXTRAS_IDENTITY_SIZE); k++)
+            ;
+        if (k < count)
+            continue;
+        /* made again as heav.py's _block: the reserved bytes, the entries' and their padding zero, the CRC anew */
+        copy(out + put, heav + at, HF_HEAV_BLOCK_SIZE + size);
+        zero(out + put + 20, 8);
+        for (e = put + HF_HEAV_BLOCK_SIZE; e < put + HF_HEAV_BLOCK_SIZE + size; e = next_entry(out, e)) {
+            u32 n = rd16(out + e + 4);
+            out[e + 1] = 0;
+            wr16(out + e + 6, 0);
+            zero(out + e + HF_HEAV_ENTRY_SIZE + n, pad4(n) - n);
+        }
+        crc_begin(&c);
+        crc_add(&c, out + put, HF_HEAV_BLOCK_SIZE - 4);
+        crc_add(&c, out + put + HF_HEAV_BLOCK_SIZE, size);
+        wr32(out + put + HF_HEAV_BLOCK_SIZE - 4, crc_end(&c));
+        put += HF_HEAV_BLOCK_SIZE + size;
+        kept++;
+    }
+    if (kept == 0) {
+        zero(out, HF_HEAV_SIZE);
+        return 0;
+    }
+    wr32(out, HF_HEAV_MAGIC);
+    wr16(out + 4, HF_HEAV_VERSION);
+    out[6] = (u8)slot;
+    out[7] = 0;
+    wr32(out + 8, 0);
+    crc_begin(&c);
+    crc_add(&c, out, 12);
+    wr32(out + 12, crc_end(&c));
+    return 1;
+}
+
 /* ---- join (Bring) ----------------------------------------------------------------------------------------------- */
 
 struct join {
@@ -862,6 +939,9 @@ int hf_heav_join(uint8_t *file, uint32_t size, const uint8_t *heav, uint32_t hea
                     record_get(file, &f, index, record);
                     if (!any(record, 8))
                         record_put(file, &f, index, was);
+                } else if (f.kind == HF_HEAV_TAIL) {
+                    if (!tail_past(file + at))
+                        copy(file + at, was, HF_HEAV_TAIL_SIZE);
                 }
             }
         }

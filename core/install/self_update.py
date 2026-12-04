@@ -4,9 +4,11 @@
 release (`edition.json`: `repository`), downloads the zip, checks its size, its SHA-256 and its contents, replaces the
 program's files and starts the new command line to rebuild the installed mod (`install/update_mod.py`).
 
-Standard library only, and only the light modules of the package (the edition file, the saved language, the version):
-the updater is a small program of its own with no Qt and no game data. Nothing here changes the URL it asks: the API's
-address is a parameter only the tests change, and `main` accepts a download only from the repository's own releases.
+The standard library, two small packages for the certificate check (certifi's roots and truststore's use of Windows'
+own chain building; `trust_contexts`) and only the light modules of the package (the edition file, the saved
+language, the version): the updater is a small program of its own with no Qt and no game data. Nothing here changes
+the URL it asks: the API's address is a parameter only the tests change, and `main` accepts a download only from the
+repository's own releases.
 Everything is imported before the update starts: a one-file program reads its modules from its own .exe, whose name
 holds the new updater once the files are replaced.
 
@@ -28,6 +30,7 @@ import os
 import re
 import shutil
 import signal
+import ssl
 import subprocess
 import sys
 import time
@@ -47,6 +50,14 @@ try:
     import msvcrt
 except ImportError:                 # the program is for Windows; the module's tests also run elsewhere
     msvcrt = None
+try:                                # the frozen updater carries both (requirements-build.txt); a source run may not
+    import certifi
+except ImportError:
+    certifi = None
+try:
+    import truststore
+except ImportError:
+    truststore = None
 
 API = "https://api.github.com"
 DOWNLOADS = "https://github.com/{repository}/releases/download/"
@@ -130,6 +141,10 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "http_error": ("GitHub answered with error {code}.", "GitHub ha respondido con el error {code}."),
     "no_network": ("GitHub could not be reached ({reason}). Check your internet connection.",
                    "No se pudo llegar a GitHub ({reason}). Comprueba tu conexión a internet."),
+    "no_trust": ("This PC could not check GitHub's certificate, so nothing was downloaded. Update Windows, or download "
+                 "the new version by hand: {page}",
+                 "Este PC no pudo comprobar el certificado de GitHub, así que no se ha descargado nada. Actualiza "
+                 "Windows o descarga la versión nueva a mano: {page}"),
     "bad_answer": ("GitHub's answer could not be understood.", "No se entiende la respuesta de GitHub."),
     "bad_tag": ("The published version {tag!r} is not a version number.",
                 "La versión publicada {tag!r} no es un número de versión."),
@@ -250,21 +265,47 @@ class _HttpsOnly(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+_trust: list[ssl.SSLContext] | None = None     # the certificate checks, built on the first request
+
+
+def trust_contexts() -> list[ssl.SSLContext]:
+    """The checks an https request tries, in order, until one accepts GitHub's certificate (B365): the system's store
+    together with the roots the program carries (certifi), then Windows' own chain building (truststore), which fetches
+    a root the store lacks. Each one checks the certificate and the host name; none is ever turned off."""
+    global _trust
+    if _trust is None:
+        bundled = ssl.create_default_context()
+        if certifi:
+            bundled.load_verify_locations(certifi.where())
+        _trust = [bundled]
+        if truststore:
+            _trust.append(truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT))
+    return _trust
+
+
 def _open(url: str, product: Edition, accept: str | None = None, offset: int = 0):
     headers = {"User-Agent": product.name}
     if accept:
         headers["Accept"] = accept
     if offset:
         headers["Range"] = f"bytes={offset}-"
-    opener = urllib.request.build_opener(_HttpsOnly)
-    try:
-        return opener.open(urllib.request.Request(url, headers=headers), timeout=TIMEOUT)
-    except urllib.error.HTTPError as error:
-        if error.code in (403, 429):
-            raise UpdateError("rate_limit") from None
-        raise UpdateError("http_error", code=error.code) from None
-    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
-        raise UpdateError("no_network", reason=getattr(error, "reason", error)) from None
+    refused = None
+    for context in trust_contexts():
+        opener = urllib.request.build_opener(_HttpsOnly, urllib.request.HTTPSHandler(context=context))
+        try:
+            return opener.open(urllib.request.Request(url, headers=headers), timeout=TIMEOUT)
+        except urllib.error.HTTPError as error:
+            if error.code in (403, 429):
+                raise UpdateError("rate_limit") from None
+            raise UpdateError("http_error", code=error.code) from None
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+            cause = error.reason if isinstance(error, urllib.error.URLError) else error
+            if not isinstance(cause, ssl.SSLCertVerificationError):
+                raise UpdateError("no_network", reason=getattr(error, "reason", error)) from None
+            refused = cause         # this check does not know the certificate: the next one may
+    error = UpdateError("no_trust", page=f"https://github.com/{product.repository}/releases/latest")
+    error.detail = f"Every certificate check refused {url.split('?')[0]}: {refused}"
+    raise error
 
 
 def _passing(error: UpdateError) -> bool:

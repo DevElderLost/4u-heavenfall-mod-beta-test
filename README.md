@@ -33,7 +33,7 @@ On every platform you need **your own decrypted copy of Monster Hunter 4 Ultimat
 - **Lock-on with L**, **Kick on Select**, **holding A** to keep gathering, **faster text**, a **faster camera** and a **closer or farther camera**.
 - The START menu's third page opens **Hunters for Hire**, **Players** and **Hunter Search** without the touch screen; Hunters for Hire opens as a menu (the D-pad and A choose, B closes it), and in Hunter Search, X turns the search on or off.
 - **Damage numbers** over monsters, in three styles (off unless you switch them on).
-- **Better Camera** (a smooth C-Stick camera and aim, its speed and acceleration yours to set), **Start skips a monster's intro** when the game allows it, **new characters can skip the prologue** on the sand ship (off unless you switch it on), and a
+- **Better Camera** (a C-Stick camera and aim that follow the stick at once, its speed yours to set), **Start skips a monster's intro** when the game allows it, **new characters can skip the prologue** on the sand ship (off unless you switch it on), and a
   **Hunting Horn's songs** under the minimap.
 - **HUD Layout** (Mod Settings, Interface, HUD, during a quest): move and resize the horn's song list and, on an emulator, the minimap, watching them change.
 - An **item wheel**: hold L and push the C-Stick to use one of eight items (needs a C-Stick). It starts off: turn it on in Mod Settings, **Radial Menu**.

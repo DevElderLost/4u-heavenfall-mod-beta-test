@@ -1,7 +1,7 @@
 /* The launcher's options (core/save/files.py LAUNCHER_OPTIONS): what an Android build's title has read of the app's
 file `hfoption`, which turns some of the mod's
- * features off, and one on, without another build. mod_options.c launcher_frame reads it once a launch, through
- * Heavenfall Beta's sidecars (save/beta_sidecar.c beta_launcher_options), into the variable launcher_options (blocks.py
+ * features off, and one on, without another build. mod_options.c launcher_frame reads it once a launch
+ * (save/launcher_files.c launcher_options_read), into the variable launcher_options (blocks.py
  * LAUNCHER_OPTIONS_SIZE), which only a build with the gate reserves (mod_options.py patch_mod_options' `launcher`).
  * A feature it turns off reads the variable only when its own data says the build has the gate (jukebox.h
  * jukebox_data.launcher); every other build never reads it and the feature is as installed, as before.
@@ -26,7 +26,7 @@ struct launcher_options {
     unsigned char answered;     /* 1: `off` and `on` are final; 0: the file is read again once `wait` is 0 */
     unsigned char on;           /* the options the file turned on (LAUNCHER_ON_*); 0: none, also for no file */
     unsigned char wait;         /* the frames until the next read */
-    int io;                     /* the last read's result (beta_launcher_options), for a save state's reader */
+    int io;                     /* the last read's result (launcher_options_read), for a save state's reader */
 };
 
 _Static_assert(sizeof(struct launcher_options) == 8, "blocks.py LAUNCHER_OPTIONS_SIZE");

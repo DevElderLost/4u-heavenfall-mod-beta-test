@@ -1,12 +1,16 @@
-/* The save copy: the original MH4U save (cartridge or digital) into the edition's title, after both are backed up to
- * sdmc:/3ds/heavenfall/<edition>/saves/<date>/ (as Checkpoint opens save archives: ARCHIVE_USER_SAVEDATA with the media
- * type and the title id). The edition's save opens only after its first run, so after the first install the copy
- * waits for it (installed.json's save_pending): the app offers it at its next start, once the save opens, and More
- * and the guide run it at any time. Done or declined, it is no longer pending.
- * An edition whose game plays on Heavenfall's own extdata (own_save: the full mod) brings a hunter into that extdata
- * instead (Bring, below; bring.c's rules); Heavenfall Beta keeps the copy into the title as it was, and its More has
- * the way back too: Beta's save into the original game's ("More > MH4U saves", at the end).
- * And the edition's own save across an update, which AM's removal of the title takes away (below). */
+/* The saves. The save copy waits for the game's first run after the first install (installed.json's save_pending): the
+ * app offers it at its next start, and More and the guide run it at any time; done or declined, it is no longer
+ * pending. What is replaced is backed up first to sdmc:/3ds/heavenfall/<edition>/saves/<date>/ (as Checkpoint opens
+ * save archives: ARCHIVE_USER_SAVEDATA with the media type and the title id). By the edition (its row's own_save):
+ * * the main edition's game plays on its own extdata, made by the game at its first start: the save copy is a Bring of
+ *   a hunter from the original MH4U save (cartridge or digital) into it (bring.c's rules), and More's MH4U saves page
+ *   also takes a hunter back to MH4U (export.c) and restores MH4U's save as it was (saves_page);
+ * * Heavenfall Beta's game plays on MH4U's own files, kept in its title's save archive: the save copy is the whole
+ *   original save copied into that archive (title_copy_flow), and its More > MH4U saves page takes a slot of it back
+ *   to the original game's save and restores that save (title_saves_page; to_mh4u.c's rules).
+ * An edition whose earlier versions played on MH4U's save would move those hunters into its own save after an update
+ * (moves_hunters, saves_move_in; no edition has it). And the edition's own save across an update, which AM's removal
+ * of the title takes away (below). */
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -16,6 +20,7 @@
 #include "ctr_title.h"
 #include "dump.h"
 #include "hf_save_files.h"
+#include "export.h"
 #include "to_mh4u.h"
 
 #define PATH_MAX_LEN 300
@@ -502,12 +507,15 @@ int saves_backup_installed(u64 title_id, const HfInstalled *replaced, char folde
     } else {
         LOG("save backup before the install: no save yet");
     }
-    /* the extdata files that hold the hunter's save: Heavenfall's own extdata, or MH4U's for Beta's sidecars */
+    /* the extdata files that hold the hunter's save: Heavenfall's own extdata; for an edition whose earlier versions
+       played on MH4U's save, also MH4U's sidecars (what the move at the update brings) */
     if (!bad) {
         int usa = title_id == edition_title_id(REGION_USA);
-        ext_id = app_edition()->own_save ? (usa ? HF_HEAVENFALL_EXTDATA_USA : HF_HEAVENFALL_EXTDATA_EUR)
+        ext_id = app_edition()->own_save ? edition_extdata_id(usa ? REGION_USA : REGION_EUR)
                                          : (usa ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR);
         bad = ub_extdata(sd, made, ext_id, app_edition()->own_save);
+        if (!bad && app_edition()->own_save && app_edition()->moves_hunters)
+            bad = ub_extdata(sd, made, usa ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR, 0);
         LOG("save backup before the install: %d extdata file(s) %s", ub_made.count, bad ? "failed" : "kept");
     }
     if (!bad && !have_save && !ub_made.count) {   /* nothing to keep: no folder, the earlier backup stays */
@@ -715,23 +723,26 @@ static int title_copy_flow(int quiet) {
     return bad ? SAVE_FAILED : SAVE_COPIED;
 }
 
-/* ---- Bring ----
- * The edition whose game plays on Heavenfall's own extdata (own_save): a hunter of the original game brought into it.
- * The rules are bring.c's (portable, tested on the PC); here the console's archives behind its HfSaveIo:
- * * the original game's save archive as the save copy opens it (original_game_for, open_save: proven on the console);
+/* ---- Bring, Take to MH4U, Restore and the move ----
+ * The edition whose game plays on its own extdata (own_save: the main edition). The rules are bring.c's and export.c's
+ * (portable, tested on the PC); here the console's archives behind their HfSaveIo:
+ * * the original game's save archive as the save copy opens it (original_game_for, open_save: proven on the console),
+ *   and the earlier save of an edition that moves its hunters (moves_hunters: its title's own save archive), the same
+ *   way (read only);
  * * an extdata as Checkpoint opens one (3ds/source/archive.cpp, Archive::extdata: ARCHIVE_EXTDATA with the binary path
  *   {MEDIATYPE_SD, id, 0}; Checkpoint's app.rsf has launcher.rsf's FileSystemAccess list and UseExtSaveData false), its
  *   files listed with FSUSER_OpenDirectory / FSDIR_Read as Checkpoint's copyDirectory and the save copy list theirs;
- * * a file written into an extdata as Checkpoint's restore writes one (io.cpp: io::restore deletes the files, then
- *   io::copyFile opens an FSStream with the source's size; fsstream.cpp: FSUSER_OpenFile, failing that
- *   FSUSER_CreateFile with the size and FSUSER_OpenFile again, FSFILE_Write with flags 0, FSFILE_Flush,
- *   FSFILE_Close): an extdata file keeps the size it was made with, so it is deleted and made again with its size.
- *   UTF-16 paths, as Checkpoint's. Only an id hf_extdata_ours takes is ever written; MH4U's are only read, bar
- *   the one cheats file (hf_extdata_file_ok; cheat_flag_* below);
+ * * a file written as Checkpoint's restore writes one (io.cpp: io::restore deletes the files, then io::copyFile opens
+ *   an FSStream with the source's size; fsstream.cpp: FSUSER_OpenFile, failing that FSUSER_CreateFile with the size and
+ *   FSUSER_OpenFile again, FSFILE_Write with flags 0, FSFILE_Flush, FSFILE_Close): a file keeps the size it was made
+ *   with, so it is deleted and made again with its size. UTF-16 paths in an extdata, as Checkpoint's; ASCII in a save
+ *   archive, as the save copy's. Only an id hf_extdata_ours takes is written by a Bring; MH4U's save archive and
+ *   extdata only by an export, only the names hf_export_writable gives, only the original game of the region
+ *   (hf_title_original), and MH4U's save archive is committed after (ARCHIVE_ACTION_COMMIT_SAVE_DATA);
  * * the backup on the card as the app's other files there (sd_write_whole). */
 
 #define BRING_LISTED 64   /* the files of an extdata: the game makes its with room for 0x40 */
-enum { BRING_COMMON = HF_SAVE_SLOTS + 1, BRING_BACK };   /* the page's buttons past the slots' 1-3 */
+enum { BRING_COMMON = HF_SAVE_SLOTS + 1, BRING_SOURCE, BRING_BACK };   /* the page's buttons past the slots' 1-3 */
 
 typedef struct {
     char name[HF_BRING_NAME];
@@ -739,16 +750,22 @@ typedef struct {
 } BringFile;
 
 typedef struct {
-    FS_Archive ar[HF_BRING_CONTAINERS];      /* the backup's and the state's are the SD card's */
+    FS_Archive ar[HF_BRING_CONTAINERS];      /* the backup's, the state's and the restore's are the SD card's */
     int open[HF_BRING_CONTAINERS];
     int listed_ok[HF_BRING_CONTAINERS];      /* the whole listing was read */
     BringFile files[HF_BRING_CONTAINERS][BRING_LISTED];
     int counts[HF_BRING_CONTAINERS];
+    int region;
     u32 heavenfall_id;                       /* the extdata id Heavenfall's archive was opened with */
-    char backup[PATH_MAX_LEN];               /* this Bring's backup folder, an ARCHIVE_SDMC path */
-    char state[PATH_MAX_LEN];                /* the launcher's own folder (the journal, the moves), an ARCHIVE_SDMC path */
+    u32 mh4u_extdata;                        /* MH4U's extdata id of the region */
+    u64 mh4u_title;                          /* the MH4U whose save archive is open */
+    FS_MediaType media;                      /* its medium: the pages name it */
+    int exporting;                           /* an export runs: its names may be written into MH4U's save */
+    char backup[PATH_MAX_LEN];               /* this Bring's (or export's) backup folder, an ARCHIVE_SDMC path */
+    char restore[PATH_MAX_LEN];              /* the backup set an export's undo reads */
+    char state[PATH_MAX_LEN];                /* the launcher's own folder (the journal, the records) */
     char last_stamp[18];
-    const char *console;                     /* "EUR" / "USA": the moves' record names it */
+    const char *console;                     /* "EUR" / "USA": the records name it */
 } Bring;
 
 static Result open_extdata(FS_Archive *ar, u32 id) {
@@ -759,11 +776,14 @@ static Result open_extdata(FS_Archive *ar, u32 id) {
     return rc;
 }
 
-/* "/<name>" as FS takes it in this container: UTF-16 in an extdata (as Checkpoint), ASCII elsewhere (as the save copy). */
+static int sd_container(int c) { return c == HF_BRING_BACKUP || c == HF_BRING_STATE || c == HF_BRING_RESTORE; }
+static int extdata_container(int c) { return c == HF_BRING_MH4U_EXTDATA || c == HF_BRING_HEAVENFALL; }
+
+/* "/<name>" as FS takes it in this container: UTF-16 in an extdata (as Checkpoint), ASCII in a save archive. */
 static FS_Path bring_path(int c, const char *name, char ascii[HF_BRING_NAME + 2], u16 wide[HF_BRING_NAME + 2]) {
     size_t i;
     snprintf(ascii, HF_BRING_NAME + 2, "/%s", name);
-    if (c != HF_BRING_MH4U_EXTDATA && c != HF_BRING_HEAVENFALL) return fsMakePath(PATH_ASCII, ascii);
+    if (!extdata_container(c)) return fsMakePath(PATH_ASCII, ascii);
     for (i = 0; ascii[i]; i++) wide[i] = (u8)ascii[i];
     wide[i] = 0;
     return fsMakePath(PATH_UTF16, wide);
@@ -778,8 +798,8 @@ static void bring_list(Bring *b, int c) {
     Result rc;
     b->counts[c] = 0;
     b->listed_ok[c] = 0;
-    rc = FSUSER_OpenDirectory(&dir, b->ar[c], c == HF_BRING_MH4U_SAVE ? fsMakePath(PATH_ASCII, "/")
-                                                                       : fsMakePath(PATH_UTF16, root));
+    rc = FSUSER_OpenDirectory(&dir, b->ar[c], extdata_container(c) ? fsMakePath(PATH_UTF16, root)
+                                                                     : fsMakePath(PATH_ASCII, "/"));
     if (R_FAILED(rc)) {
         LOG("bring: container %d not listed: 0x%08lX", c, (unsigned long)rc);
         return;
@@ -822,19 +842,18 @@ static void bring_listed(Bring *b, int c, const char *name, u32 size, int presen
 
 static int bring_has(void *ctx, int c) {
     Bring *b = ctx;
-    return c >= 0 && c < HF_BRING_CONTAINERS && b->open[c] &&
-           (c == HF_BRING_BACKUP || c == HF_BRING_STATE || b->listed_ok[c]);
+    return c >= 0 && c < HF_BRING_CONTAINERS && b->open[c] && (sd_container(c) || b->listed_ok[c]);
 }
 
-/* The card's path of a file of the backup set or of the launcher's folder. */
+/* The card's path of a file of the backup set, the restore's set or the launcher's folder. */
 static void bring_sd_path(const Bring *b, int c, const char *name, char *out, size_t cap) {
-    snprintf(out, cap, "%s/%s", c == HF_BRING_STATE ? b->state : b->backup, name);
+    snprintf(out, cap, "%s/%s", c == HF_BRING_STATE ? b->state : c == HF_BRING_RESTORE ? b->restore : b->backup, name);
 }
 
 static int bring_size(void *ctx, int c, const char *name, uint32_t *size) {
     Bring *b = ctx;
     BringFile *f;
-    if (c == HF_BRING_BACKUP || c == HF_BRING_STATE) {   /* a file this Bring wrote */
+    if (sd_container(c)) {   /* a file this Bring wrote, or a set it reads */
         char path[PATH_MAX_LEN];
         Handle h = 0;
         u64 n = 0;
@@ -862,7 +881,7 @@ static int bring_read(void *ctx, int c, const char *name, uint8_t *buf, uint32_t
     u32 at = 0, got;
     int bad = 0;
     FS_Path p;
-    if (c == HF_BRING_BACKUP || c == HF_BRING_STATE) {
+    if (sd_container(c)) {
         bring_sd_path(b, c, name, path, sizeof path);
         p = fsMakePath(PATH_ASCII, path);
     } else {
@@ -882,6 +901,17 @@ static int bring_read(void *ctx, int c, const char *name, uint8_t *buf, uint32_t
     return bad;
 }
 
+/* 1 when an export may write `name` into MH4U's container `c` now: an export runs, the name is one of an export's, the
+ * save archive is the original game of the region and the edition's title is ours, the extdata MH4U's of the
+ * region. The one guard of every write into MH4U's files. */
+static int mh4u_writable(const Bring *b, int c, const char *name) {
+    if (!b->exporting || !b->open[c] || !hf_export_writable(c, name)) return 0;
+    if (c == HF_BRING_MH4U_SAVE)
+        return hf_title_original(b->mh4u_title, b->region == REGION_USA) &&
+               hf_title_ours(edition_title_id(b->region));
+    return b->mh4u_extdata == (b->region == REGION_USA ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR);
+}
+
 static int bring_write(void *ctx, int c, const char *name, const uint8_t *buf, uint32_t size) {
     Bring *b = ctx;
     char ascii[HF_BRING_NAME + 2], path[PATH_MAX_LEN];
@@ -898,7 +928,8 @@ static int bring_write(void *ctx, int c, const char *name, const uint8_t *buf, u
             bad ? "failed" : "done");
         return bad;
     }
-    if (c != HF_BRING_HEAVENFALL || !b->open[c] || !hf_extdata_ours(b->heavenfall_id)) {
+    if (c == HF_BRING_MH4U_SAVE || c == HF_BRING_MH4U_EXTDATA ? !mh4u_writable(b, c, name)
+        : c != HF_BRING_HEAVENFALL || !b->open[c] || !hf_extdata_ours(b->heavenfall_id)) {
         LOG("bring: write of %s refused (container %d)", name, c);
         return 1;
     }
@@ -922,7 +953,7 @@ static int bring_write(void *ctx, int c, const char *name, const uint8_t *buf, u
     }
     if (!bad && R_FAILED(FSFILE_Flush(h))) bad = 1;
     FSFILE_Close(h);
-    LOG("bring: %s, %lu bytes: %s", name, (unsigned long)size, bad ? "failed" : "written");
+    LOG("bring: %d/%s, %lu bytes: %s", c, name, (unsigned long)size, bad ? "failed" : "written");
     return bad;
 }
 
@@ -931,7 +962,7 @@ static int bring_remove(void *ctx, int c, const char *name) {
     char ascii[HF_BRING_NAME + 2];
     u16 wide[HF_BRING_NAME + 2];
     Result rc;
-    if (c == HF_BRING_STATE) {   /* the journal: deleted; a file that stays is a failure */
+    if (c == HF_BRING_STATE) {   /* the journal, a record: deleted; a file that stays is a failure */
         char path[PATH_MAX_LEN];
         Handle h = 0;
         if (!b->open[c]) return 1;
@@ -943,11 +974,26 @@ static int bring_remove(void *ctx, int c, const char *name) {
         FSFILE_Close(h);
         return 1;
     }
-    if (c != HF_BRING_HEAVENFALL || !b->open[c] || !hf_extdata_ours(b->heavenfall_id)) return 1;
+    if (c == HF_BRING_MH4U_SAVE || c == HF_BRING_MH4U_EXTDATA ? !mh4u_writable(b, c, name)
+        : c != HF_BRING_HEAVENFALL || !b->open[c] || !hf_extdata_ours(b->heavenfall_id))
+        return 1;
     rc = FSUSER_DeleteFile(b->ar[c], bring_path(c, name, ascii, wide));
-    LOG("bring: %s deleted: 0x%08lX", name, (unsigned long)rc);
+    LOG("bring: %d/%s deleted: 0x%08lX", c, name, (unsigned long)rc);
     if (R_SUCCEEDED(rc)) bring_listed(b, c, name, 0, 0);
     return R_FAILED(rc) && bring_find(b, c, name) != NULL;
+}
+
+/* An export's writes into MH4U's save archive made lasting: the original of the region only, the edition's title
+ * ours. 0 done. */
+static int bring_commit(void *ctx, int c) {
+    Bring *b = ctx;
+    Result rc;
+    if (c != HF_BRING_MH4U_SAVE || !b->exporting || !b->open[c] ||
+        !hf_title_original(b->mh4u_title, b->region == REGION_USA) || !hf_title_ours(edition_title_id(b->region)))
+        return 1;
+    rc = FSUSER_ControlArchive(b->ar[c], ARCHIVE_ACTION_COMMIT_SAVE_DATA, NULL, 0, NULL, 0);
+    LOGR("mh4u save commit", rc);
+    return R_FAILED(rc);
 }
 
 static void bring_close(Bring *b) {
@@ -957,7 +1003,7 @@ static void bring_close(Bring *b) {
     memset(b->open, 0, sizeof b->open);
 }
 
-/* The launcher's folder on the card, where the journal and the moves' record live. */
+/* The launcher's folder on the card, where the journal and the records live. */
 static void bring_open_state(Bring *b, int region) {
     char dir[PATH_MAX_LEN];
     b->console = region_name(region);
@@ -966,37 +1012,54 @@ static void bring_open_state(Bring *b, int region) {
     if (b->open[HF_BRING_STATE]) snprintf(b->state, sizeof b->state, "%s", dir + 5);   /* without "sdmc:" */
 }
 
+/* Heavenfall Beta's earlier save: its title's own save archive (the edition that moves its hunters only). */
+static void bring_open_earlier(Bring *b, int region) {
+    if (!app_edition()->moves_hunters || !hf_title_ours(edition_title_id(region)) ||
+        R_FAILED(open_save(&b->ar[HF_BRING_EARLIER], MEDIATYPE_SD, edition_title_id(region))))
+        return;
+    b->open[HF_BRING_EARLIER] = 1;
+    bring_list(b, HF_BRING_EARLIER);
+}
+
 static HfSaveIo bring_io(Bring *b) {
-    HfSaveIo io = {b, bring_has, bring_size, bring_read, bring_write, bring_remove, b->last_stamp, b->console};
+    HfSaveIo io = {b, bring_has, bring_size, bring_read, bring_write, bring_remove, b->last_stamp, b->console,
+                   bring_commit};
     return io;
 }
 
 /* The region's archives: 1 when Heavenfall's extdata opened (the game made it), else 0 (all closed). */
 static int bring_open(Bring *b, int region) {
-    u64 orig_id;
     FS_MediaType orig_media;
-    u32 mh4u = region == REGION_USA ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR;
-    b->heavenfall_id = region == REGION_USA ? HF_HEAVENFALL_EXTDATA_USA : HF_HEAVENFALL_EXTDATA_EUR;
+    u64 orig_id = 0;
+    b->region = region;
+    b->mh4u_extdata = region == REGION_USA ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR;
+    b->heavenfall_id = edition_extdata_id(region);
     if (!hf_extdata_ours(b->heavenfall_id) || R_FAILED(open_extdata(&b->ar[HF_BRING_HEAVENFALL], b->heavenfall_id)))
         return 0;
     b->open[HF_BRING_HEAVENFALL] = 1;
     bring_list(b, HF_BRING_HEAVENFALL);
-    if (pick_original(region, &orig_id, &orig_media) &&
-        R_SUCCEEDED(open_save(&b->ar[HF_BRING_MH4U_SAVE], orig_media, orig_id))) {
-        b->open[HF_BRING_MH4U_SAVE] = 1;
-        bring_list(b, HF_BRING_MH4U_SAVE);
+    if (pick_original(region, &orig_id, &orig_media)) {   /* the MH4U found, even when its save is not made yet */
+        b->mh4u_title = orig_id;
+        b->media = orig_media;
+        if (R_SUCCEEDED(open_save(&b->ar[HF_BRING_MH4U_SAVE], orig_media, orig_id))) {
+            b->open[HF_BRING_MH4U_SAVE] = 1;
+            bring_list(b, HF_BRING_MH4U_SAVE);
+        }
     }
-    if (R_SUCCEEDED(open_extdata(&b->ar[HF_BRING_MH4U_EXTDATA], mh4u))) {
+    if (R_SUCCEEDED(open_extdata(&b->ar[HF_BRING_MH4U_EXTDATA], b->mh4u_extdata))) {
         b->open[HF_BRING_MH4U_EXTDATA] = 1;
         bring_list(b, HF_BRING_MH4U_EXTDATA);
     }
+    bring_open_earlier(b, region);
     b->open[HF_BRING_BACKUP] = R_SUCCEEDED(open_sd(&b->ar[HF_BRING_BACKUP]));
+    b->open[HF_BRING_RESTORE] = R_SUCCEEDED(open_sd(&b->ar[HF_BRING_RESTORE]));
     bring_open_state(b, region);
     return 1;
 }
 
-/* A new backup folder (never the last one: a second Bring in the same second waits for the next). 0 on success. */
-static int bring_backup_folder(Bring *b) {
+/* A new backup folder saves/<stamp>/<which> (never the last one's stamp: a second one in the same second waits for the
+ * next). 0 on success. */
+static int bring_backup_folder(Bring *b, int which) {
     char stamp[18], dir[PATH_MAX_LEN];
     int tries;
     for (tries = 0; tries < 20; tries++) {
@@ -1004,10 +1067,18 @@ static int bring_backup_folder(Bring *b) {
         if (strcmp(stamp, b->last_stamp)) break;
         svcSleepThread(100000000LL);
     }
-    if (!strcmp(stamp, b->last_stamp) || hf_path_save_at(app_edition()->slug, HF_SAVE_HEAVENFALL, stamp, dir, sizeof dir))
+    if (!strcmp(stamp, b->last_stamp) || hf_path_save_at(app_edition()->slug, which, stamp, dir, sizeof dir))
         return 1;
     snprintf(b->last_stamp, sizeof b->last_stamp, "%s", stamp);
     snprintf(b->backup, sizeof b->backup, "%s", dir + 5);   /* without "sdmc:" */
+    return 0;
+}
+
+/* The last stamp's other folder (the move: its Bring's set under heavenfall/, its export's under original/). */
+static int bring_backup_beside(Bring *b, int which) {
+    char dir[PATH_MAX_LEN];
+    if (hf_path_save_at(app_edition()->slug, which, b->last_stamp, dir, sizeof dir)) return 1;
+    snprintf(b->backup, sizeof b->backup, "%s", dir + 5);
     return 0;
 }
 
@@ -1017,26 +1088,28 @@ static void bring_side_text(const HfBringSide *s, char *out, size_t cap) {
     else snprintf(out, cap, "%s", s->name);
 }
 
-static void bring_view(const HfBringSlot slots[HF_SAVE_SLOTS], int selected) {
+/* `source`: MH4U's save or Heavenfall Beta's earlier one; `can_switch`: the earlier one holds a hunter. */
+static void bring_view(const HfBringSlot slots[HF_SAVE_SLOTS], int selected, int source, int can_switch) {
     HfView *v = ui_begin();
-    int s;
+    int s, earlier = source == HF_BRING_EARLIER;
     ui_reset(v, HF_SCREEN_MENU);
     snprintf(v->heading, sizeof v->heading, "%s", T(HT_BTN_BRING));
-    snprintf(v->state, sizeof v->state, "%s", T(HT_BRING_STATE));
+    snprintf(v->state, sizeof v->state, "%s", T(earlier ? HT_BRING_EARLIER_STATE : HT_BRING_STATE));
     v->tone = HF_TONE_MUTED;
     for (s = 0; s < HF_SAVE_SLOTS && v->row_count < HF_VIEW_ROWS; s++) {
         char mh4u[48], ours[48];
         bring_side_text(&slots[s].mh4u, mh4u, sizeof mh4u);
         bring_side_text(&slots[s].heavenfall, ours, sizeof ours);
-        snprintf(v->rows[v->row_count++], HF_VIEW_LINE, "%s %d\tMH4U: %s   Heavenfall: %s", T(HT_BRING_SLOT), s + 1,
-                 mh4u, ours);
+        snprintf(v->rows[v->row_count++], HF_VIEW_LINE, "%s %d\t%s: %s   %s: %s", T(HT_BRING_SLOT), s + 1,
+                 earlier ? T(HT_BRING_EARLIER_SIDE) : "MH4U", mh4u, app_edition()->name, ours);
     }
     for (s = 0; s < HF_SAVE_SLOTS; s++) {
         char label[HF_VIEW_LABEL];
         snprintf(label, sizeof label, "%s %d", T(HT_BRING_SLOT), s + 1);
         ui_button(v, label, s + 1, 0, slots[s].mh4u.readable && slots[s].mh4u.hunter);
     }
-    ui_button(v, T(HT_BRING_COMMON), BRING_COMMON, 0, 1);
+    ui_button(v, T(HT_BRING_COMMON), BRING_COMMON, 0, !earlier);   /* the earlier save's: the move brought them */
+    if (can_switch) ui_button(v, T(earlier ? HT_BRING_FROM_MH4U : HT_BRING_FROM_EARLIER), BRING_SOURCE, 0, 1);
     ui_button(v, T(HT_BTN_BACK), BRING_BACK, 0, 1);
     v->selected = selected >= 0 && selected < v->button_count ? selected : 0;
     ui_end();
@@ -1069,8 +1142,6 @@ static int bring_said(const HfBringResult *r, int common, const Bring *b) {
     return 0;
 }
 
-static uint32_t bring_seed(void) { return (uint32_t)svcGetSystemTick() ^ (uint32_t)osGetTime() * 2654435761u; }
-
 /* A Bring that was cut (bring.c, hf_bring_recover): the files it wrote put back from its backup set, the player told.
  * 1 when something was put back. */
 static int bring_recover(Bring *b, const HfBlowfish *bf) {
@@ -1094,38 +1165,52 @@ static int bring_recover(Bring *b, const HfBlowfish *bf) {
     return v.restored > 0;
 }
 
+/* 1 when the earlier save holds a hunter (the page's source button). */
+static int earlier_has_hunter(const HfSaveIo *io, const HfBlowfish *bf) {
+    int s;
+    for (s = 1; s <= HF_SAVE_SLOTS; s++) {
+        HfBringSide side;
+        if (!hf_bring_side(io, bf, HF_BRING_EARLIER, s, &side) && side.readable && side.hunter) return 1;
+    }
+    return 0;
+}
+
 /* The page: a slot (asked first when Heavenfall's is taken) or the shared files, until Back. */
 static int bring_page(Bring *b, const HfBlowfish *bf) {
     HfSaveIo io = bring_io(b);
     HfBringSlot slots[HF_SAVE_SLOTS];
     HfBringResult r;
     UiEvent ev;
-    int s, id, brought = 0, selected = 0;
+    int s, id, brought = 0, selected = 0, source = HF_BRING_MH4U_SAVE;
+    int can_switch = b->open[HF_BRING_EARLIER] && earlier_has_hunter(&io, bf);
     for (;;) {
         for (s = 0; s < HF_SAVE_SLOTS; s++)
-            if (hf_bring_slot_info(&io, bf, s + 1, &slots[s])) memset(&slots[s], 0, sizeof slots[s]);
-        bring_view(slots, selected);
+            if (hf_bring_slot_info(&io, bf, source, s + 1, &slots[s])) memset(&slots[s], 0, sizeof slots[s]);
+        bring_view(slots, selected, source, can_switch);
         id = -1;
         while (id == -1 && app_loop(&ev)) id = ui_choose(&ev);
         if (id == -1) return brought ? SAVE_COPIED : SAVE_DECLINED;   /* the console closes */
         if (id == UI_BACK || id == BRING_BACK) break;
         selected = id - 1;   /* the button's place: the slots, then the shared files */
-        if (id >= 1 && id <= HF_SAVE_SLOTS) {
+        if (id == BRING_SOURCE) {
+            source = source == HF_BRING_EARLIER ? HF_BRING_MH4U_SAVE : HF_BRING_EARLIER;
+            LOG("bring: from %s", source == HF_BRING_EARLIER ? "the earlier save" : "MH4U");
+        } else if (id >= 1 && id <= HF_SAVE_SLOTS) {
             unsigned flags = 0;
             if (hf_bring_taken(&slots[id - 1].heavenfall)) {
                 if (!ui_confirm(T(HT_BRING_TAKEN))) continue;
                 flags = HF_BRING_REPLACE;
             }
-            if (bring_backup_folder(b)) {
+            if (bring_backup_folder(b, HF_SAVE_HEAVENFALL)) {
                 ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
                 continue;
             }
             ui_working(T(HT_BRING_WORKING));
-            hf_bring_slot(&io, bf, id, flags, bring_seed(), &r);
+            hf_bring_slot(&io, bf, source, id, flags, &r);
             brought |= bring_said(&r, 0, b);
         } else if (id == BRING_COMMON) {
             if (!ui_confirm(T(HT_BRING_COMMON_ASK))) continue;
-            if (bring_backup_folder(b)) {
+            if (bring_backup_folder(b, HF_SAVE_HEAVENFALL)) {
                 ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
                 continue;
             }
@@ -1144,16 +1229,13 @@ static int legacy_waiting(Bring *b, int region) {
     u32 mh4u = region == REGION_USA ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR;
     int c = HF_BRING_MH4U_EXTDATA, due[HF_SAVE_SLOTS], found;
     HfSaveIo io;
-    if (R_FAILED(open_extdata(&b->ar[c], mh4u))) return 0;
+    if (!app_edition()->legacy_hunters || R_FAILED(open_extdata(&b->ar[c], mh4u))) return 0;
     b->open[c] = 1;
     bring_list(b, c);
     bring_open_state(b, region);   /* the record of the moves: a hunter moved before does not wait */
     io = bring_io(b);
     found = hf_bring_legacy_due(&io, due) > 0;
-    FSUSER_CloseArchive(b->ar[c]);
-    b->open[c] = 0;
-    if (b->open[HF_BRING_STATE]) FSUSER_CloseArchive(b->ar[HF_BRING_STATE]);
-    b->open[HF_BRING_STATE] = 0;
+    bring_close(b);
     return found;
 }
 
@@ -1169,21 +1251,23 @@ static int bring_open_region(Bring *b, int *waiting) {
         if (bring_open(b, r)) {
             region = r;
         } else {
-            *waiting |= legacy_waiting(b, r);
             bring_close(b);
+            *waiting |= legacy_waiting(b, r);
         }
     }
     return region;
 }
 
 /* The earlier system's hunters into Heavenfall's extdata by themselves (bring.c, hf_bring_legacy), the files they
- * replace backed up first; the player is told what moved, one line per slot. 1 when something moved. */
+ * replace backed up first; the player is told what moved, one line per slot. 1 when something moved. The edition
+ * whose hunters they are only (legacy_hunters). */
 static int legacy_run(Bring *b) {
     HfSaveIo io = bring_io(b);
     HfBringLegacy l;
     int slot, due[HF_SAVE_SLOTS];
+    if (!app_edition()->legacy_hunters) return 0;
     if (!hf_bring_legacy_due(&io, due)) return 0;   /* none, or each moved before (the game's delete all changes nothing) */
-    if (bring_backup_folder(b)) {
+    if (bring_backup_folder(b, HF_SAVE_HEAVENFALL)) {
         LOG("legacy: the backup folder could not be named: nothing moved");
         ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
         return 0;
@@ -1221,7 +1305,7 @@ int saves_legacy_move(int quiet) {
     Bring *b;
     HfBlowfish *bf;
     int waiting, region, moved = 0;
-    if (!app_edition()->own_save) return 0;   /* Heavenfall Beta plays on MH4U's own files */
+    if (!app_edition()->legacy_hunters) return 0;   /* the earlier system's hunters are the full mod's */
     b = (Bring *)calloc(1, sizeof(Bring));
     bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
     if (!b || !bf) {
@@ -1243,6 +1327,109 @@ int saves_legacy_move(int quiet) {
     return moved;
 }
 
+/* ---- the move after an update of an edition whose earlier versions played on MH4U's save (moves_hunters; no edition
+ * has it: Heavenfall Beta plays on MH4U's save) (export.c, hf_move_bring / hf_move_export) ---- */
+
+/* What the move ended with, said; 1 when hunters came in. */
+static int move_said(const HfMove *m, const Bring *b) {
+    int slot, brought = 0;
+    LOG("move: code %d, taken %d, slots %d%d%d, kept %d%d%d, export %d, rolled back %d, unrecorded %d, failed '%s'",
+        m->code, m->taken, m->slot[0], m->slot[1], m->slot[2], m->kept[0], m->kept[1], m->kept[2], m->export_code,
+        m->rolled_back, m->unrecorded, m->failed);
+    if (m->taken) {
+        ui_message_ex(T(HT_MOVE_TAKEN), HF_TONE_WARN, "");
+        return 0;
+    }
+    if (m->code && !(m->slot[0] | m->slot[1] | m->slot[2])) {
+        ui_message_ex(T(HT_MOVE_FAILED), HF_TONE_BAD, "");
+        return 0;
+    }
+    for (slot = 0; slot < HF_SAVE_SLOTS; slot++) brought |= m->slot[slot] & HF_MOVE_BROUGHT;
+    if (brought) ui_message_ex(T(HT_MOVE_DONE), HF_TONE_GOOD, "");
+    for (slot = 1; slot <= HF_SAVE_SLOTS; slot++) {
+        char label[HF_VIEW_LABEL];
+        int kept = m->kept[slot - 1];
+        if (!kept) continue;
+        snprintf(label, sizeof label, "%s %d", T(HT_BRING_SLOT), slot);
+        ui_message_ex(T(kept == HF_MOVE_NOT_BROUGHT    ? HT_MOVE_NOT_BROUGHT
+                        : kept == HF_MOVE_KEPT_LEFT_OVER ? HT_BRING_LEFT_OVER
+                                                         : HT_MOVE_KEPT),
+                      HF_TONE_WARN, label);
+    }
+    if (m->export_code && m->export_code != HF_EXPORT_E_NO_MH4U)
+        ui_message_ex(T(m->rolled_back ? HT_MOVE_EXPORT_FAILED : HT_TO_MH4U_FAILED_KEPT), HF_TONE_BAD,
+                      m->rolled_back ? "" : b->backup);
+    return brought;
+}
+
+/* The move on open archives: due, its Bring's set, then its export's beside it. 1 when hunters came in. */
+static int move_run(Bring *b, const HfBlowfish *bf) {
+    HfSaveIo io = bring_io(b);
+    HfMove m;
+    int slot, brought = 0;
+    if (!app_edition()->moves_hunters || !hf_move_due(&io, bf)) return 0;
+    if (bring_backup_folder(b, HF_SAVE_HEAVENFALL)) {
+        LOG("move: the backup folder could not be named: nothing moved");
+        ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
+        return 0;
+    }
+    ui_working(T(HT_MOVE_WORKING));
+    hf_move_bring(&io, bf, &m);
+    for (slot = 0; slot < HF_SAVE_SLOTS; slot++) brought |= m.slot[slot] & HF_MOVE_BROUGHT;
+    if (!m.code && brought) {
+        if (bring_backup_beside(b, HF_SAVE_ORIGINAL)) {
+            m.export_code = HF_EXPORT_E_BACKUP;
+            m.rolled_back = 1;   /* nothing was written into MH4U */
+        } else {
+            b->exporting = 1;
+            hf_move_export(&io, bf, &m);
+            b->exporting = 0;
+        }
+    }
+    return move_said(&m, b);
+}
+
+/* 1 when the earlier save holds hunters not moved yet. Opens and closes what it reads (never MH4U's save: nothing is
+ * asked at a start with nothing to move). */
+static int move_pending(Bring *b, const HfBlowfish *bf, int region) {
+    HfSaveIo io;
+    int due;
+    bring_open_earlier(b, region);
+    bring_open_state(b, region);
+    io = bring_io(b);
+    due = b->open[HF_BRING_EARLIER] && hf_move_due(&io, bf);
+    bring_close(b);
+    return due;
+}
+
+int saves_move_in(int quiet) {
+    Bring *b;
+    HfBlowfish *bf;
+    int region, moved = 0;
+    if (!app_edition()->moves_hunters || (region = installed_region()) < 0) return 0;
+    b = (Bring *)calloc(1, sizeof(Bring));
+    bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
+    if (!b || !bf) {
+        free(b);
+        free(bf);
+        return 0;
+    }
+    hf_blowfish_init(bf);
+    if (!move_pending(b, bf, region)) {
+        /* nothing to move */
+    } else if (!bring_open(b, region)) {
+        LOG("move: the earlier hunters wait for the game's first start");
+        if (!quiet) ui_message_ex(T(HT_MOVE_WAIT), HF_TONE_WARN, "");
+    } else {
+        bring_recover(b, bf);   /* a Bring that was cut comes first */
+        moved = move_run(b, bf);
+    }
+    bring_close(b);
+    free(b);
+    free(bf);
+    return moved;
+}
+
 static int bring_flow(int quiet) {
     Bring *b = (Bring *)calloc(1, sizeof(Bring));
     HfBlowfish *bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
@@ -1253,6 +1440,7 @@ static int bring_flow(int quiet) {
         if (!quiet) ui_message_ex(T(HT_BRING_NOT_DONE), HF_TONE_BAD, "");
         return SAVE_FAILED;
     }
+    hf_blowfish_init(bf);
     region = bring_open_region(b, &waiting);
     if (region < 0) {   /* the game makes its extdata at its first start: the launcher never does */
         LOG("bring: Heavenfall's extdata is not there yet");
@@ -1260,10 +1448,10 @@ static int bring_flow(int quiet) {
         else if (!quiet) ui_message(T(HT_BRING_NO_WORLD));
         result = SAVE_NOT_RUN;
     } else {
-        hf_blowfish_init(bf);
         bring_recover(b, bf);   /* a Bring that was cut: its files back from its backup set */
-        legacy_run(b);   /* by themselves, whenever the page opens */
-        if (!b->open[HF_BRING_MH4U_SAVE]) {
+        legacy_run(b);          /* by themselves, whenever the page opens */
+        move_run(b, bf);
+        if (!b->open[HF_BRING_MH4U_SAVE] && !b->open[HF_BRING_EARLIER]) {
             LOG("bring: no original game's save");
             if (!quiet) ui_message(T(HT_SAVE_NONE));
             result = SAVE_NO_ORIGINAL;
@@ -1283,21 +1471,218 @@ static int bring_flow(int quiet) {
 }
 
 int saves_copy_flow(int quiet) {
-    /* the full mod's game plays on Heavenfall's own extdata; Heavenfall Beta's on the title's save, as before */
+    /* the main edition's game plays on its own extdata; Heavenfall Beta's on the title's save, as before */
     return app_edition()->own_save ? bring_flow(quiet) : title_copy_flow(quiet);
 }
 
-/* ---- More > MH4U saves ----
- * Heavenfall Beta's game keeps plain MH4U files in its title's save archive. "Take my save to MH4U" writes a slot's
- * `userN` (or `system`) of it into the original game's save archive (of the edition's region; the player picks the
- * cartridge or the digital one when both are there, `pick_original`): exactly those four names with the sizes MH4U's files have, never a wipe, never a file it does not
- * know. Both saves are backed up on the card first (saves/<stamp>/heavenfall and /original); a record on the card
- * (`to_mh4u`: the backup set and the files written) lets "Restore MH4U's save" put the files back. The write is
- * committed and read back before the player is told it is done; a failure puts MH4U's files back from what was read
- * before. Rules and the clean check are to_mh4u.c's (portable, tested on the PC). */
+/* ---- Take to MH4U and Restore (export.c): the main edition's More > MH4U saves ----
+ * A slot's hunter (or the shared data) of the edition's own save copied into the original game's save of the region
+ * (the player picks the cartridge or the digital one when both are there, pick_original), clean, what MH4U lacks in
+ * the slot's sidecars in MH4U's extdata; the record on the card (`export_record`: the backup set and each file
+ * written) lets "Restore MH4U's save" put MH4U's files back. */
 
-#define TO_RECORD "to_mh4u"   /* in the launcher's folder on the card: the last move's record */
-enum { TO_SHARED = HF_TO_MH4U_SLOTS + 1, TO_BACK };   /* the page's buttons past the slots' 1-3 */
+enum { TO_SHARED = HF_SAVE_SLOTS + 1, TO_BACK };
+
+/* The archives for the two pages: 0 and the reason said when they are not all there. */
+static int to_open(Bring *b, HfBlowfish *bf) {
+    int waiting, region;
+    hf_blowfish_init(bf);
+    if ((region = bring_open_region(b, &waiting)) < 0) {
+        ui_message(T(HT_BRING_NO_WORLD));
+        return 0;
+    }
+    bring_recover(b, bf);
+    if (!b->open[HF_BRING_MH4U_SAVE] || !b->open[HF_BRING_MH4U_EXTDATA]) {
+        ui_message(T(b->mh4u_title ? HT_TO_MH4U_NO_ARCHIVE : HT_SAVE_NONE));
+        return 0;
+    }
+    if (!hf_title_original(b->mh4u_title, region == REGION_USA) || !hf_title_ours(edition_title_id(region))) {
+        LOG("to mh4u: the original found is %016llX, not this region's", (unsigned long long)b->mh4u_title);
+        ui_message_ex(T(HT_TO_MH4U_OTHER_REGION), HF_TONE_BAD, "");
+        return 0;
+    }
+    return 1;
+}
+
+/* "H:MM" of a play time in seconds. */
+static void time_text(uint32_t seconds, char *out, size_t cap) {
+    snprintf(out, cap, "%lu:%02lu", (unsigned long)(seconds / 3600u), (unsigned long)(seconds / 60u % 60u));
+}
+
+static void to_side_text(const HfBringSide *s, char *out, size_t cap) {
+    if (!s->present || (s->readable && !s->hunter)) snprintf(out, cap, "%s", T(HT_BRING_EMPTY));
+    else if (!s->readable) snprintf(out, cap, "%s", T(HT_BRING_DAMAGED));
+    else {
+        char time[16];
+        time_text(s->play_time, time, sizeof time);
+        snprintf(out, cap, "%s %s", s->name, time);
+    }
+}
+
+static void to_view(const HfBringSlot slots[HF_SAVE_SLOTS], int selected, FS_MediaType media) {
+    HfView *v = ui_begin();
+    int s;
+    ui_reset(v, HF_SCREEN_MENU);
+    snprintf(v->heading, sizeof v->heading, "%s", T(HT_BTN_TO_MH4U));
+    snprintf(v->state, sizeof v->state, "%s %s.", T(HT_TO_MH4U_STATE), media_text(media));
+    v->tone = HF_TONE_MUTED;
+    for (s = 0; s < HF_SAVE_SLOTS && v->row_count < HF_VIEW_ROWS; s++) {
+        char ours[56], mh4u[56];
+        to_side_text(&slots[s].heavenfall, ours, sizeof ours);
+        to_side_text(&slots[s].mh4u, mh4u, sizeof mh4u);
+        snprintf(v->rows[v->row_count++], HF_VIEW_LINE, "%s %d\t%s: %s   MH4U: %s", T(HT_BRING_SLOT), s + 1,
+                 app_edition()->name, ours, mh4u);
+    }
+    for (s = 0; s < HF_SAVE_SLOTS; s++) {
+        char label[HF_VIEW_LABEL];
+        snprintf(label, sizeof label, "%s %d", T(HT_BRING_SLOT), s + 1);
+        ui_button(v, label, s + 1, 0, slots[s].heavenfall.readable && slots[s].heavenfall.hunter);
+    }
+    ui_button(v, T(HT_TO_MH4U_SHARED), TO_SHARED, 0, 1);
+    ui_button(v, T(HT_BTN_BACK), TO_BACK, 0, 1);
+    v->selected = selected >= 0 && selected < v->button_count ? selected : 0;
+    ui_end();
+}
+
+/* What an export (or its undo) ended with, said; 1 when it wrote. */
+static int to_said(const HfExportResult *r, int undo, const Bring *b) {
+    HfText text = HT_TO_MH4U_FAILED;
+    LOG("%s: code %d, other %d, newer %d, backed up %d, written %d, rolled back %d, set aside %d, failed '%s'",
+        undo ? "restore" : "to mh4u", r->code, r->other, r->newer, r->backed_up, r->written, r->rolled_back,
+        r->set_aside, r->failed);
+    switch (r->code) {
+    case HF_EXPORT_OK: ui_message_ex(T(undo ? HT_UNDO_DONE : HT_TO_MH4U_DONE), HF_TONE_GOOD, ""); return 1;
+    case HF_EXPORT_E_NO_HUNTER: text = HT_TO_MH4U_NO_HUNTER; break;
+    case HF_EXPORT_E_CORRUPT: text = HT_TO_MH4U_BAD_FILE; break;
+    case HF_EXPORT_E_NOT_CLEAN: text = HT_TO_MH4U_NOT_CLEAN; break;
+    case HF_EXPORT_E_NOT_BACK: text = HT_TO_MH4U_NOT_BACK; break;
+    case HF_EXPORT_E_FULL: text = HT_TO_MH4U_FULL; break;
+    case HF_EXPORT_E_NO_JOIN: text = HT_BRING_USE_PC; break;
+    case HF_EXPORT_E_BACKUP: text = HT_SAVE_BACKUP_FAILED; break;
+    case HF_EXPORT_E_NOTHING: text = undo ? HT_UNDO_NONE : HT_BRING_NOTHING; break;
+    case HF_EXPORT_E_WRITE:
+        if (!r->rolled_back) {
+            ui_message_ex(T(HT_TO_MH4U_FAILED_KEPT), HF_TONE_BAD, b->backup);
+            return 0;
+        }
+        break;
+    default: break;
+    }
+    ui_message_ex(T(text), HF_TONE_BAD, "");
+    return 0;
+}
+
+/* One export with its own backup set under original/. */
+static int to_one(Bring *b, const HfBlowfish *bf, int slot, unsigned flags, HfExportResult *r) {
+    HfSaveIo io = bring_io(b);
+    if (bring_backup_folder(b, HF_SAVE_ORIGINAL)) {
+        memset(r, 0, sizeof *r);
+        return r->code = HF_EXPORT_E_BACKUP;
+    }
+    ui_working(T(HT_TO_MH4U_WORKING));
+    b->exporting = 1;
+    if (slot) hf_export_slot(&io, bf, slot, flags, r);
+    else hf_export_common(&io, r);
+    b->exporting = 0;
+    return r->code;
+}
+
+/* The page of "Take my save to MH4U" until Back. */
+static int to_mh4u_flow(void) {
+    Bring *b = (Bring *)calloc(1, sizeof(Bring));
+    HfBlowfish *bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
+    HfBringSlot slots[HF_SAVE_SLOTS];
+    HfExportResult r;
+    HfSaveIo io;
+    UiEvent ev;
+    int s, id, moved = 0, selected = 0;
+    if (!b || !bf || !to_open(b, bf)) {
+        if (!b || !bf) ui_message_ex(T(HT_TO_MH4U_FAILED), HF_TONE_BAD, "");
+        if (b) bring_close(b);
+        free(b);
+        free(bf);
+        return SAVE_NOT_RUN;
+    }
+    io = bring_io(b);
+    for (;;) {
+        for (s = 0; s < HF_SAVE_SLOTS; s++)
+            if (hf_bring_slot_info(&io, bf, HF_BRING_MH4U_SAVE, s + 1, &slots[s])) memset(&slots[s], 0, sizeof slots[s]);
+        to_view(slots, selected, b->media);
+        id = -1;
+        while (id == -1 && app_loop(&ev)) id = ui_choose(&ev);
+        if (id == -1 || id == UI_BACK || id == TO_BACK) break;   /* (the console closing too) */
+        selected = id - 1;
+        if (id >= 1 && id <= HF_SAVE_SLOTS) {
+            if (!ui_confirm(T(HT_TO_MH4U_ASK))) continue;
+            if (to_one(b, bf, id, 0, &r) == HF_EXPORT_E_TAKEN) {   /* MH4U's hunter: asked, then going back in time */
+                if (!ui_confirm(T(r.other ? HT_TO_MH4U_OTHER : HT_TO_MH4U_REPLACE))) continue;
+                if (r.newer && !ui_confirm(T(HT_TO_MH4U_BACK))) continue;
+                to_one(b, bf, id, HF_EXPORT_REPLACE, &r);
+            }
+            moved |= to_said(&r, 0, b);
+        } else if (id == TO_SHARED) {
+            if (!ui_confirm(T(HT_TO_MH4U_SHARED_ASK))) continue;
+            to_one(b, bf, 0, 0, &r);
+            moved |= to_said(&r, 0, b);
+        }
+    }
+    bring_close(b);
+    free(b);
+    free(bf);
+    return moved ? SAVE_COPIED : SAVE_DECLINED;
+}
+
+/* "Restore MH4U's save": the files the last export wrote, from the backup set it made (the record on the card). */
+static int to_undo_flow(void) {
+    Bring *b = (Bring *)calloc(1, sizeof(Bring));
+    HfBlowfish *bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
+    char stamp[HF_BRING_STAMP], dir[PATH_MAX_LEN];
+    HfExportResult r;
+    HfSaveIo io;
+    int result = SAVE_NOT_RUN;
+    if (!b || !bf || !to_open(b, bf)) goto done;
+    io = bring_io(b);
+    if (!hf_export_record_stamp(&io, stamp) || !hf_save_stamp_ok(stamp) ||
+        hf_path_save_at(app_edition()->slug, HF_SAVE_ORIGINAL, stamp, dir, sizeof dir)) {
+        ui_message(T(HT_UNDO_NONE));
+        goto done;
+    }
+    snprintf(b->restore, sizeof b->restore, "%s", dir + 5);
+    if (!ui_confirm(T(HT_UNDO_ASK))) {
+        result = SAVE_DECLINED;
+        goto done;
+    }
+    snprintf(b->last_stamp, sizeof b->last_stamp, "%s", stamp);   /* what MH4U holds now: a set of its own */
+    if (bring_backup_folder(b, HF_SAVE_ORIGINAL)) {
+        ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
+        result = SAVE_FAILED;
+        goto done;
+    }
+    io = bring_io(b);
+    ui_working(T(HT_TO_MH4U_WORKING));
+    b->exporting = 1;
+    hf_export_undo(&io, &r);
+    b->exporting = 0;
+    result = to_said(&r, 1, b) ? SAVE_COPIED : SAVE_FAILED;
+done:
+    if (b) bring_close(b);
+    free(b);
+    free(bf);
+    return result;
+}
+
+/* ---- Heavenfall Beta's More > MH4U saves ----
+ * Heavenfall Beta's game keeps plain MH4U files in its title's save archive (own_save 0). "Take my save to MH4U" writes
+ * a slot's `userN` (or `system`) of it into the original game's save archive (of the edition's region; the player
+ * picks the cartridge or the digital one when both are there, `pick_original`): exactly those four names with the
+ * sizes MH4U's files have, never a wipe, never a file it does not know. Both saves are backed up on the card first
+ * (saves/<stamp>/heavenfall and /original); a record on the card (`to_mh4u`: the backup set and the files written)
+ * lets "Restore MH4U's save" put the files back. The write is committed and read back before the player is told it is
+ * done; a failure puts MH4U's files back from what was read before. Rules and the clean check are to_mh4u.c's
+ * (portable, tested on the PC). The page's names start with title_ (the main edition's page, above, is export.c's). */
+
+#define TITLE_TO_RECORD "to_mh4u"   /* in the launcher's folder on the card: the last move's record */
+enum { TITLE_TO_SHARED = HF_TO_MH4U_SLOTS + 1, TITLE_TO_BACK };   /* the page's buttons past the slots' 1-3 */
 
 typedef struct {
     FS_Archive beta, mh4u, sd;
@@ -1306,9 +1691,9 @@ typedef struct {
     u64 beta_id, mh4u_id;
     FS_MediaType media;   /* the medium of the MH4U used: shown on the page */
     char last[18];       /* the backup set this page made last: the next is another (never over it) */
-} ToWorld;
+} TitleWorld;
 
-static void to_close(ToWorld *w) {
+static void title_to_close(TitleWorld *w) {
     if (w->have_beta) FSUSER_CloseArchive(w->beta);
     if (w->have_mh4u) FSUSER_CloseArchive(w->mh4u);
     if (w->have_sd) FSUSER_CloseArchive(w->sd);
@@ -1318,7 +1703,7 @@ static void to_close(ToWorld *w) {
 /* The edition's installed title, the original game of its region and the card, opened; 0 and the reason said when not.
  * The original game's archive must exist (MH4U was run once) and be of the edition's region: the other region's is
  * never written (hf_title_original). `need_beta`: the title's own save too (not for the restore). */
-static int to_open(ToWorld *w, int need_beta) {
+static int title_to_open(TitleWorld *w, int need_beta) {
     FS_MediaType media;
     memset(w, 0, sizeof *w);
     if ((w->region = installed_region()) < 0) {
@@ -1348,14 +1733,14 @@ static int to_open(ToWorld *w, int need_beta) {
     w->have_mh4u = 1;
     if (need_beta) {
         if (R_FAILED(open_save(&w->beta, MEDIATYPE_SD, w->beta_id))) {
-            to_close(w);
+            title_to_close(w);
             ui_message(T(HT_SAVE_NEED_RUN));
             return 0;
         }
         w->have_beta = 1;
     }
     if (R_FAILED(open_sd(&w->sd))) {
-        to_close(w);
+        title_to_close(w);
         ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
         return 0;
     }
@@ -1364,7 +1749,7 @@ static int to_open(ToWorld *w, int need_beta) {
 }
 
 /* `buf` as the whole file at `path` of `ar` (the file deleted and made again with its size, as copy_file does). 0 done. */
-static int to_put(FS_Archive ar, const char *path, const uint8_t *buf, u32 size) {
+static int title_to_put(FS_Archive ar, const char *path, const uint8_t *buf, u32 size) {
     Handle out = 0;
     u32 at = 0;
     int bad = 1;
@@ -1388,10 +1773,10 @@ typedef struct {
     uint8_t *put;        /* what MH4U's file becomes, NULL: the file is deleted */
     uint8_t *pre;        /* what it holds now (NULL: it has none), for the way back */
     u32 pre_size;
-} ToChange;
+} TitleChange;
 
 /* One path's state of `ar` against `want` (NULL: must be absent): 1 when it is. */
-static int to_is(FS_Archive ar, const char *path, const uint8_t *want, u32 size) {
+static int title_to_is(FS_Archive ar, const char *path, const uint8_t *want, u32 size) {
     u32 got = 0;
     int state;
     uint8_t *now = sd_read_state(ar, path, &got, &state);
@@ -1403,7 +1788,7 @@ static int to_is(FS_Archive ar, const char *path, const uint8_t *want, u32 size)
 /* The changes into MH4U's archive: written, committed and read back. A failure puts every file back from `pre` and
  * commits again (*rolled_back: all are as they were). Returns 1 when it failed. The only writer of the original
  * game's save: both titles' ids are asked here (the original of the region, the edition's own). */
-static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
+static int title_to_apply(TitleWorld *w, TitleChange *c, int n, int *rolled_back) {
     int i, bad = 0;
     Result rc;
     *rolled_back = 0;
@@ -1412,7 +1797,7 @@ static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
         char path[24];
         const HfToFile *f = hf_to_file(c[i].index);
         snprintf(path, sizeof path, "/%s", f->name);
-        bad = c[i].put ? to_put(w->mh4u, path, c[i].put, f->size)
+        bad = c[i].put ? title_to_put(w->mh4u, path, c[i].put, f->size)
                        : R_FAILED(FSUSER_DeleteFile(w->mh4u, fsMakePath(PATH_ASCII, path)));
     }
     if (!bad) {
@@ -1424,7 +1809,7 @@ static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
         char path[24];
         const HfToFile *f = hf_to_file(c[i].index);
         snprintf(path, sizeof path, "/%s", f->name);
-        bad = !to_is(w->mh4u, path, c[i].put, f->size);
+        bad = !title_to_is(w->mh4u, path, c[i].put, f->size);
         if (bad) LOG("to mh4u: %s does not read back", f->name);
     }
     if (bad) {   /* every file back from what was read before the first write */
@@ -1433,7 +1818,7 @@ static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
             char path[24];
             const HfToFile *f = hf_to_file(c[i].index);
             snprintf(path, sizeof path, "/%s", f->name);
-            if (c[i].pre ? to_put(w->mh4u, path, c[i].pre, c[i].pre_size)
+            if (c[i].pre ? title_to_put(w->mh4u, path, c[i].pre, c[i].pre_size)
                          : (FSUSER_DeleteFile(w->mh4u, fsMakePath(PATH_ASCII, path)), 0))
                 all = 0;
         }
@@ -1443,7 +1828,7 @@ static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
             char path[24];
             const HfToFile *f = hf_to_file(c[i].index);
             snprintf(path, sizeof path, "/%s", f->name);
-            if (!to_is(w->mh4u, path, c[i].pre, c[i].pre_size)) all = 0;
+            if (!title_to_is(w->mh4u, path, c[i].pre, c[i].pre_size)) all = 0;
         }
         *rolled_back = all && R_SUCCEEDED(rc);
     }
@@ -1451,7 +1836,7 @@ static int to_apply(ToWorld *w, ToChange *c, int n, int *rolled_back) {
 }
 
 /* A backup set's name that is not `avoid` (a second move in the same second waits for the next). 0 on success. */
-static int to_stamp(char stamp[18], const char *avoid) {
+static int title_to_stamp(char stamp[18], const char *avoid) {
     int tries;
     for (tries = 0; tries < 20; tries++) {
         stamp_now(stamp);
@@ -1462,14 +1847,14 @@ static int to_stamp(char stamp[18], const char *avoid) {
 }
 
 /* The record's path on the card, without "sdmc:". 0 on success. */
-static int to_record_path(char *out, size_t cap) {
+static int title_to_record_path(char *out, size_t cap) {
     char dir[PATH_MAX_LEN];
     if (hf_path_dir(app_edition()->slug, dir, sizeof dir)) return 1;
-    snprintf(out, cap, "%s/%s", dir + 5, TO_RECORD);
+    snprintf(out, cap, "%s/%s", dir + 5, TITLE_TO_RECORD);
     return 0;
 }
 
-static void to_failed(const ToWorld *w, int rolled_back, const char *stamp) {
+static void title_to_failed(const TitleWorld *w, int rolled_back, const char *stamp) {
     char dir[PATH_MAX_LEN];
     (void)w;
     if (!rolled_back && !hf_path_save_at(app_edition()->slug, HF_SAVE_ORIGINAL, stamp, dir, sizeof dir)) {
@@ -1480,12 +1865,12 @@ static void to_failed(const ToWorld *w, int rolled_back, const char *stamp) {
 }
 
 /* Beta's `index` (a slot's userN or `system`) into MH4U's save. 1 when it went. The player's questions were asked. */
-static int to_take(ToWorld *w, int index) {
+static int title_to_take(TitleWorld *w, int index) {
     const HfToFile *f = hf_to_file(index);
     char path[24], stamp[18], rec_path[PATH_MAX_LEN], rec[HF_TO_RECORD_MAX];
     uint8_t *mine = NULL, *theirs = NULL;
     u32 mine_size = 0, theirs_size = 0;
-    ToChange change;
+    TitleChange change;
     HfToRecord record;
     uint8_t *old_rec = NULL;   /* the record of the last good move, written back when this one is rolled back */
     u32 old_rec_size = 0;
@@ -1498,11 +1883,11 @@ static int to_take(ToWorld *w, int index) {
     if (!mine || mine_size != f->size || (theirs ? theirs_size != f->size : theirs_state != FILE_ABSENT)) {
         LOG("to mh4u: %s is %lu bytes here and %lu there (read %d / %d)", f->name, (unsigned long)mine_size,
             (unsigned long)theirs_size, mine_state, theirs_state);
-        ui_message_ex(T(HT_TO_MH4U_BAD_FILE), HF_TONE_BAD, "");
+        ui_message_ex(T(HT_BETA_TO_BAD_FILE), HF_TONE_BAD, "");
         goto done;
     }
     ui_working(T(HT_SAVE_BACKING_UP));
-    if (to_stamp(stamp, w->last) || backup(w->beta, w->sd, HF_SAVE_HEAVENFALL, stamp) || backup(w->mh4u, w->sd, HF_SAVE_ORIGINAL, stamp)) {
+    if (title_to_stamp(stamp, w->last) || backup(w->beta, w->sd, HF_SAVE_HEAVENFALL, stamp) || backup(w->mh4u, w->sd, HF_SAVE_ORIGINAL, stamp)) {
         ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
         goto done;
     }
@@ -1512,8 +1897,8 @@ static int to_take(ToWorld *w, int index) {
     record.count = 1;
     record.index[0] = index;
     record.existed[0] = theirs != NULL;
-    if (!to_record_path(rec_path, sizeof rec_path)) old_rec = sd_read_state(w->sd, rec_path, &old_rec_size, &old_state);
-    if (to_record_path(rec_path, sizeof rec_path) || !hf_to_record_text(&record, rec, sizeof rec) ||
+    if (!title_to_record_path(rec_path, sizeof rec_path)) old_rec = sd_read_state(w->sd, rec_path, &old_rec_size, &old_state);
+    if (title_to_record_path(rec_path, sizeof rec_path) || !hf_to_record_text(&record, rec, sizeof rec) ||
         sd_write_whole(w->sd, rec_path, (const uint8_t *)rec, (u32)strlen(rec))) {   /* the restore's way in */
         if (old_rec) sd_write_whole(w->sd, rec_path, old_rec, old_rec_size);   /* the last good move stays restorable */
         (void)old_state;
@@ -1525,16 +1910,16 @@ static int to_take(ToWorld *w, int index) {
     change.put = mine;
     change.pre = theirs;
     change.pre_size = theirs_size;
-    bad = to_apply(w, &change, 1, &rolled_back);
+    bad = title_to_apply(w, &change, 1, &rolled_back);
     LOG("to mh4u: %s %s", f->name, bad ? "failed" : "done");
     if (bad) {
         if (rolled_back) {   /* nothing was changed: the record is the last good move's again (none: no record) */
             if (old_rec) sd_write_whole(w->sd, rec_path, old_rec, old_rec_size);
             else FSUSER_DeleteFile(w->sd, fsMakePath(PATH_ASCII, rec_path));
         }
-        to_failed(w, rolled_back, stamp);
+        title_to_failed(w, rolled_back, stamp);
     } else {
-        ui_message_ex(T(HT_TO_MH4U_DONE), HF_TONE_GOOD, "");
+        ui_message_ex(T(HT_BETA_TO_DONE), HF_TONE_GOOD, "");
         result = 1;
     }
 done:
@@ -1544,7 +1929,7 @@ done:
     return result;
 }
 
-static void to_side_text(const HfToSide *s, char *out, size_t cap) {
+static void title_to_side_text(const HfToSide *s, char *out, size_t cap) {
     if (!s->present || (s->readable && !s->hunter)) snprintf(out, cap, "%s", T(HT_BRING_EMPTY));
     else if (!s->readable) snprintf(out, cap, "%s", T(HT_BRING_DAMAGED));
     else {
@@ -1554,20 +1939,20 @@ static void to_side_text(const HfToSide *s, char *out, size_t cap) {
     }
 }
 
-static void to_view(const HfToSide beta[HF_TO_MH4U_SLOTS], const HfToSide mh4u[HF_TO_MH4U_SLOTS], int selected,
+static void title_to_view(const HfToSide beta[HF_TO_MH4U_SLOTS], const HfToSide mh4u[HF_TO_MH4U_SLOTS], int selected,
                     FS_MediaType media) {
     HfView *v = ui_begin();
     int s, differ = 0;
     ui_reset(v, HF_SCREEN_MENU);
     snprintf(v->heading, sizeof v->heading, "%s", T(HT_BTN_TO_MH4U));
-    snprintf(v->state, sizeof v->state, "%s %s.", T(HT_TO_MH4U_STATE), media_text(media));
+    snprintf(v->state, sizeof v->state, "%s %s.", T(HT_BETA_TO_STATE), media_text(media));
     v->tone = HF_TONE_MUTED;
     for (s = 0; s < HF_TO_MH4U_SLOTS && v->row_count < HF_VIEW_ROWS; s++) {
         char b[56], m[56];
         int d = hf_to_different(&beta[s], &mh4u[s]);   /* two hunters sharing the slot's card file in MH4U's data */
         differ |= d;
-        to_side_text(&beta[s], b, sizeof b);
-        to_side_text(&mh4u[s], m, sizeof m);
+        title_to_side_text(&beta[s], b, sizeof b);
+        title_to_side_text(&mh4u[s], m, sizeof m);
         snprintf(v->rows[v->row_count++], HF_VIEW_LINE, "%s %d%s\tBeta: %s   MH4U: %s", T(HT_BRING_SLOT), s + 1,
                  d ? " (!)" : "", b, m);
     }
@@ -1577,15 +1962,15 @@ static void to_view(const HfToSide beta[HF_TO_MH4U_SLOTS], const HfToSide mh4u[H
         snprintf(label, sizeof label, "%s %d", T(HT_BRING_SLOT), s + 1);
         ui_button(v, label, s + 1, 0, beta[s].readable && beta[s].hunter);
     }
-    ui_button(v, T(HT_TO_MH4U_SHARED), TO_SHARED, 0, 1);
-    ui_button(v, T(HT_BTN_BACK), TO_BACK, 0, 1);
+    ui_button(v, T(HT_BETA_TO_SHARED), TITLE_TO_SHARED, 0, 1);
+    ui_button(v, T(HT_BTN_BACK), TITLE_TO_BACK, 0, 1);
     v->selected = selected >= 0 && selected < v->button_count ? selected : 0;
     ui_end();
 }
 
 /* The page of "Take my save to MH4U" until Back. */
-static int to_mh4u_flow(void) {
-    ToWorld w;
+static int title_to_flow(void) {
+    TitleWorld w;
     HfBlowfish *bf = (HfBlowfish *)malloc(sizeof(HfBlowfish));
     HfToSide beta[HF_TO_MH4U_SLOTS], mh4u[HF_TO_MH4U_SLOTS];
     UiEvent ev;
@@ -1595,7 +1980,7 @@ static int to_mh4u_flow(void) {
         return SAVE_FAILED;
     }
     hf_blowfish_init(bf);
-    if (!to_open(&w, 1)) {
+    if (!title_to_open(&w, 1)) {
         free(bf);
         return SAVE_NOT_RUN;
     }
@@ -1612,41 +1997,41 @@ static int to_mh4u_flow(void) {
             if (hf_to_side(bf, raw, size, &mh4u[s])) memset(&mh4u[s], 0, sizeof mh4u[s]);
             free(raw);
         }
-        to_view(beta, mh4u, selected, w.media);
+        title_to_view(beta, mh4u, selected, w.media);
         id = -1;
         while (id == -1 && app_loop(&ev)) id = ui_choose(&ev);
-        if (id == -1 || id == UI_BACK || id == TO_BACK) break;   /* (the console closing too) */
+        if (id == -1 || id == UI_BACK || id == TITLE_TO_BACK) break;   /* (the console closing too) */
         selected = id - 1;
         if (id >= 1 && id <= HF_TO_MH4U_SLOTS) {
             if (!beta[id - 1].clean) {   /* not plain MH4U's: loaded and saved in Beta first */
-                ui_message_ex(T(HT_TO_MH4U_NOT_CLEAN), HF_TONE_WARN, "");
+                ui_message_ex(T(HT_BETA_TO_NOT_CLEAN), HF_TONE_WARN, "");
                 continue;
             }
-            if (!ui_confirm(T(HT_TO_MH4U_ASK))) continue;
-            if (hf_to_going_back(&beta[id - 1], &mh4u[id - 1]) && !ui_confirm(T(HT_TO_MH4U_BACK))) continue;
-            moved |= to_take(&w, id - 1);
-        } else if (id == TO_SHARED) {
-            if (!ui_confirm(T(HT_TO_MH4U_SHARED_ASK))) continue;
-            moved |= to_take(&w, HF_TO_MH4U_SLOTS);
+            if (!ui_confirm(T(HT_BETA_TO_ASK))) continue;
+            if (hf_to_going_back(&beta[id - 1], &mh4u[id - 1]) && !ui_confirm(T(HT_BETA_TO_BACK))) continue;
+            moved |= title_to_take(&w, id - 1);
+        } else if (id == TITLE_TO_SHARED) {
+            if (!ui_confirm(T(HT_BETA_TO_SHARED_ASK))) continue;
+            moved |= title_to_take(&w, HF_TO_MH4U_SLOTS);
         }
     }
-    to_close(&w);
+    title_to_close(&w);
     free(bf);
     return moved ? SAVE_COPIED : SAVE_DECLINED;
 }
 
 /* "Restore MH4U's save": the files the last move wrote, from the backup set it made (the record on the card). */
-static int to_undo_flow(void) {
-    ToWorld w;
+static int title_undo_flow(void) {
+    TitleWorld w;
     char rec_path[PATH_MAX_LEN], dir[PATH_MAX_LEN], now[18];
     uint8_t *text = NULL;
     u32 text_size = 0;
     HfToRecord rec;
-    ToChange change[HF_TO_MH4U_FILES];
+    TitleChange change[HF_TO_MH4U_FILES];
     int i, n = 0, bad = 1, rolled_back = 0, result = SAVE_FAILED;
     memset(change, 0, sizeof change);
-    if (!to_open(&w, 0)) return SAVE_NOT_RUN;
-    if (to_record_path(rec_path, sizeof rec_path) || !(text = sd_read_whole(w.sd, rec_path, &text_size)) ||
+    if (!title_to_open(&w, 0)) return SAVE_NOT_RUN;
+    if (title_to_record_path(rec_path, sizeof rec_path) || !(text = sd_read_whole(w.sd, rec_path, &text_size)) ||
         !hf_to_record_parse((const char *)text, text_size, &rec) || !hf_save_stamp_ok(rec.stamp) ||
         hf_path_save_at(app_edition()->slug, HF_SAVE_ORIGINAL, rec.stamp, dir, sizeof dir)) {
         ui_message(T(HT_UNDO_NONE));
@@ -1664,7 +2049,7 @@ static int to_undo_flow(void) {
         change[n].pre = sd_read_state(w.mh4u, mine, &change[n].pre_size, &pre_state);
         if (!change[n].pre && pre_state != FILE_ABSENT) {   /* there but unreadable: not taken as absent */
             LOG("to mh4u restore: %s cannot be read: nothing is touched", f->name);
-            ui_message_ex(T(HT_TO_MH4U_BAD_FILE), HF_TONE_BAD, "");
+            ui_message_ex(T(HT_BETA_TO_BAD_FILE), HF_TONE_BAD, "");
             result = SAVE_FAILED;
             n++;
             goto done;
@@ -1680,20 +2065,20 @@ static int to_undo_flow(void) {
         }
         n++;
     }
-    if (!ui_confirm(T(HT_UNDO_ASK))) {
+    if (!ui_confirm(T(HT_BETA_UNDO_ASK))) {
         result = SAVE_DECLINED;
         goto done;
     }
     ui_working(T(HT_SAVE_BACKING_UP));
-    if (to_stamp(now, rec.stamp) || backup(w.mh4u, w.sd, HF_SAVE_ORIGINAL, now)) {   /* what it holds now, in a folder of its own */
+    if (title_to_stamp(now, rec.stamp) || backup(w.mh4u, w.sd, HF_SAVE_ORIGINAL, now)) {   /* what it holds now, in a folder of its own */
         ui_message_ex(T(HT_SAVE_BACKUP_FAILED), HF_TONE_BAD, "");
         goto done;
     }
     ui_working(T(HT_TO_MH4U_WORKING));
-    bad = to_apply(&w, change, n, &rolled_back);
+    bad = title_to_apply(&w, change, n, &rolled_back);
     LOG("to mh4u restore from %s: %s", rec.stamp, bad ? "failed" : "done");
     if (bad) {
-        to_failed(&w, rolled_back, now);
+        title_to_failed(&w, rolled_back, now);
     } else {
         FSUSER_DeleteFile(w.sd, fsMakePath(PATH_ASCII, rec_path));   /* done: nothing left to put back */
         ui_message_ex(T(HT_UNDO_DONE), HF_TONE_GOOD, "");
@@ -1705,9 +2090,42 @@ done:
         free(change[i].pre);
     }
     free(text);
-    to_close(&w);
+    title_to_close(&w);
     return result;
 }
+
+enum { TITLE_SV_BRING = 1, TITLE_SV_TO, TITLE_SV_UNDO, TITLE_SV_BACK };
+
+static void title_saves_view(int selected) {
+    HfView *v = ui_begin();
+    ui_reset(v, HF_SCREEN_MENU);
+    snprintf(v->heading, sizeof v->heading, "%s", T(HT_BTN_SAVES));
+    snprintf(v->state, sizeof v->state, "%s", T(HT_BETA_SAVES_STATE));
+    v->tone = HF_TONE_MUTED;
+    ui_button(v, T(HT_BTN_SAVE), TITLE_SV_BRING, 0, 1);   /* "Bring my MH4U save", the page's first */
+    ui_button(v, T(HT_BTN_TO_MH4U), TITLE_SV_TO, 0, 1);
+    ui_button(v, T(HT_BTN_UNDO_TO_MH4U), TITLE_SV_UNDO, 0, 1);
+    ui_button(v, T(HT_BTN_BACK), TITLE_SV_BACK, 0, 1);
+    v->selected = selected >= 0 && selected < v->button_count ? selected : 0;
+    ui_end();
+}
+
+static void title_saves_page(void) {
+    UiEvent ev;
+    int id, at = 0;
+    for (;;) {
+        title_saves_view(at);
+        id = -1;
+        while (id == -1 && app_loop(&ev)) id = ui_choose(&ev);
+        if (id == -1 || id == UI_BACK || id == TITLE_SV_BACK) return;
+        at = id - 1;
+        if (id == TITLE_SV_BRING) saves_copy_flow(0);
+        else if (id == TITLE_SV_TO) title_to_flow();
+        else if (id == TITLE_SV_UNDO) title_undo_flow();
+    }
+}
+
+/* ---- More > MH4U saves: the page of the installed edition ---- */
 
 enum { SV_BRING = 1, SV_TO, SV_UNDO, SV_BACK };
 
@@ -1717,7 +2135,7 @@ static void saves_view(int selected) {
     snprintf(v->heading, sizeof v->heading, "%s", T(HT_BTN_SAVES));
     snprintf(v->state, sizeof v->state, "%s", T(HT_SAVES_STATE));
     v->tone = HF_TONE_MUTED;
-    ui_button(v, T(HT_BTN_SAVE), SV_BRING, 0, 1);   /* "Bring my MH4U save", the page's first */
+    ui_button(v, T(HT_BTN_BRING), SV_BRING, 0, 1);
     ui_button(v, T(HT_BTN_TO_MH4U), SV_TO, 0, 1);
     ui_button(v, T(HT_BTN_UNDO_TO_MH4U), SV_UNDO, 0, 1);
     ui_button(v, T(HT_BTN_BACK), SV_BACK, 0, 1);
@@ -1725,9 +2143,13 @@ static void saves_view(int selected) {
     ui_end();
 }
 
-void saves_mh4u_page(void) {
+void saves_page(void) {
     UiEvent ev;
     int id, at = 0;
+    if (!app_edition()->own_save) {   /* Heavenfall Beta: its game plays on the title's save */
+        title_saves_page();
+        return;
+    }
     for (;;) {
         saves_view(at);
         id = -1;
@@ -1752,7 +2174,7 @@ static int cheat_flag_archive(FS_Archive *ar, u32 *id) {
         LOG("cheats file: no title installed");
         return 0;
     }
-    if (app_edition()->own_save) *id = region == REGION_USA ? HF_HEAVENFALL_EXTDATA_USA : HF_HEAVENFALL_EXTDATA_EUR;
+    if (app_edition()->own_save) *id = edition_extdata_id(region);
     else *id = region == REGION_USA ? HF_MH4U_EXTDATA_USA : HF_MH4U_EXTDATA_EUR;
     return R_SUCCEEDED(open_extdata(ar, *id));
 }

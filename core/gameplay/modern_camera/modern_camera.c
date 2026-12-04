@@ -18,18 +18,20 @@
  *       the C-stick's camera buttons hidden while a kept stick is fresh (the D-pad keeps the game's turn, the stick
  *       does not turn the camera twice; the buttons are back for everything after the call), then turns the input's
  *       yaw and pitch by the stick kept for that camera's hunter:
- *       a dead zone, a response curve, a top speed per axis (the game's slower pairs of an input's mode, Camera Turn
- *       Speed's factor), speeding up and slowing down toward it with the frame's time, the game's pitch limit and the
- *       game's invert settings (`flags`). With `direct` the quest camera's rig turns as its input did, so the turn
- *       shows in the same frame instead of being eased in a second time by the game.
+ *       a dead zone, the response curve (the tilt past the dead zone to a power: the Android app's own camera turn), a
+ *       top speed per axis (the game's slower pairs of an input's mode) and the frame's time, within the game's pitch
+ *       limit and the game's invert settings (`flags`). The speed is the stick's in the same frame: it starts and stops
+ *       with it, nothing eases it. With `direct` the quest camera's rig turns as its input did, so the turn shows in
+ *       the same frame instead of being eased in a second time by the game.
  *
- * Each camera input (the quest camera's, the special cameras') has its own speeds: FUN_00c06e54 can turn both in one
- * frame. A kept stick is used once per input. State in modern_camera_state (the extension's variables: written each
- * frame, so never in the block); tuning in modern_camera_data (curated modern_camera.json).
+ * Each camera input (the quest camera's, the special cameras') keeps the part of a unit it has not turned yet:
+ * FUN_00c06e54 can turn both in one frame. A kept stick is used once per input. State in modern_camera_state (the
+ * extension's variables: written each frame, so never in the block); tuning in modern_camera_data (curated
+ * modern_camera.json).
  *
  * The aims are not the camera's: FUN_00b2041c (the hunter's aim) turns the aim's yaw and pitch by digital commands, one
  * fixed step a frame. Three more entries, inside FUN_00b2041c (`frame` its stack), make the C-stick turn them
- * analogically with the camera's dead zone and each aim's own curve, smoothing and top speeds:
+ * analogically with the camera's dead zone and curve and each aim's own top speeds:
  *
  *   aim_commands_hook   its `ldr r0, [r2, #0x3e4]`, the commands over the shoulder (bowguns, mode 0) and the Bow's
  *       (mode 3): modern_aim_commands takes out the bit the C-stick set (FUN_00ca51c0's or FUN_00cb4140's sectors),
@@ -42,8 +44,7 @@
  *
  * The yaw goes into FUN_00b2041c's own yaw (stored only when its `turn` is set), the pitch into the weapon's work
  * within FUN_00b1e684's limit; the game's Aim Speed and invert options and the aim's "moving" mark apply as for the
- * game's commands. The speeds start again from rest when the aim was not turned in the last frame (mod_options_state's
- * frame count).
+ * game's commands.
  *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, linked with modern_camera.ld where it places the block);
  * the game functions and variables are named in blocks.py GAME_SYMBOLS.
@@ -117,7 +118,6 @@ typedef short s16;
                                        turns), set with bits 0-3 */
 #define GUNNER_BOWGUN     0         /* FUN_00d04dd4's kinds: the bowguns (weapon classes 4, 5, 6, 0xF), the Bow (10) */
 #define GUNNER_BOW        2
-#define MOD_FRAME         91        /* mod_options_state: the frame count (mod_options.c) */
 #define SETTINGS_BYTES    100       /* sGameControl: + 100 + n the settings byte n */
 #define PERCENT           0.01f     /* FUN_00b1ea04: the pitch's hundredths of its span, a turn's units, a degree */
 #define TURN_UNITS        65536.0f
@@ -128,29 +128,21 @@ enum aim { AIM_SHOULDER, AIM_SCOPE, AIM_BOW, AIMS };
 struct modern_camera_data {         /* modern_camera.py data_block */
     float dead_zone;                /* the stick's length (0 to 1) under which it does nothing */
     float full_tilt;                /* the length that counts as pushed all the way */
-    float expo;                     /* the camera's curve: (1 - expo) t + expo t^3 of the tilt t past the dead zone */
+    float curve_power;              /* the response curve: the tilt t past the dead zone, 0 to 1, gives t^curve_power */
     float yaw_speed;                /* the top speeds at full tilt, angle units per 1/60 s */
     float pitch_speed;
-    float speed_up;                 /* the camera's time constants, in 1/60 s: toward a faster turn */
-    float slow_down;                /* toward a slower one, a stop or the other way */
-    float stop_speed;               /* with the stick released, a turn slower than this stops */
     float longest_frame;            /* the frame's time taken at most, in 1/60 s */
     u32 direct;                     /* the quest camera's rig turns too */
-    u32 speed_option;               /* the option numbers of Max Speed and Acceleration (mod_options.py OPTION_IDS): */
-    u32 accel_option;               /* the first payload word of the value in use is a float, the factor */
+    u32 speed_option;               /* the option number of Max Speed (mod_options.py OPTION_IDS): the first payload */
+                                    /* word of its value in use is a float, the factor */
     struct {
         float yaw;                  /* the aim's top speeds at full tilt, the game's middle Aim Speed and the scope's */
         float pitch;                /* widest view: angle units and pitch steps (WORK_PITCH) per 1/60 s */
-        float pitch_stop;           /* stop_speed's turn in the aim's pitch steps per 1/60 s */
-        float expo;                 /* the aim's response curve and time constants, as the camera's */
-        float speed_up;
-        float slow_down;
     } aims[AIMS];
 };
 
-struct turn {
-    float yaw, pitch;               /* the speeds, angle units per 1/60 s */
-    float rest_yaw, rest_pitch;     /* the part of a unit not turned yet */
+struct rest {                       /* the part of a unit not turned yet */
+    float yaw, pitch;
 };
 
 struct modern_camera_state {
@@ -159,12 +151,8 @@ struct modern_camera_state {
     u16 length;
     u32 fresh;                      /* bit n: slot n has not used it yet */
     u32 held;                       /* the camera buttons set before the C-stick's (TURN_ACTIONS: the D-pad's) */
-    struct turn turns[SLOTS];
-    u32 aim_hunter;                 /* the hunter whose aim turns, its kind (enum aim) and the frame it last turned */
-    u8 aim_kind;
-    u8 aim_frame;
-    u16 spare;
-    struct turn aim;                /* the aim's speeds (pitch steps for the pitch) */
+    struct rest rests[SLOTS];       /* each camera input's */
+    float aim_rest;                 /* the aim's yaw's */
 };
 
 /* Each aim's rules from the game: FUN_00b3fe50's kind (the Aim Speed option's factor) and its middle factor, the
@@ -192,7 +180,6 @@ _Static_assert(sizeof(struct modern_camera_state) <= STATE_SIZE, "blocks.py MODE
 
 extern const struct modern_camera_data modern_camera_data;
 extern struct modern_camera_state modern_camera_state;
-extern const volatile u8 mod_options_state[];       /* interface/mod_settings/mod_options.c: values first */
 extern int mod_option_count(int id);                /* mod_options.c: 0 when the page has no row for the option */
 extern const u32 *mod_option_payload(int id);       /* the words of the value in use */
 extern u8 *const game_control;                      /* the variable holding sGameControl */
@@ -203,6 +190,7 @@ u32 camera_turn_by_input(u8 *camera, u8 *input, u32 flags);    /* FUN_00bfd028 (
 u32 is_gunner(u8 *hunter, u32 kind);                            /* FUN_00d04dd4: a bowgun (kind 0), the Bow (2) */
 u32 hunter_is_local(u8 *hunter);                                /* FUN_00d04fbc: the hunter this console plays */
 __attribute__((pcs("aapcs-vfp"))) float aim_speed(u8 *hunter, u32 kind);   /* FUN_00b3fe50: the Aim Speed's factor */
+__attribute__((pcs("aapcs-vfp"))) float math_powf_4u(float x, float y);    /* FUN_00d13e38: powf, x to the power y */
 u32 camera_zoom(u8 *camera, u8 *zooming, float *zoom);         /* FUN_00c00038: the scope's zoom, 0 to 1 (1 widest) */
 __attribute__((pcs("aapcs-vfp"))) void aim_pitch_view(u8 *hunter, int pitch, float up, float down);  /* FUN_00b1ea04 */
 
@@ -230,8 +218,9 @@ static float sine(u32 angle)
     return y + 0.225f * (y * absolute(y) - y);
 }
 
-/* The stick's tilt past the dead zone, 0 to 1, through the response curve `expo` */
-static float tilt(u32 length, const struct modern_camera_data *data, float expo)
+/* The share of the top speed the stick's length gives: the tilt past the dead zone (0 at the dead zone, 1 at the full
+   tilt) to the curve's power, by the game's own powf */
+static float tilt(u32 length, const struct modern_camera_data *data)
 {
     float t = ((float)length / STICK_FULL - data->dead_zone) / (data->full_tilt - data->dead_zone);
 
@@ -239,10 +228,10 @@ static float tilt(u32 length, const struct modern_camera_data *data, float expo)
         return 0.0f;
     if (t > 1.0f)
         t = 1.0f;
-    return (1.0f - expo) * t + expo * t * t * t;
+    return math_powf_4u(t, data->curve_power);
 }
 
-/* The factor of the option's value in use (Max Speed's multiplier, Acceleration's share): 1 without the row */
+/* Max Speed's multiplier (the factor of the option's value in use): 1 without the row */
 static float option_factor(u32 id)
 {
     union { u32 word; float number; } value;
@@ -251,20 +240,6 @@ static float option_factor(u32 id)
         return 1.0f;
     value.word = mod_option_payload((int)id)[0];
     return value.number > 0.0f ? value.number : 1.0f;
-}
-
-/* A speed one frame closer to `target`: an exponential approach with the time constant of speeding up (`up`) or of
-   slowing down (`down`), the same over any frame's time; with the stick released, under `stop` (the axis's own units)
-   it stops */
-static float approach(float speed, float target, float frame, float stop, float up, float down)
-{
-    int faster = target > 0.0f ? speed >= 0.0f && target > speed : target < 0.0f && speed <= 0.0f && target < speed;
-    float time = faster ? up : down;
-
-    speed += (target - speed) * frame / (time + frame);
-    if (target == 0.0f && absolute(speed) < stop)
-        speed = 0.0f;
-    return speed;
 }
 
 /* The whole units of `amount` and what was left over before */
@@ -338,9 +313,8 @@ __attribute__((used, section(".text.entry"))) u32 modern_camera_turn(u8 *camera,
     int ours = state->fresh & (1u << slot) && state->hunter != 0 && state->hunter == U32(camera, CAMERA_HUNTER);
     u8 *actions = ours ? (u8 *)U32((u8 *)state->hunter, HUNTER_INPUT) : 0;
     u32 hidden = actions ? U32(actions, INPUT_ACTIONS) & TURN_ACTIONS & ~state->held : 0, result;
-    struct turn *turn = &state->turns[slot];
-    float frame = F32(camera, CAMERA_FRAME), yaw_target = 0.0f, pitch_target = 0.0f;
-    float quick = option_factor(data->accel_option);   /* Acceleration: the time constants shrink by it */
+    struct rest *rest = &state->rests[slot];
+    float frame = F32(camera, CAMERA_FRAME), yaw_speed = 0.0f, pitch_speed = 0.0f;
     int yaw, pitch, moved;
 
     /* the game's turn by the D-pad: the C-stick's buttons of this frame are the stick's, turned below */
@@ -350,7 +324,7 @@ __attribute__((used, section(".text.entry"))) u32 modern_camera_turn(u8 *camera,
     if (hidden)
         U32(actions, INPUT_ACTIONS) |= hidden;
     if (ours) {
-        float amount = tilt(state->length, data, data->expo);
+        float amount = tilt(state->length, data);
 
         if (amount > 0.0f) {
             u32 mode = U8(input, INPUT_MODE);
@@ -358,12 +332,12 @@ __attribute__((used, section(".text.entry"))) u32 modern_camera_turn(u8 *camera,
             float top = amount * option_factor(data->speed_option);
 
             /* the game's "camera left" (direction 0x8000) adds to the yaw, its "camera up" (0x4000) to the pitch */
-            yaw_target = -sine(state->angle + 0x4000) * top * data->yaw_speed * YAW_STEPS[pace] / YAW_STEPS[0];
-            pitch_target = sine(state->angle) * top * data->pitch_speed * PITCH_STEPS[pace] / PITCH_STEPS[0];
+            yaw_speed = -sine(state->angle + 0x4000) * top * data->yaw_speed * YAW_STEPS[pace] / YAW_STEPS[0];
+            pitch_speed = sine(state->angle) * top * data->pitch_speed * PITCH_STEPS[pace] / PITCH_STEPS[0];
             if (flags & INVERT_YAW)
-                yaw_target = -yaw_target;
+                yaw_speed = -yaw_speed;
             if (flags & INVERT_PITCH)
-                pitch_target = -pitch_target;
+                pitch_speed = -pitch_speed;
         }
     }
     state->fresh &= ~(1u << slot);
@@ -371,15 +345,11 @@ __attribute__((used, section(".text.entry"))) u32 modern_camera_turn(u8 *camera,
         return result;
     if (frame > data->longest_frame)
         frame = data->longest_frame;
-    turn->yaw = approach(turn->yaw, yaw_target, frame, data->stop_speed, data->speed_up / quick,
-                         data->slow_down / quick);
-    turn->pitch = approach(turn->pitch, pitch_target, frame, data->stop_speed, data->speed_up / quick,
-                           data->slow_down / quick);
-    yaw = whole(&turn->rest_yaw, turn->yaw * frame);
-    pitch = whole(&turn->rest_pitch, turn->pitch * frame);
-    if (yaw_target != 0.0f)
+    yaw = whole(&rest->yaw, yaw_speed * frame);
+    pitch = whole(&rest->pitch, pitch_speed * frame);
+    if (yaw_speed != 0.0f)
         U8(input, INPUT_TURNED) |= TURNED_YAW;
-    if (pitch_target != 0.0f)
+    if (pitch_speed != 0.0f)
         U8(input, INPUT_TURNED) |= TURNED_PITCH;
     if (yaw == 0 && pitch == 0)
         return result;
@@ -421,19 +391,11 @@ static void aim_turn(u8 *hunter, u8 *frame, u32 kind, int live)
 {
     const struct modern_camera_data *data = &modern_camera_data;
     struct modern_camera_state *state = &modern_camera_state;
-    struct turn *turn = &state->aim;
     u8 *input = (u8 *)U32(hunter, HUNTER_INPUT), *work = (u8 *)U32(hunter, HUNTER_WEAPON);
-    u32 now = mod_options_state[MOD_FRAME];
-    float time = F32(hunter, HUNTER_TIME), yaw_target = 0.0f, pitch_target = 0.0f;
-    float quick = option_factor(data->accel_option);   /* Acceleration: the time constants shrink by it */
-    float amount = live ? tilt(U16(input, STICK_LENGTHS + 2 * C_STICK), data, data->aims[kind].expo) : 0.0f, pitch;
+    float time = F32(hunter, HUNTER_TIME), yaw_speed = 0.0f, pitch_speed = 0.0f;
+    float amount = live ? tilt(U16(input, STICK_LENGTHS + 2 * C_STICK), data) : 0.0f, pitch;
     int yaw;
 
-    if (state->aim_hunter != (u32)hunter || state->aim_kind != kind || (u8)(now - state->aim_frame) > 1)
-        turn->yaw = turn->pitch = turn->rest_yaw = turn->rest_pitch = 0.0f;
-    state->aim_hunter = (u32)hunter;
-    state->aim_kind = kind;
-    state->aim_frame = now;
     if (amount > 0.0f) {
         u32 angle = U16(input, STICK_ANGLES + 2 * C_STICK);
         u32 invert = game_control ? U8(game_control, SETTINGS_BYTES + AIM_RULES[kind].invert) : 0;
@@ -451,24 +413,20 @@ static void aim_turn(u8 *hunter, u8 *frame, u32 kind, int live)
                 SCOPE_PITCH_STEPS[1];
         }
         /* the aim's "left" (direction 0x8000) adds to its yaw, its "up" (0x4000) to its pitch */
-        yaw_target = -sine(angle + 0x4000) * yaw_top * data->aims[kind].yaw;
-        pitch_target = sine(angle) * pitch_top * data->aims[kind].pitch;
+        yaw_speed = -sine(angle + 0x4000) * yaw_top * data->aims[kind].yaw;
+        pitch_speed = sine(angle) * pitch_top * data->aims[kind].pitch;
         if (invert == 2 || invert == 3)
-            yaw_target = -yaw_target;
+            yaw_speed = -yaw_speed;
         if (invert == 1 || invert == 3)
-            pitch_target = -pitch_target;
+            pitch_speed = -pitch_speed;
     }
     if (!(time > 0.0f))
         return;
     if (time > data->longest_frame)
         time = data->longest_frame;
-    /* the pitch in its own steps: the yaw's stop in angle units would stop it dead */
-    turn->yaw = approach(turn->yaw, yaw_target, time, data->stop_speed, data->aims[kind].speed_up / quick,
-                         data->aims[kind].slow_down / quick);
-    turn->pitch = approach(turn->pitch, pitch_target, time, data->aims[kind].pitch_stop,
-                           data->aims[kind].speed_up / quick, data->aims[kind].slow_down / quick);
-    yaw = whole(&turn->rest_yaw, turn->yaw * time);
-    pitch = turn->pitch * time;
+    /* the pitch in its own steps (a float), the yaw in whole angle units */
+    yaw = whole(&state->aim_rest, yaw_speed * time);
+    pitch = pitch_speed * time;
     /* as the game's commands: the pitch marks the aim moved, then the yaw (when FUN_00b2041c turns it) */
     if (pitch != 0.0f) {
         pitch += F32(work, WORK_PITCH);

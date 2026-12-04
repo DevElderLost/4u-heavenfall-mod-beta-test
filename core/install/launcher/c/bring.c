@@ -12,7 +12,8 @@
 #define DATA_AT 8u
 #define NAME_SIZE 0x18u
 #define HR_AT 0x2Cu
-#define HUNTER_MIN (DATA_AT + 0x38u + 4u)   /* a file shorter than its play time holds no hunter */
+#define PLAY_AT (DATA_AT + 0x38u)           /* the play time, in seconds */
+#define HUNTER_MIN (PLAY_AT + 4u)           /* a file shorter than its play time holds no hunter */
 
 #define WHOLE_AT 0x125C4u                   /* the whole mark in the plain user file (extras_tables.h HF_EXTRAS_WHOLE_AT) */
 #define WHOLE_MAGIC 0x4857u                 /* its high half: "drop all" */
@@ -20,14 +21,9 @@
 #define LACKS_MAGIC 0x484Cu                 /* "lacks" */
 #define CARD_MARK_AT (HF_FILE_CARD1_SIZE - 4u)  /* the card's "not joined" word (extras.py CARD_MARK_AT, CARD_MARK) */
 #define CARD_MARK 0x4A4E4648u               /* "HFNJ" */
-#define MAX_CHANGES 8                       /* the shared files: system, cardbox, quest1-5, otomo1 */
 
-typedef struct {
-    char name[HF_BRING_NAME];
-    uint8_t *bytes;
-    uint32_t size;
-    int existed;                            /* Heavenfall's extdata held the file before: it is in the backup */
-} Change;
+
+typedef HfBringChange Change;
 
 void hf_bring_user_extras(int slot, int generation, char out[HF_BRING_NAME]) {
     snprintf(out, HF_BRING_NAME, HF_SIDECAR_USER_EXTRAS_FMT, slot, generation ? 'b' : 'a');
@@ -54,7 +50,7 @@ static uint64_t fnv64(const uint8_t *p, uint32_t n) {
 
 /* A whole file into a new buffer: 0 read, 1 missing (or empty: bring.py skips an empty file), else HF_BRING_E_READ or
  * HF_BRING_E_MEMORY. */
-static int load(const HfSaveIo *io, int container, const char *name, uint8_t **buf, uint32_t *size) {
+int hf_save_load(const HfSaveIo *io, int container, const char *name, uint8_t **buf, uint32_t *size) {
     uint32_t n = 0;
     int rc = io->size(io->ctx, container, name, &n);
     *buf = NULL;
@@ -111,7 +107,7 @@ int hf_bring_side(const HfSaveIo *io, const HfBlowfish *bf, int container, int s
     if (!io || !bf || !out || slot < 1 || slot > HF_SAVE_SLOTS) return HF_BRING_E_ARG;
     memset(out, 0, sizeof *out);
     name_of(name, "user", slot);
-    rc = load(io, container, name, &raw, &size);
+    rc = hf_save_load(io, container, name, &raw, &size);
     if (rc == 1) return 0;
     out->present = 1;
     if (rc == HF_BRING_E_MEMORY) return rc;
@@ -122,17 +118,20 @@ int hf_bring_side(const HfSaveIo *io, const HfBlowfish *bf, int container, int s
         if (out->hunter) {
             utf16_name(raw + DATA_AT, NAME_SIZE / 2, out->name, sizeof out->name);
             out->hr = (uint32_t)raw[DATA_AT + HR_AT] | (uint32_t)raw[DATA_AT + HR_AT + 1] << 8;
+            out->play_time = (uint32_t)raw[PLAY_AT] | (uint32_t)raw[PLAY_AT + 1] << 8 | (uint32_t)raw[PLAY_AT + 2] << 16 |
+                             (uint32_t)raw[PLAY_AT + 3] << 24;
         }
     }
     free(raw);
     return 0;
 }
 
-int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int slot, HfBringSlot *out) {
+int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, HfBringSlot *out) {
     int rc, k;
     if (!out) return HF_BRING_E_ARG;
     memset(out, 0, sizeof *out);
-    if ((rc = hf_bring_side(io, bf, HF_BRING_MH4U_SAVE, slot, &out->mh4u)) ||
+    if (source != HF_BRING_MH4U_SAVE && source != HF_BRING_EARLIER) return HF_BRING_E_ARG;
+    if ((rc = hf_bring_side(io, bf, source, slot, &out->mh4u)) ||
         (rc = hf_bring_side(io, bf, HF_BRING_HEAVENFALL, slot, &out->heavenfall)))
         return rc;
     for (k = 0; k < 5; k++) {   /* the extras' four, then what an older Heavenfall left */
@@ -148,7 +147,7 @@ int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int slot, HfBri
 /* ---- the journal of a Bring (bring.h, HfBringRecovery) ---- */
 
 #define JOURNAL_MAGIC "HFJ1"
-#define JOURNAL_MAX 1024u
+#define JOURNAL_MAX 2048u
 
 /* The journal's text: "HFJ1\n<stamp>\nSTARTED <k>\n" then "<name> <existed> <size> <hash>\n" for each change, then
  * "END\n"; k is how many files' writes have begun (the last of them may be half written). Its length, 0 when it does
@@ -172,7 +171,7 @@ typedef struct {
         int existed;
         uint32_t size;
         uint64_t hash;
-    } file[MAX_CHANGES];
+    } file[HF_BRING_MAX_CHANGES];
 } Journal;
 
 /* 1 whole journal parsed, 0 none, 2 there but not whole (a cut while it was written: no file was written), -1 unreadable (kept: it may hold the only record of a cut). */
@@ -180,7 +179,7 @@ static int journal_read(const HfSaveIo *io, Journal *j) {
     uint8_t *raw = NULL;
     uint32_t size = 0;
     char *p, *line;
-    int rc = load(io, HF_BRING_STATE, HF_BRING_JOURNAL, &raw, &size), whole = 0;
+    int rc = hf_save_load(io, HF_BRING_STATE, HF_BRING_JOURNAL, &raw, &size), whole = 0;
     memset(j, 0, sizeof *j);
     if (rc == 1) return 0;
     if (rc) return -1;
@@ -204,7 +203,7 @@ static int journal_read(const HfSaveIo *io, Journal *j) {
                 whole = 1;
                 break;
             }
-            if (j->count >= MAX_CHANGES || sscanf(line, "%15s %d %lu %llx", name, &existed, &sz, &hash) != 4) break;
+            if (j->count >= HF_BRING_MAX_CHANGES || sscanf(line, "%15s %d %lu %llx", name, &existed, &sz, &hash) != 4) break;
             memcpy(j->file[j->count].name, name, HF_BRING_NAME);
             j->file[j->count].existed = existed != 0;
             j->file[j->count].size = (uint32_t)sz;
@@ -243,9 +242,9 @@ static int recover_one(const HfSaveIo *io, const HfBlowfish *bf, const Journal *
     uint8_t *cur = NULL, *old = NULL;
     uint32_t size = 0, old_size = 0;
     const char *name = j->file[i].name;
-    int got = load(io, HF_BRING_HEAVENFALL, name, &cur, &size), old_got = 1, restore = 0, rc = 0;
+    int got = hf_save_load(io, HF_BRING_HEAVENFALL, name, &cur, &size), old_got = 1, restore = 0, rc = 0;
     if (got > 1 || got < 0) return got;
-    if (j->file[i].existed) old_got = load(io, HF_BRING_BACKUP, name, &old, &old_size);
+    if (j->file[i].existed) old_got = hf_save_load(io, HF_BRING_BACKUP, name, &old, &old_size);
     if (old_got > 1 || old_got < 0) {
         free(cur);
         return old_got;
@@ -292,7 +291,7 @@ int hf_bring_recover(const HfSaveIo *io, const HfBlowfish *bf, HfBringRecovery *
     for (i = 0; i < j->count && !out->code; i++) {   /* every file as the Bring wrote it: the Bring had ended */
         uint8_t *cur = NULL;
         uint32_t size = 0;
-        int got = load(io, HF_BRING_HEAVENFALL, j->file[i].name, &cur, &size);
+        int got = hf_save_load(io, HF_BRING_HEAVENFALL, j->file[i].name, &cur, &size);
         if (got > 1 || got < 0) out->code = got;
         else if (got == 1 || size != j->file[i].size || fnv64(cur, size) != j->file[i].hash) all_new = 0;
         free(cur);
@@ -310,12 +309,12 @@ int hf_bring_recover(const HfSaveIo *io, const HfBlowfish *bf, HfBringRecovery *
  * all are), the journal written (each file with what it will hold), then the writes in order; a write that fails
  * puts back what was written, from the backup, and deletes a file that was not there. The journal goes when the Bring
  * ended (all written, or all put back); a cut leaves it for hf_bring_recover. The changes' buffers are freed. */
-static int apply(const HfSaveIo *io, Change *changes, int n, HfBringResult *out) {
+int hf_bring_apply(const HfSaveIo *io, Change *changes, int n, HfBringResult *out) {
     int i, k, rc = HF_BRING_OK;
     for (i = 0; i < n && rc == HF_BRING_OK; i++) {
         uint8_t *old = NULL;
         uint32_t size = 0;
-        int got = load(io, HF_BRING_HEAVENFALL, changes[i].name, &old, &size);
+        int got = hf_save_load(io, HF_BRING_HEAVENFALL, changes[i].name, &old, &size);
         if (got == 1) continue;   /* nothing to keep: a rollback deletes it */
         if (got || io->write(io->ctx, HF_BRING_BACKUP, changes[i].name, old, size)) {
             failed_on(out, changes[i].name);
@@ -350,7 +349,7 @@ static int apply(const HfSaveIo *io, Change *changes, int n, HfBringResult *out)
             uint8_t *old = NULL;
             uint32_t size = 0;
             int bad = changes[i].existed
-                          ? load(io, HF_BRING_BACKUP, changes[i].name, &old, &size) ||
+                          ? hf_save_load(io, HF_BRING_BACKUP, changes[i].name, &old, &size) ||
                                 io->write(io->ctx, HF_BRING_HEAVENFALL, changes[i].name, old, size)
                           : io->remove(io->ctx, HF_BRING_HEAVENFALL, changes[i].name);
             free(old);
@@ -373,7 +372,7 @@ static uint32_t word_at(const uint8_t *p) {
  * written when its sidecar could not be, core/save/extras.py WHOLE_AT), a `cardN`'s "not joined" word (written while
  * Beta's game held none of the card's sidecar). Heavenfall's own game never reads one (the PC's bring._unmark_plain,
  * _unmark_card_plain). 1 when one was there. */
-static int unmark(uint8_t *plain, uint32_t size) {
+int hf_bring_unmark(uint8_t *plain, uint32_t size) {
     uint32_t magic;
     if (size == HF_FILE_CARD1_SIZE) {
         if (word_at(plain + CARD_MARK_AT) != CARD_MARK) return 0;
@@ -395,7 +394,7 @@ static int unmark_raw(const HfBlowfish *bf, uint8_t *file, uint32_t size) {
     int marked = 0;
     if ((size != HF_FILE_USER1_SIZE && size != HF_FILE_CARD1_SIZE) || !(plain = (uint8_t *)malloc(size))) return 0;
     memcpy(plain, file, size);
-    if (hf_save_decrypt(bf, plain, size, from, &seed) == 0 && unmark(plain, size) &&
+    if (hf_save_decrypt(bf, plain, size, from, &seed) == 0 && hf_bring_unmark(plain, size) &&
         hf_save_encrypt(bf, plain, size, from, seed & 0xFFFF) == 0) {
         memcpy(file, plain, size);
         marked = 1;
@@ -404,34 +403,29 @@ static int unmark_raw(const HfBlowfish *bf, uint8_t *file, uint32_t size) {
     return marked;
 }
 
-int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int slot, unsigned flags, uint32_t seed,
-                  HfBringResult *out) {
-    Change changes[2];
-    HfBringSide here;
+int hf_bring_prepare(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, uint8_t **user_out,
+                     uint32_t *user_size_out, uint8_t **card_out, uint32_t *card_size_out, HfBringResult *out) {
     char user_name[HF_BRING_NAME], card_name[HF_BRING_NAME];
     uint8_t *user = NULL, *card = NULL, *images[2][2] = {{NULL, NULL}, {NULL, NULL}}, *heav = NULL;
-    uint32_t user_size = 0, card_size = 0, sizes[2][2] = {{0, 0}, {0, 0}}, heav_size = 0;
-    int rc, k, g, sidecars = 0, n = 0;
-    if (!out) return HF_BRING_E_ARG;
-    memset(out, 0, sizeof *out);
-    if (!io || !bf || slot < 1 || slot > HF_SAVE_SLOTS) return fail(out, HF_BRING_E_ARG);
-    if (!io->has(io->ctx, HF_BRING_HEAVENFALL)) return fail(out, HF_BRING_E_NO_WORLD);
-    if ((rc = hf_bring_side(io, bf, HF_BRING_HEAVENFALL, slot, &here))) return fail(out, rc);
-    if (!(flags & HF_BRING_REPLACE) && hf_bring_taken(&here)) return fail(out, HF_BRING_E_TAKEN);
+    uint32_t user_size = 0, card_size = 0, sizes[2][2] = {{0, 0}, {0, 0}}, heav_size = 0, user_seed = 0, card_seed = 0;
+    int rc, k, g, sidecars = 0;
+    *user_out = *card_out = NULL;
+    *user_size_out = *card_size_out = 0;
+    if (source != HF_BRING_MH4U_SAVE && source != HF_BRING_EARLIER) return HF_BRING_E_ARG;
     name_of(user_name, "user", slot);
     name_of(card_name, "card", slot);
-    rc = load(io, HF_BRING_MH4U_SAVE, user_name, &user, &user_size);
+    rc = hf_save_load(io, source, user_name, &user, &user_size);
     if (rc) {
         failed_on(out, user_name);
-        return fail(out, rc == 1 ? HF_BRING_E_NO_HUNTER : rc);
+        return rc == 1 ? HF_BRING_E_NO_HUNTER : rc;
     }
-    rc = load(io, HF_BRING_MH4U_EXTDATA, card_name, &card, &card_size);
+    rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, card_name, &card, &card_size);
     if (rc == 1) rc = 0;   /* no card: Heavenfall's stays as it is */
     for (k = 0; k < 2 && !rc; k++)
         for (g = 0; g < 2 && !rc; g++) {
             char name[HF_BRING_NAME];
             (k ? hf_bring_card_extras : hf_bring_user_extras)(slot, g, name);
-            rc = load(io, HF_BRING_MH4U_EXTDATA, name, &images[k][g], &sizes[k][g]);
+            rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, name, &images[k][g], &sizes[k][g]);
             if (rc == 0) sidecars = 1;
             if (rc == 1) rc = 0;
             if (rc) failed_on(out, name);
@@ -439,24 +433,24 @@ int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int slot, unsigned f
     if (!rc) {   /* what an older Heavenfall left (bring.py sidecars_of) */
         char name[HF_BRING_NAME];
         hf_bring_heav_extras(slot, name);
-        rc = load(io, HF_BRING_MH4U_EXTDATA, name, &heav, &heav_size);
+        rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, name, &heav, &heav_size);
         if (rc == 0) sidecars = 1;
         if (rc == 1) rc = 0;
         if (rc) failed_on(out, name);
     }
     if (rc && !out->failed[0]) failed_on(out, card_name);
-    if (!rc && sidecars) {   /* bring.py _prepare: decrypted, joined, encrypted again */
+    if (!rc && sidecars) {   /* bring.py join_slot: decrypted, joined, encrypted again with the seeds they were read with */
         if (!hf_bring_join_available()) rc = HF_BRING_E_NO_JOIN;
-        else if (hf_save_decrypt(bf, user, user_size, 0, NULL) ||
-                 (card && hf_save_decrypt(bf, card, card_size, HF_SAVECRYPT_CARD_BLOWFISH_FROM, NULL)))
+        else if (hf_save_decrypt(bf, user, user_size, 0, &user_seed) ||
+                 (card && hf_save_decrypt(bf, card, card_size, HF_SAVECRYPT_CARD_BLOWFISH_FROM, &card_seed)))
             rc = HF_BRING_E_CORRUPT;
         else if (!(rc = hf_bring_join(user, user_size, card, card_size, slot, images[0], sizes[0], images[1], sizes[1],
                                       heav, heav_size, &out->left_over))) {
-            unmark(user, user_size);   /* the join may answer WHOLE and leave the mark */
-            hf_save_encrypt(bf, user, user_size, 0, seed & 0xFFFF);
+            hf_bring_unmark(user, user_size);   /* the join may answer WHOLE and leave the mark */
+            hf_save_encrypt(bf, user, user_size, 0, user_seed & 0xFFFF);
             if (card) {
-                unmark(card, card_size);   /* a card of no image joined keeps its "not joined" word */
-                hf_save_encrypt(bf, card, card_size, HF_SAVECRYPT_CARD_BLOWFISH_FROM, seed >> 16);
+                hf_bring_unmark(card, card_size);   /* a card of no image joined keeps its "not joined" word */
+                hf_save_encrypt(bf, card, card_size, HF_SAVECRYPT_CARD_BLOWFISH_FROM, card_seed & 0xFFFF);
             }
             out->joined = 1;
         }
@@ -471,25 +465,44 @@ int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int slot, unsigned f
     if (rc) {
         free(user);
         free(card);
-        return fail(out, rc);
+        return rc;
     }
+    *user_out = user;
+    *user_size_out = user_size;
+    *card_out = card;
+    *card_size_out = card_size;
+    return 0;
+}
+
+int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, unsigned flags, HfBringResult *out) {
+    Change changes[2];
+    HfBringSide here;
+    uint8_t *user, *card;
+    uint32_t user_size, card_size;
+    int rc, n = 0;
+    if (!out) return HF_BRING_E_ARG;
+    memset(out, 0, sizeof *out);
+    if (!io || !bf || slot < 1 || slot > HF_SAVE_SLOTS) return fail(out, HF_BRING_E_ARG);
+    if (!io->has(io->ctx, HF_BRING_HEAVENFALL)) return fail(out, HF_BRING_E_NO_WORLD);
+    if ((rc = hf_bring_side(io, bf, HF_BRING_HEAVENFALL, slot, &here))) return fail(out, rc);
+    if (!(flags & HF_BRING_REPLACE) && hf_bring_taken(&here)) return fail(out, HF_BRING_E_TAKEN);
+    if ((rc = hf_bring_prepare(io, bf, source, slot, &user, &user_size, &card, &card_size, out))) return fail(out, rc);
     memset(changes, 0, sizeof changes);
     if (card) {   /* the card first: a cut before the userN file leaves the slot's hunter as it was */
-        snprintf(changes[n].name, HF_BRING_NAME, "%s", card_name);
+        name_of(changes[n].name, "card", slot);
         changes[n].bytes = card;
         changes[n++].size = card_size;
     }
-    snprintf(changes[n].name, HF_BRING_NAME, "%s", user_name);
+    name_of(changes[n].name, "user", slot);
     changes[n].bytes = user;
     changes[n++].size = user_size;
-    return apply(io, changes, n, out);
+    return hf_bring_apply(io, changes, n, out);
 }
-
 int hf_bring_common(const HfSaveIo *io, HfBringResult *out) {
     static const char *const shared[] = {HF_FILE_SYSTEM_NAME, HF_FILE_CARDBOX_NAME, HF_FILE_QUEST1_NAME,
                                          HF_FILE_QUEST2_NAME, HF_FILE_QUEST3_NAME, HF_FILE_QUEST4_NAME,
                                          HF_FILE_QUEST5_NAME, HF_FILE_OTOMO1_NAME};
-    Change changes[MAX_CHANGES];
+    Change changes[HF_BRING_MAX_CHANGES];
     int i, n = 0, rc = 0;
     if (!out) return HF_BRING_E_ARG;
     memset(out, 0, sizeof *out);
@@ -498,7 +511,7 @@ int hf_bring_common(const HfSaveIo *io, HfBringResult *out) {
     memset(changes, 0, sizeof changes);
     for (i = 0; i < (int)(sizeof shared / sizeof shared[0]) && !rc; i++) {
         /* system lives in the save archive, the others in MH4U's extdata (files.py's kinds) */
-        rc = load(io, i ? HF_BRING_MH4U_EXTDATA : HF_BRING_MH4U_SAVE, shared[i], &changes[n].bytes, &changes[n].size);
+        rc = hf_save_load(io, i ? HF_BRING_MH4U_EXTDATA : HF_BRING_MH4U_SAVE, shared[i], &changes[n].bytes, &changes[n].size);
         if (rc == 0) snprintf(changes[n++].name, HF_BRING_NAME, "%s", shared[i]);
         else if (rc == 1) rc = 0;
         else failed_on(out, shared[i]);
@@ -507,7 +520,7 @@ int hf_bring_common(const HfSaveIo *io, HfBringResult *out) {
         for (i = 0; i < n; i++) free(changes[i].bytes);
         return fail(out, rc ? rc : HF_BRING_E_NOTHING);
     }
-    return apply(io, changes, n, out);
+    return hf_bring_apply(io, changes, n, out);
 }
 
 /* ---- the earlier hunters already moved (bring.h, hf_bring_legacy_due) ---- */
@@ -531,7 +544,7 @@ static void moves_read(const HfSaveIo *io, Moves *m) {
     uint32_t size = 0;
     char *p, *line;
     memset(m, 0, sizeof *m);
-    if (load(io, HF_BRING_STATE, HF_BRING_MOVES, &raw, &size) || size >= JOURNAL_MAX * 8) {
+    if (hf_save_load(io, HF_BRING_STATE, HF_BRING_MOVES, &raw, &size) || size >= JOURNAL_MAX * 8) {
         free(raw);
         return;
     }
@@ -609,7 +622,7 @@ int hf_bring_legacy_due(const HfSaveIo *io, int due[HF_SAVE_SLOTS]) {
         uint32_t size = 0;
         int rc;
         snprintf(name, HF_BRING_NAME, HF_LEGACY_USER_FMT, slot);
-        rc = load(io, HF_BRING_MH4U_EXTDATA, name, &user, &size);
+        rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, name, &user, &size);
         if (rc == 1) continue;   /* none (or empty) */
         /* an unreadable file is due: the move then fails and says so */
         due[slot - 1] = rc != 0 || !moved_before(io, m, slot, fnv64(user, size));
@@ -642,16 +655,16 @@ int hf_bring_legacy(const HfSaveIo *io, HfBringLegacy *out) {
         name_of(name, "user", slot);
         if (io->size(io->ctx, HF_BRING_HEAVENFALL, name, &size) != 1) continue;   /* taken (or unreadable: kept) */
         snprintf(legacy, HF_BRING_NAME, HF_LEGACY_USER_FMT, slot);
-        if ((rc = load(io, HF_BRING_MH4U_EXTDATA, legacy, &user, &user_size))) {
+        if ((rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, legacy, &user, &user_size))) {
             failed_on(&out->result, legacy);
             break;
         }
         snprintf(legacy, HF_BRING_NAME, HF_LEGACY_CARD_FMT, slot);
-        rc = load(io, HF_BRING_MH4U_EXTDATA, legacy, &card, &card_size);
+        rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, legacy, &card, &card_size);
         if (rc == 1) {
             origin = HF_LEGACY_MH4U_CARD;
             name_of(legacy, "card", slot);
-            rc = load(io, HF_BRING_MH4U_EXTDATA, legacy, &card, &card_size);
+            rc = hf_save_load(io, HF_BRING_MH4U_EXTDATA, legacy, &card, &card_size);
             if (rc == 1) origin = HF_LEGACY_NO_CARD;
         }
         if (rc == 1) rc = 0;
@@ -676,7 +689,7 @@ int hf_bring_legacy(const HfSaveIo *io, HfBringLegacy *out) {
         memset(out->moved, 0, sizeof out->moved);
         return rc ? fail(&out->result, rc) : 0;
     }
-    rc = apply(io, changes, n, &out->result);
+    rc = hf_bring_apply(io, changes, n, &out->result);
     if (rc) {
         memset(out->moved, 0, sizeof out->moved);
         return rc;

@@ -207,6 +207,11 @@ QUEST_TIMERS = "cheat_quest_timers"
 QUEST_TIMERS_DATA_SIZE = 8
 MAP_SKILLS = "cheat_map_skills"
 MAP_SKILLS_DATA_SIZE = 4
+# The cheat Send All to Box (cheats/send_all_box/send_all_box.py): after the Difficulty overhaul,
+# so that it moves no other product block, and before a probe's diagnostics; its scene (send_all_box.c) in the
+# extension's variables
+SEND_ALL_BOX = "cheat_send_all_box"
+SEND_ALL_BOX_DATA_SIZE = 8      # send_all_box.c struct send_all_data: the option and the Palico lists' shift
 # The game GUI engine (2 KB of code and its 48 KB table) goes first of the rest: after every small option's blocks, so a
 # mod without single-screen mode carries none of its pages, and before the ported monsters', so a mod with only
 # single-screen mode carries none of theirs.
@@ -243,9 +248,10 @@ ASPECT_LIST_DATA_SIZE = 28
 # touch_rows_data (the rows' texts, the wait, the switch's button) and struct touch_rows_state
 TOUCH_ROWS_DATA_SIZE = 24
 TOUCH_ROWS_STATE_SIZE = 62
-# mod_options.c: the header, 53 options (52 of half a byte, a bit option), a pool of 256 values, the Cheats group's
-# gate (struct cheats_gate, with the launcher's module), the two wide options' second halves (struct wide_option)
-MOD_OPTIONS_DATA_SIZE = 16 + 53 * 4 + 256 * (2 + 8) + 20 + 4
+# mod_options.c: the header, 64 options (52 of half a byte, a bit option, the card zone's), a pool of 256 values, the
+# Cheats group's gate (struct cheats_gate, with the launcher's module), the six wide options' second halves (struct
+# wide_option: two of the save zone's, four of the card zone's) and the card zone's place (struct card_zone)
+MOD_OPTIONS_DATA_SIZE = 16 + 64 * 4 + 256 * (2 + 8) + 20 + 6 * 2 + 12
 # HUD Layout (interface/hud_elements/): struct hud_data (the 32 wrappers' hashes, the
 # visible pixels, the sizes and moves, eight elements of 32 bytes) and struct hud_state (the owner, the editor, the
 # choices)
@@ -271,8 +277,8 @@ DAMAGE_NUMBERS_STATE_SIZE = 1480
 # (struct modern_camera_data) and its state in the extension's variables (struct modern_camera_state). Packed before
 # Mod Settings, so the installed title's update RomFS and the aspect ratio stay last.
 MODERN_CAMERA = "modern_camera"
-MODERN_CAMERA_DATA_SIZE = 120
-MODERN_CAMERA_STATE_SIZE = 72
+MODERN_CAMERA_DATA_SIZE = 56
+MODERN_CAMERA_STATE_SIZE = 36
 # The quest's layouts of our own (interface/quest_layouts/quest_layouts.py): the frame, load and free hooks Damage
 # Numbers and the horn's songs share, their code and their table
 # (struct quest_layouts).
@@ -344,7 +350,7 @@ GUARD_POINT_DATA_SIZE = 4
 # monster and the shots turn to it. Its code and tuning (struct autotarget_data) packed after Guard Point's, before a
 # probe's diagnostics; its state (struct autotarget_state) in the extension's variables
 AUTOTARGET = "autotarget"
-AUTOTARGET_DATA_SIZE = 60
+AUTOTARGET_DATA_SIZE = 64
 AUTOTARGET_STATE_SIZE = 32
 # Remove Traps (gameplay/trap_remove/trap_remove.py): after the guard point, so that it
 # moves no other product block, and before a probe's diagnostics
@@ -387,6 +393,14 @@ RAGE_EXIT_SLOTS = 2             # rage_exit.py PHASES, DIFFICULTY
 DIFFICULTY = "difficulty"
 DIFFICULTY_MARKS = 16           # the large monsters whose health it scaled that the state remembers (difficulty.c)
 DIFFICULTY_STATE_SIZE = 12 + 12 * DIFFICULTY_MARKS
+# The cheat Instant Gather (cheats/instant_gather/instant_gather.py): after the Difficulty
+# overhaul, so that it moves no other product block, and before a probe's diagnostics. Its data block holds the row's
+# option and the curated limit; its state (instant_gather.c struct instant_gather_state: the point the game just
+# counted and the counts of the map's points before the count) is in the extension's variables
+INSTANT_GATHER = "cheat_instant_gather"
+INSTANT_GATHER_DATA_SIZE = 16
+INSTANT_GATHER_POINTS = 128     # the points of the map (sPop's list)
+INSTANT_GATHER_STATE_SIZE = 4 + 4 * INSTANT_GATHER_POINTS
 # Heavenfall Beta's sidecars (save/beta_sidecar.py): the four sites' stubs and
 # the C with the extras core; its state (struct state in beta_sidecar.c: the slots, the request, the log) and its two
 # card images are in the extension's variables, after every variable of the full mod (a full mod's file stops before
@@ -394,6 +408,10 @@ DIFFICULTY_STATE_SIZE = 12 + 12 * DIFFICULTY_MARKS
 SAVE_LAYOUT = "save_layout"
 SAVE_LAYOUT_SIZE = 24                           # struct save_layout (game/executable/save_layout.h; save_base.py)
 BETA_SIDECAR = "beta_sidecar"
+# The launcher's files the game reads (save/launcher_files.py: the 3DS app's cheats flag, Heavenfall for Android's
+# options), either edition's: the reader's code and its state (launcher_files.c struct launcher_files_state)
+LAUNCHER_FILES = "launcher_files"
+LAUNCHER_FILES_STATE_SIZE = 0x11C
 BETA_SIDECAR_STATE_SIZE = 0x1FC + 64 * 16
 BETA_SIDECAR_CARD_SIZE = 2 * 0x5000 + 16      # the two card images, and the read's sentinel (beta_sidecar.c read_file)
 # The Cheats group's gate on a 3DS title (interface/mod_settings/mod_options.py): what the title has read of the
@@ -413,6 +431,13 @@ LAUNCHER_OPTIONS_SIZE = 8
 # diagnostics, so that it moves no other variable.
 MOD_MAILBOX = "mod_mailbox"
 MOD_MAILBOX_SIZE = 180
+# What the app shows of the top screen, for HUD Layout's editor (mod_mailbox.h struct hud_view; B366): reserved with
+# the mailbox in an Android build, after the other variables but a probe's diagnostics, so that it moves none of them
+HUD_VIEW_SIZE = 16
+# The app's HUD editor's requests to HUD Layout's minimap and what the minimap has now (mod_mailbox.h struct
+# hud_request): reserved with the mailbox in an Android build, among its variables (before hud_view, larger: each
+# build's rows file gives both addresses), so it moves only hud_view and a probe's diagnostics
+HUD_REQUEST_SIZE = 24
 # The new map's fog cycle (maps/misty_peaks/fog_cycle.py), with the map
 FOG_CYCLE_DATA_SIZE = 236
 # The debug fog control (maps/misty_peaks/fog_debug.py): only a diagnostics file places it, so it goes last of all and
@@ -433,14 +458,18 @@ TRIO_DIAG_DATA_SIZE = 32
 SYNC_DIAG = "sync_diagnostics"
 SYNC_DIAG_LOG_SIZE = 0x200 + 8192 * 20 * 4
 SYNC_DIAG_DATA_SIZE = 24
-# The sound latch of the Felynes' rocket (diagnostics/sound_latch.py): a ring of the last 512 sound requests and three
+# The sound latch of the Felynes' rocket (diagnostics/sound_latch.py): a ring of the last 256 sound requests and three
 # latches of the requests and voices around a rocket hit, its hook stubs and the windows' lengths. A probe's only,
 # packed after the online sync log. SOUND_LATCH_LOG_SIZE is struct latch_log (sound_latch.c): the 0x480-byte header,
-# 512 requests of 96 bytes, three latches (a 0x60-byte head, 8 hits of 56 bytes, two snapshots of 24 voices of 64
+# 256 requests of 96 bytes, three latches (a 0x60-byte head, 8 hits of 56 bytes, two snapshots of 24 voices of 64
 # bytes, 256 requests of 96).
 SOUND_LATCH = "sound_latch"
-SOUND_LATCH_LOG_SIZE = 0x480 + 512 * 96 + 3 * (0x60 + 8 * 56 + 2 * 24 * 64 + 256 * 96)
+SOUND_LATCH_LOG_SIZE = 0x480 + 256 * 96 + 3 * (0x60 + 8 * 56 + 2 * 24 * 64 + 256 * 96)
 SOUND_LATCH_DATA_SIZE = 20
+# Its watch of the din (B2; sound_latch.c struct watch_log): the game's aux reverb's input and the Felynes' positions,
+# a 0x2650-byte part for the reverb, the checkpoints' 0x1D20 (their head, 160 sites' scratch, a ring of 128 entries of
+# 48 bytes) and four Felynes of 0x168 bytes.
+SOUND_WATCH_LOG_SIZE = 0x4370 + 4 * 0x168
 # The RAM manager's probe log (diagnostics/memory_diag.py): one ring of
 # 4088 rows of 16 words after a 0x200-byte header (exactly 64 pages), the hooks' generated stubs (a 24-byte return
 # thunk and MEMORY_DIAG_STUBS stubs of MEMORY_DIAG_STUB_SIZE bytes) and its C. A diagnostics run's only: packed after
@@ -562,9 +591,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                    FELYNE, BUBBLEBLIGHT, *(spec.key for spec in BUILT[2:]), MOVE_WATCH, TAIL_FALL,
                    GUI_FRAME_MARKS, INSTA_KILL, wyporium_trades.FEATURE, RARE_EXCHANGE, MEOWNSTER_SCRAP, MODERN_CAMERA,
                    MOD_SETTINGS, SPLIT_ROMFS, ASPECT_RATIO, WEAPON_TREE, NEW_MAP, BOLTREAVER_PULL, MISTY_FOG_DEBUG,
-                   RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, BETA_SIDECAR,
-                   GUARD_POINT, AUTOTARGET, TRAP_REMOVE, SPIRIT_GAUGE, QUEST_ROTATION, SKILL_MEMO, MH4G_LAYOUTS,
-                   SMITHY_SKIP, RAGE_EXIT, DIFFICULTY, TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
+                   RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, LAUNCHER_FILES,
+                   BETA_SIDECAR, GUARD_POINT, AUTOTARGET, TRAP_REMOVE, SPIRIT_GAUGE, QUEST_ROTATION, SKILL_MEMO,
+                   MH4G_LAYOUTS, SMITHY_SKIP, RAGE_EXIT, DIFFICULTY, SEND_ALL_BOX, INSTANT_GATHER, TRIO_DIAG, SYNC_DIAG,
+                   SOUND_LATCH, MEMORY_DIAG)
     from core.gameplay.difficulty.data import DATA_SIZE as DIFFICULTY_DATA_SIZE, FLOOR_MAX as DIFFICULTY_FLOOR_MAX
     specs = (
     # Makes the extension executable at the game's entry; placed with the first block in "ext"
@@ -1298,6 +1328,11 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                        f"STATE_SIZE={DIFFICULTY_STATE_SIZE}", f"MARKS={DIFFICULTY_MARKS}"),
               scene=QUEST),
     BlockSpec("difficulty_data", DIFFICULTY, size=DIFFICULTY_DATA_SIZE, region="ext", values=True, scene=QUEST),
+    # Instant Gather: the C that stands in for the gather action's count and give (instant_gather.py
+    # instant_gather_data)
+    BlockSpec("instant_gather", INSTANT_GATHER, "cheats/instant_gather/instant_gather.c", region="ext", scene=QUEST,
+              defines=(f"STATE_SIZE={INSTANT_GATHER_STATE_SIZE}", f"POINTS={INSTANT_GATHER_POINTS}")),
+    BlockSpec("instant_gather_data", INSTANT_GATHER, size=INSTANT_GATHER_DATA_SIZE, region="ext", scene=QUEST),
     # The skills of a set kept: FUN_00282d38's call of FUN_002f304c (skill_memo.py)
     BlockSpec("skill_memo", SKILL_MEMO, "interface/weapon_tree/skill_memo.c", region="ext",
               scene=RESIDENT, resident="a set's status, in every scene's equipment and status screens"),
@@ -1333,6 +1368,9 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # its data: the resident jukebox_reset and the round's draw read its limits and defaults
     BlockSpec("jukebox_data", JUKEBOX, size=JUKEBOX_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="the resident jukebox_reset and the round's draw read it"),
+    # The launcher's files' reader (save/launcher_files.c): mod_options.c's cheats gate and launcher options ask it
+    BlockSpec("launcher_files_code", LAUNCHER_FILES, "save/launcher_files.c", region="ext", thumb=True, align=8,
+              scene=RESIDENT, resident="the START menu's frame asks it in the title, town and quest"),
     # Heavenfall Beta's sidecars: the stubs of the four sites, and the C linked with the extras core (save/c/extras.c)
     # and what an older Heavenfall left (save/c/heav.c)
     BlockSpec("beta_sidecar_stubs", BETA_SIDECAR, "save/beta_sidecar.s", region="ext",
@@ -1350,6 +1388,11 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("quest_timers_stub", QUEST_TIMERS, "cheats/quest_timers/quest_timers_stub.s", region="ext", scene=QUEST),
     BlockSpec("quest_timers", QUEST_TIMERS, "cheats/quest_timers/quest_timers.c", region="ext", scene=QUEST),
     BlockSpec("quest_timers_data", QUEST_TIMERS, size=QUEST_TIMERS_DATA_SIZE, region="ext", scene=QUEST),
+    # Send All to Box: the stubs that take the result scene's two calls, the C and the row's option with the Palico
+    # lists' shift (send_all_box.py box_data)
+    BlockSpec("send_all_box_stub", SEND_ALL_BOX, "cheats/send_all_box/send_all_box_stub.s", region="ext", scene=QUEST),
+    BlockSpec("send_all_box", SEND_ALL_BOX, "cheats/send_all_box/send_all_box.c", region="ext", scene=QUEST),
+    BlockSpec("send_all_box_data", SEND_ALL_BOX, size=SEND_ALL_BOX_DATA_SIZE, region="ext", scene=QUEST),
     # Capture Guru and Autotracker always on: the two hooks' stubs, the C and each cheat's option (map_skills.py
     # skills_data)
     BlockSpec("map_skills_stub", MAP_SKILLS, "cheats/map_skills/map_skills_stub.s", region="ext", scene=QUEST),
@@ -1375,7 +1418,7 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("sound_latch_stub", SOUND_LATCH, "diagnostics/sound_latch_stub.s", region="ext",
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
     BlockSpec("sound_latch_code", SOUND_LATCH, "diagnostics/sound_latch.c", region="ext",
-              defines=(f"LATCH_LOG_SIZE={SOUND_LATCH_LOG_SIZE}",),
+              defines=(f"LATCH_LOG_SIZE={SOUND_LATCH_LOG_SIZE}", f"WATCH_LOG_SIZE={SOUND_WATCH_LOG_SIZE}"),
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
     BlockSpec("sound_latch_data", SOUND_LATCH, size=SOUND_LATCH_DATA_SIZE, region="ext",
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
@@ -1408,12 +1451,16 @@ VARIABLES = (
     # it
     VariableSpec("aspect_state", ASPECT_RATIO, 16),
     VariableSpec("aspect_way", ASPECT_RATIO, 4),
+    # ... and the way past the installer's at the top and the bottom (a taller interface), which HUD Layout's editor
+    # keeps its elements in (B366)
+    VariableSpec("aspect_rise", ASPECT_RATIO, 4),
     VariableSpec("mod_settings_state", MOD_SETTINGS, 8),
     VariableSpec("aspect_list_state", MOD_SETTINGS, 4),
     VariableSpec("option_list_state", MOD_SETTINGS, 4),
     # HUD Layout's choices, their owner and the editor (hud_elements.h struct hud_state); patch_hud_elements reserves it
     VariableSpec("hud_elements_state", MOD_SETTINGS, HUD_ELEMENTS_STATE_SIZE, region="ext_vars"),
-    VariableSpec("mod_options_state", MOD_SETTINGS, 108, region="ext_vars"),
+    # mod_options.c struct mod_options_state: its 108 bytes as before, then the card zone's values (card_values)
+    VariableSpec("mod_options_state", MOD_SETTINGS, 120, region="ext_vars"),
     VariableSpec("appearance_peek_state", MOD_SETTINGS, 4, region="ext_vars"),   # appearance_peek.c struct peek_state
     # touch_rows.c struct touch_rows_state: the page's line table, its touch rows, a panel's list, the pick waiting for
     # the menu to close
@@ -1610,6 +1657,8 @@ VARIABLES = (
     # XX's gimmick motions (equipment/mhgen/xx_gimmick.c struct state): the sub-models' lists and layers;
     # tables.patch_executable reserves it with the hooks
     VariableSpec("xx_gimmick_state", "mhgen_models", XX_GIMMICK_STATE_SIZE, region="ext_vars"),
+    # The launcher's files' reader: its request and the last reads' results; patch_launcher_files reserves it
+    VariableSpec("launcher_files_state", LAUNCHER_FILES, LAUNCHER_FILES_STATE_SIZE, align=0x10, region="ext_vars"),
     # Heavenfall Beta's sidecars: the slots, the request and the log (beta_sidecar.c struct state), and the two card
     # images the card's split and join read into; patch_beta_sidecar reserves them
     VariableSpec("beta_sidecar_state", BETA_SIDECAR, BETA_SIDECAR_STATE_SIZE, align=0x10, region="ext_vars"),
@@ -1638,6 +1687,18 @@ VARIABLES = (
     # The Difficulty overhaul's snapshot of the quest (difficulty.c struct difficulty_state); patch_difficulty reserves
     # it
     VariableSpec("difficulty_state", DIFFICULTY, DIFFICULTY_STATE_SIZE, region="ext_vars"),
+    # Send All to Box: the result scene whose Send to Item Box was handled, 0 none (send_all_box.c); patch_send_all_box
+    # reserves it
+    VariableSpec("send_all_state", SEND_ALL_BOX, 4, region="ext_vars"),
+    # Instant Gather's point and the points' counts before the game's count (instant_gather.c struct
+    # instant_gather_state); patch_instant_gather reserves it
+    VariableSpec("instant_gather_state", INSTANT_GATHER, INSTANT_GATHER_STATE_SIZE, region="ext_vars"),
+    # What the app shows of the top screen (mod_mailbox.h struct hud_view; B366); patch_mod_options reserves it with the
+    # mailbox in an Android build
+    VariableSpec("hud_view", MOD_MAILBOX, HUD_VIEW_SIZE, region="ext_vars"),
+    # The app's HUD editor's requests to HUD Layout's minimap (mod_mailbox.h struct hud_request); patch_mod_options
+    # reserves it with the mailbox in an Android build
+    VariableSpec("hud_request", MOD_MAILBOX, HUD_REQUEST_SIZE, region="ext_vars"),
     # The debug fog control's steps and live text (a diagnostics file's only), after every other variable
     VariableSpec("misty_fog_debug_state", MISTY_FOG_DEBUG, FOG_DEBUG_STATE_SIZE, region="ext_vars"),
     # The diagnostics rings (diagnostics/trio_diag.c struct trio_log; a diagnostics file's only), after the others
@@ -1646,6 +1707,8 @@ VARIABLES = (
     VariableSpec("sync_diag_log", SYNC_DIAG, SYNC_DIAG_LOG_SIZE, align=0x10, region="ext_vars"),
     # The sound latch's ring and latches (diagnostics/sound_latch.c struct latch_log), after the sync log's
     VariableSpec("sound_latch_log", SOUND_LATCH, SOUND_LATCH_LOG_SIZE, align=0x10, region="ext_vars"),
+    # Its watch of the din (sound_latch.c struct watch_log)
+    VariableSpec("sound_watch_log", SOUND_LATCH, SOUND_WATCH_LOG_SIZE, align=0x10, region="ext_vars"),
     # The RAM manager's probe log's ring (diagnostics/memory_diag.c struct mdiag_log), after the sound latch's
     VariableSpec("memory_diag_log", MEMORY_DIAG, MEMORY_DIAG_LOG_SIZE, align=0x10, region="ext_vars"),
 )
@@ -2695,6 +2758,9 @@ GAME_SYMBOLS |= {
     "box_view_mode_body": 0xA8BBA0,     # FUN_00a8bb9c after its first instruction (push {r0, r1, r2, r4-r11, lr})
     "facility_help_body": 0x298564,     # FUN_00298560 (the help line) after its first instruction (push {r4, r5})
     "keyboard_poll_body": 0x2B58EC,     # FUN_002b58e8 (the poll of the game's keyboard) after its first instruction
+    # Urgent Co-op Clear (gameplay/urgent_coop/urgent_coop.py): FUN_00accd24's two ways from its branch past the clear
+    "urgent_clear_continue": 0xACCF70,  # after the branch: the event quests' test, then the quest's clear
+    "urgent_clear_skip": 0xACD118,      # the branch's target: past the clear
 }
 
 # The system keyboard (interface/system_keyboard/system_keyboard.c): the SDK's calls of a library applet, as the game
@@ -2842,6 +2908,17 @@ GAME_SYMBOLS |= {
 GAME_SYMBOLS |= {
     "rewards_countdown_body": 0xAB88F8,  # FUN_00ab88f4(scene), the result scene's countdown, past its first word
     "has_skill_entry": 0xD04F58,        # FUN_00d04f58(hunter, skill): `mov r0, r0`, then has_skill; the minimap's calls
+}
+
+# The cheat Send All to Box (cheats/send_all_box/send_all_box.c): the result scene's step of
+# Send to Item Box, one slot at a time, which the cheat runs for every slot
+GAME_SYMBOLS |= {
+    "box_room": 0xC1DAF0,               # FUN_00c1daf0(save, save + SAVE_DATA): the item box's room left (for box_fits)
+    "box_fits": 0xC20590,               # FUN_00c20590(save, item, save + 0x1BA, room): 0 the item does not fit
+    "reward_special": 0xABFC3C,         # FUN_00abfc3c(scene, slot): an item with bit 0x10 of its record's byte 2
+    "reward_taken": 0xAB8BF0,           # FUN_00ab8bf0(scene, item): the scene's note of an item sent or taken
+    "rewards_empty": 0xAB4B64,          # FUN_00ab4b64(scene, 0 / 1): 1 when the hunter's page 1 / 2 has no reward left
+    "item_table_word": 0xACD904,        # a literal of FUN_00accd24 holding the item table's address (repointed with it)
 }
 
 # Select and Start follow the game's option START (gameplay/select_kick/select_kick.c): the SDK's Select-to-Start step,
@@ -3134,6 +3211,54 @@ GAME_SYMBOLS |= {
     "hit_sound": 0xBE815C,              # FUN_00be815c(sound, monster, hit, position): the sound of a hit on a monster
     "union_object_update": 0xB0762C,    # FUN_00b0762c(object): the Felynes' union attacks' objects' common move
     "rocket_vtable": 0xE62B60,          # uOtomoSkill_rocket's vtable: the Felynes' rocket (constructor FUN_003d1ce0)
+    # its watch of the din (B2)
+    "reverb_process": 0x1109E4,         # FUN_001109e4(effect, channels, n): the game's aux bus A reverb
+    "dsp_interface": 0x110E784,         # nn::snd's DSP interface object (its regions' mixes and frame counters)
+    "felyne_vtable": 0xE6B358,          # the Felyne's class (its constructor's literal; slot 9 its update FUN_00991704)
+    # the functions its checkpoints call (sound_latch.py CHECK_SITES): FUN_00991704's mode dispatchers by the mode
+    # byte [felyne+0xE28]+0x2DBC (2 the actions of ), its fall's helpers, its other calls
+    "felyne_mode0": 0x96F954,
+    "felyne_mode1": 0x9A6E2C,
+    "felyne_action": 0x96E944,          # FUN_0096e944(felyne): mode 2, the action dispatcher of the union attacks
+    "felyne_mode3": 0x96F064,
+    "felyne_mode4": 0x9A50A4,
+    "felyne_mode_other": 0x9997F0,
+    "felyne_integrate": 0x9A7694,       # FUN_009a7694(felyne): the position moved by the work's velocity
+    "felyne_landing": 0x986560,         # FUN_00986560(felyne): the landing test
+    "felyne_ground": 0x97B4B8,          # FUN_0097b4b8(felyne, out, ...): the ground under the Felyne
+    "ground_query": 0x2BA024,           # FUN_002ba024(ctrl, unit, position, previous, area, out, ...)
+    "felyne_set_height": 0x9A58B8,      # FUN_009a58b8(felyne): the height set to s0 + s1
+    "felyne_call_1d570c": 0x1D570C,
+    "felyne_call_1d575c": 0x1D575C,
+    "felyne_call_1d5a54": 0x1D5A54,
+    "felyne_call_697660": 0x697660,
+    "felyne_call_96d06c": 0x96D06C,
+    "felyne_call_96d160": 0x96D160,
+    "felyne_call_96e1e0": 0x96E1E0,
+    "felyne_call_9712d4": 0x9712D4,
+    "felyne_call_9721f0": 0x9721F0,
+    "felyne_call_972228": 0x972228,
+    "felyne_call_976c6c": 0x976C6C,
+    "felyne_call_977964": 0x977964,
+    "felyne_call_977b60": 0x977B60,
+    "felyne_call_97a938": 0x97A938,
+    "felyne_call_97c7c0": 0x97C7C0,
+    "felyne_call_97e394": 0x97E394,
+    "felyne_call_97e6fc": 0x97E6FC,
+    "felyne_call_97ffa4": 0x97FFA4,
+    "felyne_call_981334": 0x981334,
+    "felyne_call_982658": 0x982658,
+    "felyne_call_9827d8": 0x9827D8,
+    "felyne_call_9829a0": 0x9829A0,
+    "felyne_call_982ba8": 0x982BA8,
+    "felyne_call_984f84": 0x984F84,
+    "felyne_call_985bfc": 0x985BFC,
+    "felyne_call_986398": 0x986398,
+    "felyne_call_98cc30": 0x98CC30,
+    "felyne_call_98d2cc": 0x98D2CC,
+    "felyne_call_9a5920": 0x9A5920,
+    "felyne_call_b05934": 0xB05934,
+    "felyne_call_bdc430": 0xBDC430,
 }
 
 # The RAM manager's probe log (diagnostics/memory_diag.c): the root heap's own object (an EXPH heap: +0xC its size,
@@ -3207,6 +3332,23 @@ GAME_SYMBOLS |= {
     "monster_damage_rate": 0x92BF98,    # FUN_0092bf98(uEnemy, total, flag, 1): a hit's final damage, the monster's rate
     "enemy_hit_type": 0x930518,         # FUN_00930518(uEnemy, region, type, value, value2, flag): a type's counters
     "hunter_health_body": 0xB6B4C4,     # FUN_00b6b4bc(hunter, change), the hunter's health change, past its first two
+}
+
+# The cheat Instant Gather (cheats/instant_gather/instant_gather.c): the gather
+# action's count and give it stands in for, and what the rest of a point calls for each gather (the hunter's local test,
+# hunter_is_local, and the variables of the save object, the quest manager and the pouch-full dialog, swap_dialog, are
+# named above)
+GAME_SYMBOLS |= {
+    "pop_control": 0xFB8A1C,            # the variable holding sPop (the map's gathering points: its list at + 0x4A1C)
+    "gather_point_count": 0x5B95D8,     # FUN_005b95d8(sPop, area, place, table, &rare): the hunter's point counted
+    "gather_point_roll": 0x5B9BA0,      # FUN_005b9ba0(sPop, table): the item table's entry rolled
+    "gather_give": 0xB109F4,            # FUN_00b109f4(hunter, type, item, count): the item into the pouch
+    "save_count_gather": 0xC234CC,      # FUN_00c234cc(save): the save's gather count, one more
+    "save_count_rare": 0xC26140,        # FUN_00c26140(save): the rare gathers' count, one more
+    "quest_is_first": 0x6B3CB8,         # FUN_006b3cb8(quest manager): not 0 in the first quest
+    "quest_is_second": 0x6B3CD4,        # FUN_006b3cd4(quest manager): ... the second
+    "quest_is_third": 0x6B3D08,         # FUN_006b3d08(quest manager): ... the third
+    "quest_note": 0xBE28E8,             # FUN_00be28e8(notes, note, 1; s0 the time): a quest's note
 }
 
 # The jukebox (music/jukebox/jukebox.c): the town's theme

@@ -43,7 +43,7 @@ from core.interface.mod_settings.mod_options import OPTION_IDS
 from core.interface.mod_settings.mod_settings import load_zone, patch_mod_settings, supports_mod_settings
 
 STUB, CODE, DATA, ANCHORS = "aspect_stub", "aspect_code", "aspect_data", "aspect_anchors"
-VARIABLES = ("aspect_state", "aspect_way")
+VARIABLES = ("aspect_state", "aspect_way", "aspect_rise")
 STATE = "mod_options_state"     # the options' values (interface/mod_settings/mod_options.c), where the row's is read
 CHEAT_ROW = "cheat_aspect_18_9"     # the Cheats group's row of cheat_ratio (mod_options.py OPTION_IDS)
 MAX_RATIOS = 8                  # aspect_ratio.c: the list's ratios and the Cheats group's

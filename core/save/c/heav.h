@@ -35,6 +35,12 @@ int hf_heav_mh4u_clean(const uint8_t *file, uint32_t size);
  * sidecar is not touched. HF_HEAV_APPENDED: the sidecar to write, then clean. The file is never changed. */
 int hf_heav_append(const uint8_t *file, uint32_t size, uint8_t *heav, uint32_t heav_size, uint32_t slot);
 
+/* Export (core/save/heav.py without): the sidecar of `slot` with the blocks of every hunter but the `count` 8-byte
+ * `identities`, in their order, made again into `out` (HF_HEAV_SIZE bytes, apart from `heav`). 1: `out` holds them;
+ * 0: no block is left or the sidecar is not one of `slot`'s (`out` zero). */
+int hf_heav_without(const uint8_t *heav, uint32_t heav_size, const uint8_t *identities, uint32_t count, uint32_t slot,
+                    uint8_t *out);
+
 /* Bring: the sidecar's content for the file's hunter back into the file (after the extras' join), in place. The
  * pieces that found no room (>= 0); 0 without a valid sidecar. The sidecar is not changed. */
 int hf_heav_join(uint8_t *file, uint32_t size, const uint8_t *heav, uint32_t heav_size);

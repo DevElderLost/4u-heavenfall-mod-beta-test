@@ -2,7 +2,7 @@
 
 The game keeps the save in an object (`*save_control`): a header, then the save data (the character, the equipment box,
 the story flags, ...), then the sets block, the Guild Card book (100 cards of 0x1200), the three own Guild Cards and the
-Felyne cards. MH4U (every version) lays it out as the update does; MH4G's differs in a few places:
+Guild Quests of the Quest Pool. MH4U (every version) lays it out as the update does; MH4G's differs in a few places:
 
 * the data starts at `save + 0x58` where the update has `+ 0x5C` (FUN_00c1b0e8 `adds r2, r0, #0x5c` against MH4G's
   `#0x58`); every field of the data sits at the same offset from the data's start in both (the equipment box 0x173E,
@@ -10,7 +10,7 @@ Felyne cards. MH4U (every version) lays it out as the update does; MH4G's differ
   the update's offset plus the data's shift (`data`);
 * what follows the data is 8 lower in the object (`after`): the data's start is 4 lower and MH4G's sets block starts
   where the data ends, where the update's has two spare bytes before it and two after (the book at 0x15258, the own
-  cards at 0x85A58, the Felyne cards at 0xCA2E0);
+  cards at 0x85A58, the Quest Pool at 0xCA2E0);
 * a slot's buffer of the hunter select screen, the save data as read (the data and the sets block), is 4 bytes shorter
   (`slot`: 0x15200, the update's 0x15204);
 * inside a Guild Card, MH4G drops 0x48 bytes from its middle (its copy has a block of 0x36 where the update's has

@@ -10,7 +10,7 @@ stagger and special health, by the quest's
  *   difficulty_health: after FUN_00934060 set a large monster's maximum health em+0x3EC (the mode-1 call of
  *     FUN_00947bf0), through difficulty_health.s health_hook (MH4G: after its FUN_00924588 stored the maximum itself,
  *     difficulty_health_g.s health_hook_g): the maximum x f x health[rank][n - 1], f the floor table's factor for
- *     (quest, species), else Gogmazios' on its map, else k[rank]. FUN_0091b7f8 sets the current health from it.
+ *     (quest, species), else the exception for (species, map), else k[rank]. FUN_0091b7f8 sets the current health from it.
  *   difficulty_attack: FUN_00922d1c's exit (gameplay/monster_phases/rage_exit.s, slot DIFFICULTY): the attack
  *     multiplier em+0x3FC, which that function rebuilds from scratch on every call, x damage[rank][n - 1].
  *   difficulty_part_health: the products that make a region's stagger or special health (etd value x the stat
@@ -49,6 +49,9 @@ typedef signed char s8;
 #define HUNTERS 4                   /* data.py HUNTERS */
 #define STARS 12                    /* data.py STARS */
 #define OFF_RANGES 4                /* data.py OFF_RANGES */
+#define EXCEPTIONS_MAX 4            /* data.py EXCEPTIONS_MAX */
+#define EXCEPTION_SPECIES 2         /* data.py EXCEPTION_SPECIES */
+#define NO_SPECIES 0xFFFF           /* data.py NO_SPECIES: an unused species of an entry */
 
 #define EM 0xE28                    /* uEnemy: its em */
 #define EM_SPECIES 0x1C0            /* em: the species, u8 (the quest files' monster id) */
@@ -69,19 +72,26 @@ struct difficulty_floor {           /* data.py: one entry of the floor table */
     float factor;
 };
 
+struct difficulty_exception {       /* data.py: one entry of curated/difficulty.json's species_k */
+    u16 species[EXCEPTION_SPECIES]; /* the quest files' ids (a monster's head and tail share one entry), NO_SPECIES: unused */
+    u8 map;
+    u8 unused[3];
+    float k;                        /* the one-hunter health factor of those species on `map`, any rank */
+};
+
 struct difficulty_data {            /* the block difficulty_data (data.py pack_data) */
     u32 magic;
     u8 mode;                        /* MODE_* */
     u8 option;                      /* mod_options.py OPTION_IDS of the solo cheat's row, NO_OPTION: none */
-    u8 gogmazios_map;
+    u8 exception_count;
     u8 floor_count;
-    u16 gogmazios_species;
     u8 guild_low_max;               /* a Guild Quest's level up to it: low rank; up to guild_high_max: high; above: G */
     u8 guild_high_max;
+    u8 reserved[2];
     u8 star_rank[STARS];            /* a quest's stars -> rank, NO_RANK: the game's values */
     u16 off_ranges[OFF_RANGES][2];  /* quest ids first..last that keep the game's values (first > last: unused) */
     float k[RANKS];                 /* one hunter's health factor of each rank */
-    float gogmazios_k;              /* Gogmazios' on gogmazios_map */
+    struct difficulty_exception exceptions[EXCEPTIONS_MAX];     /* exception_count of them */
     float health[RANKS][HUNTERS];   /* M(n) */
     float parts[RANKS][HUNTERS];    /* 1 + share x (M(n) - 1) */
     float damage[RANKS][HUNTERS];
@@ -89,14 +99,17 @@ struct difficulty_data {            /* the block difficulty_data (data.py pack_d
 };
 
 _Static_assert(sizeof(struct difficulty_data) == DATA_SIZE, "data.py DATA_SIZE");
+_Static_assert(sizeof(struct difficulty_exception) == 12, "data.py EXCEPTION_FORMAT");
+_Static_assert(__builtin_offsetof(struct difficulty_data, exception_count) == 6, "data.py OFF_EXCEPTION_COUNT");
+_Static_assert(__builtin_offsetof(struct difficulty_data, guild_low_max) == 8, "data.py OFF_GUILD_LOW_MAX");
 _Static_assert(__builtin_offsetof(struct difficulty_data, star_rank) == 12, "data.py OFF_STAR_RANK");
 _Static_assert(__builtin_offsetof(struct difficulty_data, off_ranges) == 24, "data.py OFF_OFF_RANGES");
 _Static_assert(__builtin_offsetof(struct difficulty_data, k) == 40, "data.py OFF_K");
-_Static_assert(__builtin_offsetof(struct difficulty_data, gogmazios_k) == 52, "data.py OFF_GOGMAZIOS_K");
-_Static_assert(__builtin_offsetof(struct difficulty_data, health) == 56, "data.py OFF_HEALTH");
-_Static_assert(__builtin_offsetof(struct difficulty_data, parts) == 104, "data.py OFF_PARTS");
-_Static_assert(__builtin_offsetof(struct difficulty_data, damage) == 152, "data.py OFF_DAMAGE");
-_Static_assert(__builtin_offsetof(struct difficulty_data, floor) == 200, "data.py OFF_FLOOR");
+_Static_assert(__builtin_offsetof(struct difficulty_data, exceptions) == 52, "data.py OFF_EXCEPTIONS");
+_Static_assert(__builtin_offsetof(struct difficulty_data, health) == 100, "data.py OFF_HEALTH");
+_Static_assert(__builtin_offsetof(struct difficulty_data, parts) == 148, "data.py OFF_PARTS");
+_Static_assert(__builtin_offsetof(struct difficulty_data, damage) == 196, "data.py OFF_DAMAGE");
+_Static_assert(__builtin_offsetof(struct difficulty_data, floor) == 244, "data.py OFF_FLOOR");
 
 struct difficulty_mark {            /* a monster whose health difficulty_health scaled */
     u32 em;                         /* its em, 0: the slot is free */
@@ -237,17 +250,21 @@ void difficulty_quest_start(const u8 *qm)
 }
 
 /* The one-hunter health factor f of a monster of `species` in the quest `state` holds: the floor table's for (quest,
- * species), else Gogmazios' on his map, else k of the rank */
+ * species), else the exception listing the species for the quest's map (Gogmazios; Dalamadur's head and tail, which
+ * share one health pool, are one entry), else k of the rank */
 static float one_hunter_factor(const struct difficulty_state *state, u32 species)
 {
     const struct difficulty_data *data = &difficulty_data;
-    u32 i;
+    u32 i, j;
 
     for (i = 0; i < data->floor_count && i < FLOOR_MAX; i++)
         if (data->floor[i].quest == state->quest && data->floor[i].species == species)
             return data->floor[i].factor;
-    if (species == data->gogmazios_species && state->map == data->gogmazios_map)
-        return data->gogmazios_k;
+    for (i = 0; i < data->exception_count && i < EXCEPTIONS_MAX; i++)
+        if (data->exceptions[i].map == state->map)
+            for (j = 0; j < EXCEPTION_SPECIES; j++)
+                if (data->exceptions[i].species[j] == species && species != NO_SPECIES)
+                    return data->exceptions[i].k;
     return data->k[state->rank];
 }
 

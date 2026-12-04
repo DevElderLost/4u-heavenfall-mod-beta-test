@@ -224,6 +224,15 @@ INSTALL_ERRORS = [
      T("ruta no válida en el registro de la instalación: {rel}", "bad path in the marker: {rel}")),
     (r"(?P<rel>.+) leads outside (?P<folder>.+)",
      T("{rel} sale de {folder}", "{rel} leads outside {folder}")),
+    (r"this update moves your hunters into the own save first: close (?P<emulators>.+) and install again",
+     T("esta actualización pasa antes tus cazadores a la partida propia: cierra {emulators} y vuelve a instalar",
+       "this update moves your hunters into the own save first: close {emulators} and install again")),
+    (r"your hunters could not be moved into the own save \((?P<reason>.+)\); MH4U's save is as it was",
+     T("no se pudieron pasar tus cazadores a la partida propia ({reason}); la partida de MH4U está como estaba",
+       "your hunters could not be moved into the own save ({reason}); MH4U's save is as it was")),
+    (r"close (?P<emulators>.+) first: Heavenfall's data is copied from your save, which it may be writing",
+     T("cierra antes {emulators}: los datos de Heavenfall se copian de tu partida, que podría estar escribiendo",
+       "close {emulators} first: Heavenfall's data is copied from your save, which it may be writing")),
     (r"(?P<path>.+) holds files this installer did not put there",
      T("{path} contiene archivos que este instalador no puso ahí",
        "{path} holds files this installer did not put there")),
@@ -263,6 +272,35 @@ def install_error(problem: str, language: str) -> str | None:
         if match:
             return text.format(language, **match.groupdict())
     return None
+
+
+# After an update that moved the hunters into the edition's own save (gui/qt/jobs.py move_saves)
+HUNTERS_MOVED = T("Tus cazadores se han traído a la partida propia de {name} (ranuras {slots}). La partida de {game} "
+                  "también los conserva, limpia; hay una copia de cómo estaba en Partidas.",
+                  "Your hunters were brought into {name}'s own save (slots {slots}). {game}'s save keeps them too, "
+                  "clean; a copy of it as it was is on the Saves page.")
+HUNTER_MOVED = T("Tu cazador se ha traído a la partida propia de {name} (ranura {slots}). La partida de {game} "
+                 "también lo conserva, limpia; hay una copia de cómo estaba en Partidas.",
+                 "Your hunter was brought into {name}'s own save (slot {slots}). {game}'s save keeps it too, "
+                 "clean; a copy of it as it was is on the Saves page.")
+HUNTER_KEPT = T("La ranura {slot} se ha quedado como estaba en la partida de {game} ({reason}).",
+                "Slot {slot} stayed as it was in {game}'s save ({reason}).")
+
+# The install after Remove Heavenfall for now (gui/qt/jobs.py put_back_kept; core/save/kept.py)
+KEPT_BACK = T("Los datos de {name} que se guardaron al quitarlo (equipo superpuesto comprado, materiales nuevos, "
+              "ajustes, gramola) están otra vez junto a tu partida: el juego los junta al cargar a tu cazador.",
+              "{name}'s data kept when you removed it (Layered Gear bought, new materials, settings, the Jukebox) is "
+              "beside your save again: the game joins it when it loads your hunter.")
+KEPT_RUNNING = T("Los datos de {name} que se guardaron al quitarlo no se han puesto porque {emulators} está abierto: "
+                 "ciérralo y vuelve a instalar.",
+                 "{name}'s data kept when you removed it was not put back because {emulators} is running: close it "
+                 "and install again.")
+KEPT_NO_EXTDATA = T("Los datos de {name} que se guardaron al quitarlo esperan: la partida de {game} aún no tiene "
+                    "sus archivos. Abre el juego una vez y vuelve a instalar.",
+                    "{name}'s data kept when you removed it is waiting: {game}'s save has no files yet. Start the "
+                    "game once and install again.")
+KEPT_FAILED = T("Los datos de {name} que se guardaron al quitarlo no se pudieron poner ({reason}); siguen guardados.",
+                "{name}'s data kept when you removed it could not be put back ({reason}); it is still kept.")
 
 
 PROBLEM_WORDS = {

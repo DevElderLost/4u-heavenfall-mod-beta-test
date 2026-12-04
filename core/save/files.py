@@ -17,7 +17,7 @@ from pathlib import PurePosixPath
 EUR, USA, JPN = "eur", "usa", "jpn"
 REGIONS = (EUR, USA)                # MH4U's: the console titles (the 3DS launcher, Heavenfall's own application)
 # Every game whose save the program finds in an emulator: MH4G counts as MH4U's Japanese region (core/game/executable/
-# titles.py), emulator only, with its game's two containers (`containers_of`)
+# titles.py), emulator only; each edition has an own extdata there too (`own_titles`)
 SAVE_REGIONS = (EUR, USA, JPN)
 SLOTS = (1, 2, 3)
 
@@ -29,9 +29,26 @@ def same_game(recorded: str, region: str) -> bool:
     return recorded == region or (not recorded and region in REGIONS)
 
 # The titles: MH4U's and MH4G's (core/game/executable/titles.py spells the same ids) and Heavenfall's own
-# application, whose unique id (bits 8-27) names its extdata.
+# application, whose unique id (bits 8-27) names its extdata. Each edition has an application
+# of its own and so an extdata of its own (core/app/edition.py, console_title): the main edition 0004000006969100 /
+# ...200 (extdata 0x69691 / 0x69692), Heavenfall Beta ...300 / ...400 (0x69693 / 0x69694). On MH4G (emulator only) an
+# id names the extdata alone (edition.json mh4g_own_title): the main edition 0x69695, Heavenfall Beta 0x69696.
 MH4U_TITLES = {EUR: "0004000000126100", USA: "0004000000126300", JPN: "000400000011d700"}
-HEAVENFALL_TITLES = {EUR: "0004000006969100", USA: "0004000006969200"}
+MAIN_TITLES = {EUR: "0004000006969100", USA: "0004000006969200", JPN: "0004000006969500"}
+
+
+def own_titles() -> dict[str, str]:
+    """The checkout's edition's own application per region of SAVE_REGIONS that has one (the main edition's when it
+    names none): MH4U's by its console title, MH4G's by its mh4g_own_title."""
+    from core.app.edition import edition
+    current = edition()
+    if current.console_title is None:
+        return dict(MAIN_TITLES)
+    own = {region: current.console_title.title_id(region) for region in REGIONS}
+    return {**own, JPN: current.mh4g_own_title} if current.mh4g_own_title else own
+
+
+HEAVENFALL_TITLES = own_titles()
 
 # The containers, by key.
 MH4U_SAVE = "mh4u_save"                  # the save archive of MH4U's title: system, user1-3
@@ -129,11 +146,11 @@ def heav_extras(slot: int) -> str:
     return f"hfheav{slot}"
 
 
-# The cheats' flag: a file of MH4U's extdata, beside the sidecars, that the
-# 3DS launcher writes (More > Cheats) and Heavenfall Beta's installed title reads once a launch (save/beta_sidecar.c
-# beta_cheats_flag). Little-endian: the magic, the version, `allowed` (1: the title shows and runs its Cheats group),
-# a zero word. A missing file, or one shorter than that, of another magic or version, `allowed` other than 1 or a last
-# word other than 0, allows nothing; bytes past the 16 are not looked at.
+# The cheats' flag: a file of the extdata the game mounts (the edition's
+# own) that the 3DS launcher writes (More > Cheats) and the installed title reads once a launch (save/launcher_files.c
+# launcher_cheats_flag). Little-endian: the magic, the version, `allowed` (1: the title shows and runs its Cheats
+# group), a zero word. A missing file, or one shorter than that, of another magic or version, `allowed` other than 1 or
+# a last word other than 0, allows nothing; bytes past the 16 are not looked at.
 CHEATS_FLAG = "hfcheat"
 CHEATS_FLAG_SIZE = 16
 CHEATS_FLAG_MAGIC = b"HFCH"
@@ -153,11 +170,11 @@ def cheats_allowed(data: bytes | None) -> bool:
     return version == CHEATS_FLAG_VERSION and allowed == 1 and zero == 0
 
 
-# The launcher's options: a file of MH4U's extdata
-# beside the cheats' flag that Heavenfall for Android writes and the Android build's title reads once a launch
-# (save/beta_sidecar.c beta_launcher_options). Little-endian: the magic, the version, the options turned off (a bit
-# each, LAUNCHER_OFF_*: options that start on), the options turned on (LAUNCHER_ON_*: options that start off). Zeros,
-# or no file, are every option at its default. A file shorter than that, of another magic or version, or with
+# The launcher's options: a file of the extdata the
+# game mounts, beside the cheats' flag, that Heavenfall for Android writes and the Android build's title reads once a
+# launch (save/launcher_files.c launcher_options_read). Little-endian: the magic, the version, the options turned off (a
+# bit each, LAUNCHER_OFF_*: options that start on), the options turned on (LAUNCHER_ON_*: options that start off).
+# Zeros, or no file, are every option at its default. A file shorter than that, of another magic or version, or with
 # anything in the last word's three high bytes (where a short file leaves the reader's fill) counts as no file; bits
 # past the eighth of each word and bytes past the 16 are not looked at.
 LAUNCHER_OPTIONS = "hfoption"
@@ -259,8 +276,8 @@ def _region(region: str) -> str:
 
 
 def containers_of(region: str) -> tuple[str, ...]:
-    """The containers a region's save has: all three for MH4U's; MH4G (JPN) only its game's two, since Heavenfall's own
-    extdata exists for MH4U's titles only (the main edition's own save)."""
+    """The containers a region's save has: all three where the edition has an own extdata (HEAVENFALL_TITLES: MH4U's
+    and MH4G's), only the game's two elsewhere."""
     return CONTAINERS if _region(region) in HEAVENFALL_TITLES else (MH4U_SAVE, MH4U_EXTDATA)
 
 
@@ -303,8 +320,6 @@ def c_defines() -> dict[str, str]:
         suffix = region.upper()
         defines[f"HF_MH4U_TITLE_{suffix}"] = f"0x{MH4U_TITLES[region]}ull"
         defines[f"HF_MH4U_EXTDATA_{suffix}"] = hex(extdata_id(MH4U_EXTDATA, region))
-        defines[f"HF_HEAVENFALL_TITLE_{suffix}"] = f"0x{HEAVENFALL_TITLES[region]}ull"
-        defines[f"HF_HEAVENFALL_EXTDATA_{suffix}"] = hex(extdata_id(HEAVENFALL_EXTDATA, region))
     defines["HF_SIDECAR_USER_EXTRAS_FMT"] = '"hfxu%d%c"'         # slot, generation letter
     defines["HF_SIDECAR_CARD_EXTRAS_FMT"] = '"hfxc%d%c"'
     defines["HF_SIDECAR_ORIGINAL_USER_FMT"] = '"hfold%d"'

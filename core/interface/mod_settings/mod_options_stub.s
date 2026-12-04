@@ -80,6 +80,12 @@
 @   change (r12 is kept), so the callee gets its registers and stack arguments as they came. Remove Traps' balloon
 @   choice, off, goes to its block's trap_remove_cue_off: the game's call, and a removal cut short forgotten.
 @
+@ gate_urgent_coop: FUN_00accd24's (the quest's result) `beq` past the quest's clear while the room's first hunter is
+@   not this console (an urgent quest joined; gameplay/urgent_coop/urgent_coop.py) branches here on the same condition:
+@   with Urgent Co-op Clear on it goes on after the branch (urgent_clear_continue: the event quests' test, then the
+@   clear), off it takes the game's branch (urgent_clear_skip). No flag is live at either place (both load and call
+@   before they compare again) and every register is kept.
+@
 @ modern_stick_game: FUN_00b3cc64's `blx r2` (the hunter's vtable + 0x98, r0 the hunter, r1 1: "is the C-stick
 @   tilted") for gate_modern_stick: the game's call, lr the hook's.
 @
@@ -110,7 +116,7 @@
     .global gate_modern_turn, gate_modern_stick, modern_stick_game
     .global gate_aim_commands, gate_aim_scope, gate_aim_view, aim_commands_game, aim_scope_game
     .global gate_autotarget_turn, gate_autotarget_hunter
-    .global gate_trap_remove, gate_trap_remove_cue, gate_trap_remove_fill
+    .global gate_trap_remove, gate_trap_remove_cue, gate_trap_remove_fill, gate_urgent_coop
 
     @ struct mod_options_state (mod_options.c checks the offsets)
     @ NET_WAITS and NET_POLLS are halfwords
@@ -142,6 +148,7 @@
     .equ OPT_AUTOTARGET, 46
     .equ OPT_SUPPLY_NO_DELAY, 47
     .equ OPT_ITEM_BAR_HIDE, 48
+    .equ OPT_URGENT_COOP, 110           @ option 55, of the card zone: card_values (mod_options.py value_offset)
     .equ GAME_FOV_ONE, 0x42480000       @ 50.0, the game's literal of the reset case "not equal" and of FUN_00c06a14
     .equ GAME_FOV_OTHER, 0x42680000     @ 58.0, the reset case "equal"
     .equ GAME_CAMERA_CAP, 0x41200000    @ 10.0, FUN_00bfd028's cap
@@ -338,7 +345,18 @@ mod_item_bar_mode:
     gate    gate_fast_text, OPT_FAST_TEXT, fast_text_entry, message_update
     gate    gate_fast_motion, OPT_FAST_GATHERING, fast_gathering_motion, motion_speed
     gate    gate_fast_timer, OPT_FAST_GATHERING, fast_gathering_timer, has_skill
-    gate    gate_lock, OPT_LOCK, dpad_filter_entry, dpad_actions
+    gate    gate_urgent_coop, OPT_URGENT_COOP, urgent_clear_continue, urgent_clear_skip
+
+@ gate_lock: Lock-On's D-pad filter is Yes's only (value 1): No and Icon Only (2, the top-screen face without L + D-pad
+@ up) make the game's call. As a gate, but `beq` for the one value.
+gate_lock:
+    push    {r12}
+    ldr     r12, =mod_options_state
+    ldrb    r12, [r12, #OPT_LOCK]
+    cmp     r12, #1
+    pop     {r12}
+    beq     dpad_filter_entry
+    b       dpad_actions
     gate    gate_system_keyboard, OPT_KEYBOARD, system_keyboard_poll, keyboard_poll_game
     gate    gate_death_camera, OPT_DEATH_CAMERA, death_camera_step, camera_play
     gate    gate_modern_turn, OPT_MODERN_CAMERA, modern_camera_turn, camera_turn_by_input
