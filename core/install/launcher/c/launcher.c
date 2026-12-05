@@ -561,13 +561,18 @@ int hf_update_pointer_format(const char *folder, char *out, size_t cap) {
 
 int hf_update_pointer_parse(const char *json, size_t len, char folder[HF_SAVE_FOLDER_MAX]) {
     JsonTok toks[8];
-    char text[HF_SAVE_FOLDER_MAX + 16];
+    char text[HF_SAVE_FOLDER_MAX + 16];   /* json_string wants room for its longest piece past the name */
     int n = json_parse(json, len, toks, 8), f;
+    size_t size;
     folder[0] = 0;
     if (n < 1 || toks[0].type != JT_OBJECT || (f = json_find(json, toks, 0, "folder")) < 0 ||
         json_string(json, &toks[f], text, sizeof text) || !hf_update_folder_ok(text))
         return -1;
-    snprintf(folder, HF_SAVE_FOLDER_MAX, "%s", text);
+    /* hf_update_folder_ok allows at most HF_SAVE_FOLDER_MAX - 1 letters; the bound is written out for the compiler,
+     * whose -Wformat-truncation does not see it through a "%s" (B392) */
+    size = strlen(text) + 1;
+    if (size > HF_SAVE_FOLDER_MAX) return -1;
+    memcpy(folder, text, size);
     return 0;
 }
 

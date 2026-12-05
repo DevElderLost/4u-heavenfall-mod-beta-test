@@ -5,7 +5,7 @@
    "value": {
     "80": {
      "global_kb": 640,
-     "command_cache_kb": 512,
+     "command_cache_kb": 768,
      "unit_area_kb": 6912,
      "develop_kb": 4,
      "root_margin_kb": 1024,
@@ -22,7 +22,7 @@
      "resource_max_kb": 73728
     }
    },
-   "description": "The heap sizes at boot for each application memory size in MB (80 on an Old 3DS, 124 on a New 3DS; game/executable/memory_boot.py), in KB, whole 4 KB pages. Global, CommandCache, Unit/Area and Develop: those heaps' sizes (the game's: 768, 768, 7168, 100; their highest use over 186 save states, 'Measured: M1': Global 410 online, CommandCache 430, Unit/Area 6001 online and 5775 offline, Develop 0; on 80 MB M1's sizes: Global 0.625 MB, CommandCache 0.5, Unit/Area 6.75). root_margin_kb: what the root heap keeps free after the boot, above what the game takes from it then (the ported monsters' objects in a hunt, and what that measure may have missed). Resource (the game's 48128 on an Old 3DS, 53248 on a New 3DS) gets everything left, up to resource_max_kb; a build whose executable leaves it under resource_min_kb stops (on 80 MB: the size at which the 1.36 MB buffer Gogmazios' event unpacks on re-entry fits). The packs' budget is no number here: each build keeps its run's packs out of the root heap, uncommitted (on 80 MB the most its packs' loader commits at once, game/executable/pack_loader.py run_need; on 124 MB, where the packs' manager does not exist, every pack, read at boot and kept: resident_need). On 124 MB this row is all that stays of the manager: sizing the heaps at boot costs no loading time, and with the game's 52 MB of Resource some ported monsters' pairs and randomized quests would not fit. Every built executable gets them; any other memory size keeps the game's numbers."
+   "description": "The heap sizes at boot for each application memory size in MB (80 on an Old 3DS, 124 on a New 3DS; game/executable/memory_boot.py), in KB, whole 4 KB pages. Global, CommandCache, Unit/Area and Develop: those heaps' sizes (the game's: 768, 768, 7168, 100; their highest use over 186 save states, 'Measured: M1': Global 410 online, CommandCache 430, Unit/Area 6001 online and 5775 offline, Develop 0; on 80 MB M1's sizes: Global 0.625 MB, CommandCache 0.5, Unit/Area 6.75). CommandCache never goes under the game's 768: the GUI's cached lists come from it unchecked, and at 512 the quest list and its preview flickered or vanished (the loader refuses less). root_margin_kb: what the root heap keeps free after the boot, above what the game takes from it then (the ported monsters' objects in a hunt, and what that measure may have missed). Resource (the game's 48128 on an Old 3DS, 53248 on a New 3DS) gets everything left, up to resource_max_kb; a build whose executable leaves it under resource_min_kb stops (on 80 MB: the size at which the 1.36 MB buffer Gogmazios' event unpacks on re-entry fits). The packs' budget is no number here: each build keeps its run's packs out of the root heap, uncommitted (on 80 MB the most its packs' loader commits at once, game/executable/pack_loader.py run_need; on 124 MB, where the packs' manager does not exist, every pack, read at boot and kept: resident_need). On 124 MB this row is all that stays of the manager: sizing the heaps at boot costs no loading time, and with the game's 52 MB of Resource some ported monsters' pairs and randomized quests would not fit. Every built executable gets them; any other memory size keeps the game's numbers."
   },
   "ext_margin_pages": {
    "value": 8,

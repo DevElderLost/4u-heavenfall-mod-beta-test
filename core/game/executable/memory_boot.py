@@ -112,7 +112,9 @@ class Row:
 
 def boot_config(path: Path = TUNING_PATH) -> dict[int, BootConfig]:
     """memory.boot_heaps, checked: each memory size's numbers in whole pages, no heap under a page, the minimum under
-    the maximum."""
+    the maximum, and CommandCache at least the game's own size: the GUI's cached command lists come from it and the
+    game does not check their allocation (FUN_0062bed4), so a screen whose list does not fit is not drawn in that draw
+    buffer."""
     table = load_tuning(path)["memory"]["boot_heaps"]
     if set(table) != set(APP_SIZES):
         raise ValueError(f"tuning memory.boot_heaps: the memory sizes {sorted(APP_SIZES)}, not {sorted(table)}")
@@ -129,6 +131,10 @@ def boot_config(path: Path = TUNING_PATH) -> dict[int, BootConfig]:
         if min(sizes.values()) < SMALLEST or not SMALLEST <= low <= high:
             raise ValueError(f"tuning memory.boot_heaps.{key}: a heap under 4 KB, or Resource's minimum over its "
                              "maximum")
+        if sizes["CommandCache"] < GAME_SIZES["CommandCache"]:
+            raise ValueError(f"tuning memory.boot_heaps.{key}: CommandCache under the game's own "
+                             f"{GAME_SIZES['CommandCache'] // KB} KB (the GUI's cached lists, allocated unchecked: "
+                             "B390)")
         out[APP_SIZES[key]] = BootConfig(sizes, values["root_margin_kb"] * KB, values["resource_min_kb"] * KB,
                                          values["resource_max_kb"] * KB)
     return out

@@ -25,6 +25,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Remove Heavenfall Beta for now keeps your Heavenfall Beta data to play MH4U; installing brings it back (emulator only).
 
 ### Fixes
+- In Old 3DS mode, and on Android with HD textures, the quest list no longer flickers or vanishes.
 - Monster Hunter XX's Felyne gear, weapons and armor no longer sprout stray triangles when they move.
 - The update program no longer fails with a certificate error on PCs missing GitHub's certificates.
 - HUD Layout moves the minimap and the songs into every corner of a wide screen or phone.
