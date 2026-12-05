@@ -22,7 +22,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Cheats can make Send to Item Box send every quest reward at once, Palico's too.
 
 ### The program
-- Remove Heavenfall Beta for now keeps your Heavenfall Beta data to play MH4U; installing again brings it back.
+- Remove Heavenfall Beta for now keeps your Heavenfall Beta data to play MH4U; installing brings it back (emulator only).
 
 ### Fixes
 - Monster Hunter XX's Felyne gear, weapons and armor no longer sprout stray triangles when they move.
@@ -245,8 +245,6 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Enable cheats, off at first, adds a Cheats group to Mod Settings; every cheat in it starts off.
 - Never play in multiplayer with cheats without telling the other hunters.
 - Cheats can make gathering, mining, bug catching, carving and fishing twice as fast.
-- Cheats can make one gather or carve take everything a point has left.
-- Cheats can make Send to Item Box send every quest reward at once, Palico's too.
 - Cheats can end the flex after drinking or eating at once, with the stick or a button.
 - Cheats can stop sharpening at once by pressing B.
 - Cheats can make the end-of-quest countdown run faster while you hold A and B.

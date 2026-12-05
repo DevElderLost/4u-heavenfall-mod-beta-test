@@ -389,7 +389,7 @@ class InstallJob(QObject):
             except InputsError as error:
                 return Failure(error.problems)
             except (ForeignContent, UnsafeTarget, UnsupportedVersion, RebaseError, jobs.SavesNotMoved,
-                    jobs.StillRunning) as error:
+                    jobs.StillRunning, jobs.SaveNotFound) as error:
                 return Failure([str(error)])    # an unknown game version: INSTALL_ERRORS says it in his language
 
         self._task = Task(work, self)

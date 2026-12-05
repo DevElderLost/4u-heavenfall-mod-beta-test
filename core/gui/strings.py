@@ -233,6 +233,12 @@ INSTALL_ERRORS = [
     (r"close (?P<emulators>.+) first: Heavenfall's data is copied from your save, which it may be writing",
      T("cierra antes {emulators}: los datos de Heavenfall se copian de tu partida, que podría estar escribiendo",
        "close {emulators} first: Heavenfall's data is copied from your save, which it may be writing")),
+    (r"nothing was removed: MH4U's save for (?P<folder>.+) was not found, so Heavenfall's data could not be kept; "
+     r"Uninstall removes the mod alone",
+     T("no se ha quitado nada: no se encuentra la partida de MH4U de {folder}, así que no se pueden guardar los datos "
+       "de Heavenfall; Desinstalar quita solo el mod",
+       "nothing was removed: MH4U's save for {folder} was not found, so Heavenfall's data could not be kept; "
+       "Uninstall removes the mod alone")),
     (r"(?P<path>.+) holds files this installer did not put there",
      T("{path} contiene archivos que este instalador no puso ahí",
        "{path} holds files this installer did not put there")),

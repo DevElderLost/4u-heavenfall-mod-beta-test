@@ -272,6 +272,14 @@ class StillRunning(RuntimeError):
 KEEP_WAITING = "close {emulators} first: Heavenfall's data is copied from your save, which it may be writing"
 
 
+class SaveNotFound(RuntimeError):
+    """Remove Heavenfall for now when MH4U's save of the mod's emulator and region is not found: nothing is done."""
+
+
+KEEP_NO_SAVE = ("nothing was removed: MH4U's save for {folder} was not found, so Heavenfall's data could not be kept; "
+                "Uninstall removes the mod alone")
+
+
 @dataclass(frozen=True)
 class RemovedForNow:
     target: Path              # the folder the mod was removed from
@@ -283,7 +291,8 @@ def run_remove_for_now(request: InstallRequest, report,
     """Remove Heavenfall for now (worker thread; an edition on MH4U's own save, on an emulator: docs/save/
     heavenfall_save.md, "Remove Heavenfall for now"): the sidecars of the mod's emulator and region copied into a kept
     set (core/save/kept.py), then the mod uninstalled as `run_uninstall` does. With an emulator running nothing is done
-    (StillRunning); a copy that fails stops it before the mod is touched. `running`: the tests' process list."""
+    (StillRunning), nor without the save (SaveNotFound: its data, unseen, would be left to plain MH4U); a copy that
+    fails stops it before the mod is touched. `running`: the tests' process list."""
     from core.install.deploy import uninstall
     from core.save import kept
     from core.save.store import installed_store, running_emulators
@@ -292,7 +301,9 @@ def run_remove_for_now(request: InstallRequest, report,
         raise StillRunning(KEEP_WAITING.format(emulators=", ".join(names)))
     folder = install_folder(request)
     store = installed_store(folder)
-    made = kept.keep(store) if store is not None and store.found else None
+    if store is None or not store.found:
+        raise SaveNotFound(KEEP_NO_SAVE.format(folder=folder))
+    made = kept.keep(store)
     report.stage("install")
     uninstall(folder)
     report.stage("done")

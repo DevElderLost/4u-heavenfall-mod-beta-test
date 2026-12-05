@@ -232,7 +232,8 @@ class Edition:
     # save (core/save/bring.py migrate_legacy): the main edition's only
     legacy_hunters: bool = False
     # an update from an earlier version, which played on MH4U's own save, brings every hunter of MH4U's save into
-    # this edition's own save and leaves MH4U's save as their clean export (core/save/move_in.py): Heavenfall Beta's
+    # this edition's own save and leaves MH4U's save as their clean export (core/save/move_in.py); no edition sets it
+    # (Heavenfall Beta plays on MH4U's own save)
     moves_hunters: bool = False
     mod_credits: bool = False   # Mod Settings > Other has the mod's Credits (mod_settings/credits.py)
     console_title: ConsoleTitle | None = None       # required with the "console" platform

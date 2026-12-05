@@ -10,9 +10,10 @@
  * * hf_export_slot, hf_export_common: the writes over HfSaveIo, after a backup set of every file they replace and the
  *   record of what they wrote (HF_EXPORT_RECORD); MH4U's save archive is committed, everything read back, and a
  *   failure puts back what was written. hf_export_undo puts back what the last export replaced.
- * * hf_move_in: Heavenfall Beta's move at an update (core/save/move_in.py): the hunters of its earlier save (its title's
- *   save archive and MH4U's extdata) brought into its own extdata, then exported back to MH4U where MH4U's slot is free
- *   or holds the same hunter with less play time.
+ * * hf_move_in: the move at an update of an edition with an own save that earlier played on MH4U's (core/save/move_in.py;
+ *   no edition has it: Heavenfall Beta plays on MH4U's own save): the hunters of its earlier save (its title's save
+ *   archive and MH4U's extdata) brought into its own extdata, then exported back to MH4U where MH4U's slot is free or
+ *   holds the same hunter with less play time.
  *
  * Portable C over bring.h's HfSaveIo: app_saves.c gives it the console's archives, the host tests a folder each. */
 #ifndef HF_EXPORT_H

@@ -70,8 +70,10 @@ def qt_string(value: str) -> str:
 
 def sd_folder(base: str | Path) -> Path:
     """The virtual SD card folder of the emulator whose user folder is `base` (its saves, extdata and installed
-    titles): the `sdmc_directory` of its qt-config.ini when the player chose one (Configure > Storage; the key's
-    `\\default` is false), else `sdmc` inside `base` (B382)."""
+    titles): the `sdmc_directory` of its qt-config.ini when the player chose one (Configure > Storage: Use custom
+    storage on, the key's `\\default` false), else `sdmc` inside `base` (B382). Azahar and Citra write the folder they
+    use, `\\default` false, also without custom storage, and use it only with custom storage on: a settings file moved
+    with a portable emulator keeps naming the old place."""
     base = Path(base)
     try:
         text = settings_file(base).read_text(encoding="utf-8", errors="replace")
@@ -86,7 +88,8 @@ def sd_folder(base: str | Path) -> Path:
             key, value = line.split("=", 1)
             values[key.strip()] = qt_string(value)
     chosen = Path(values.get("sdmc_directory", "") or ".")
-    if values.get("sdmc_directory\\default", "true").lower() == "false" and chosen.is_absolute():
+    custom = values.get("use_custom_storage", "false").lower() == "true"
+    if custom and values.get("sdmc_directory\\default", "true").lower() == "false" and chosen.is_absolute():
         return chosen
     return base / "sdmc"
 
