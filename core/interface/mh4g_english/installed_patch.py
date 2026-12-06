@@ -51,7 +51,8 @@ def english_texts(game: Path) -> bool:
 
 def update_folders(user_folder: Path) -> list[Path]:
     """MH4G's installed update in an emulator's user folder: `sdmc/Nintendo 3DS/<id0>/<id1>/title/0004000e/0011d700`."""
-    found = (Path(user_folder) / "sdmc" / "Nintendo 3DS").glob(f"*/*/title/{UPDATE[:8]}/{UPDATE[8:]}")
+    from core.install.targets import sd_folder
+    found = (sd_folder(user_folder) / "Nintendo 3DS").glob(f"*/*/title/{UPDATE[:8]}/{UPDATE[8:]}")
     return sorted(folder for folder in found if folder.is_dir())
 
 

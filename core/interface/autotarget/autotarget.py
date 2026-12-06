@@ -31,6 +31,10 @@ BLOCK, DATA, STATE = "autotarget", "autotarget_data", "autotarget_state"
 TUNING_FILE = CURATED_DIR / "autotarget.json"
 OPTION = "autotarget"
 STUB = "mod_options_stub"
+# The row's values (their places in mod_settings.json): No, Yes (the camera follows sideways and up and down),
+# Horizontal only (sideways: the camera's height stays the player's)
+OFF, YES, HORIZONTAL_ONLY = 0, 1, 2
+NO_OPTION = 0xFF                # the data block's option without a row (an ungated patch): the camera follows both ways
 
 # The hooks
 QUEST_TURN_CALL = 0xC00AC0      # FUN_00c009ac (the quest camera, its input at sMhCamera + 0xE80): bl FUN_00bfd028
@@ -97,16 +101,17 @@ def units(degrees: float) -> float:
     return degrees * UNITS_PER_TURN / 360.0
 
 
-def data_block(chain: int = 0, tuning: dict | None = None) -> bytes:
+def data_block(chain: int = 0, tuning: dict | None = None, option: int = NO_OPTION) -> bytes:
     """The block autotarget_data (autotarget.c struct autotarget_data); `chain` the call FUN_00c009ac made before (its
-    place in CHAINS)."""
+    place in CHAINS), `option` the row's number in Mod Settings, whose value says Horizontal only (NO_OPTION without
+    a row)."""
     tuning = tuning or load_tuning()
-    data = struct.pack("<14fI", ticks(tuning["ease_seconds"]), ticks(tuning["longest_frame_seconds"]),
+    data = struct.pack("<14fII", ticks(tuning["ease_seconds"]), ticks(tuning["longest_frame_seconds"]),
                        units(tuning["up_soft_degrees"]), tuning["eye_height"], tuning["aim_height"],
                        tuning["near_start"], tuning["near_end"], ticks(tuning["after_turn_seconds"]), tuning["range"],
                        ticks(tuning["shot_after_seconds"]), ticks(tuning["shot_leave_seconds"]),
                        ticks(tuning["bow_shot_seconds"]), ticks(tuning["hand_before_seconds"]),
-                       units(tuning["aim_cone_degrees"]), chain)
+                       units(tuning["aim_cone_degrees"]), chain, option)
     if len(data) != AUTOTARGET_DATA_SIZE:
         raise AutotargetError(f"autotarget_data holds {AUTOTARGET_DATA_SIZE} bytes, made {len(data)}")
     return data
@@ -139,7 +144,11 @@ def patch_autotarget(code: bytes, layout: Layout | None = None, gated: bool = Fa
     out = bytearray(code)
     turn = bl_target(out, QUEST_TURN_CALL)
     layout.place(out, BLOCK)
-    layout.place(out, DATA, data_block(chained(layout).index(turn)))
+    option = NO_OPTION
+    if gated:
+        from core.interface.mod_settings.mod_options import OPTION_IDS
+        option = OPTION_IDS[OPTION]
+    layout.place(out, DATA, data_block(chained(layout).index(turn), option=option))
     layout.reserve(out, STATE)
 
     def entry(gate: str, block: str) -> int:

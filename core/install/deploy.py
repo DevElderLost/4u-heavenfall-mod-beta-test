@@ -25,6 +25,7 @@ from core.install.luma import mod_titles
 MARKER = edition().marker      # "heavenfall_mod.json" (game/data/curated/edition.json)
 LEGACY_MARKERS = edition().legacy_markers       # the names it had before: an install marked with one is still ours
 FORBIDDEN_PARTS = {"sdmc", "nand", "save", "saves", "extdata"}  # an emulator's SD card, NAND and saves
+FOLDER_MOVE_WAIT = 15.0         # seconds a new mod folder's move is tried again while Windows refuses it (B384)
 Progress = Callable[[int, int], None]
 Stage = Callable[[str], None]
 
@@ -82,7 +83,7 @@ def inspect_target(folder: Path) -> State:
     return State.EMPTY
 
 
-def _retrying(action: Callable[[], None], seconds: float = 3.0) -> None:
+def retrying(action: Callable[[], None], seconds: float = 3.0) -> None:
     """`action` (a removal or replacement of the marker), tried again while Windows refuses it because another thread
     has the file open for a moment (the GUI reads the marker to describe the folder while a job works)."""
     end = time.monotonic() + seconds
@@ -106,10 +107,10 @@ def write_marker(folder: Path, kind: str, files: list[str], seed: str = "", chec
         data["incomplete"] = True
     temp = Path(folder) / (MARKER + ".tmp")
     temp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    _retrying(lambda: os.replace(temp, Path(folder) / MARKER))
+    retrying(lambda: os.replace(temp, Path(folder) / MARKER))
     for name in LEGACY_MARKERS:
         if (Path(folder) / name).is_file():
-            _retrying((Path(folder) / name).unlink)
+            retrying((Path(folder) / name).unlink)
 
 
 def _member(folder: Path, rel: str) -> Path:
@@ -206,7 +207,9 @@ def deploy_files(plan: list[tuple[Path, str]], target: Path, kind: str, seed: st
             if target.exists():
                 shutil.rmtree(target)  # empty, or foreign and replace_unknown
             write_marker(temp, kind, rels, seed, checksum, settings)
-            os.replace(temp, target)
+            # another program (an antivirus scanning what was just copied) may hold a new file open a moment: Windows
+            # refuses to move the folder meanwhile (B384)
+            retrying(lambda: os.replace(temp, target), seconds=FOLDER_MOVE_WAIT)
         else:
             old_marker = (old.get("kind", kind), old_files, old.get("seed", ""), old.get("checksum", ""),
                           old.get("settings"))
@@ -221,11 +224,11 @@ def deploy_files(plan: list[tuple[Path, str]], target: Path, kind: str, seed: st
                     path = target / rel
                     if path.is_file() or path.is_symlink():
                         (aside / rel).parent.mkdir(parents=True, exist_ok=True)
-                        _retrying(lambda source=path, to=aside / rel: os.replace(source, to))
+                        retrying(lambda source=path, to=aside / rel: os.replace(source, to))
                         moved.append(rel)
                 for done, rel in enumerate(rels, len(plan) + 1):
                     (target / rel).parent.mkdir(parents=True, exist_ok=True)
-                    _retrying(lambda source=temp / rel, to=target / rel: os.replace(source, to))
+                    retrying(lambda source=temp / rel, to=target / rel: os.replace(source, to))
                     placed.append(rel)
                     progress(done, total)
             except BaseException:
@@ -273,5 +276,5 @@ def uninstall(mods_dir: Path) -> None:
     _remove_files(mods_dir, [str(rel) for rel in read_marker(mods_dir)["files"]])
     for name in (MARKER, *LEGACY_MARKERS):
         if (mods_dir / name).is_file():
-            _retrying((mods_dir / name).unlink)
+            retrying((mods_dir / name).unlink)
     _prune(mods_dir, mods_dir)

@@ -227,8 +227,6 @@ _Static_assert(HF_HEAV_SIZE + SENTINEL <= sizeof beta_sidecar_card, "hfheavN is 
 #define SITE_JOIN_USER  3
 #define SITE_JOIN_CARD  4
 #define SITE_SWEEP      5
-#define SITE_CHEATS     6        /* the cheats' flag read (beta_cheats_flag) */
-#define SITE_OPTIONS    7        /* the launcher's options read (beta_launcher_options) */
 
 #define DONE           1        /* split: the sidecar written and the file clean; join: put back */
 #define NOTHING        2        /* split: nothing to set apart and no sidecar: none written */
@@ -955,29 +953,29 @@ static void book_in(u8 *save, const u8 *card)
     (void)i;
 }
 
-/* What heav_strip cleans in a card file (the book's gear and logs, the Felyne cards' gear) in the save object's copies
- * too: the load's reader copied every card before the join's site */
-/* SAVE_FELYNE_CARDS: save + the book + 0xB5088: the 50 Felyne cards (FUN_002adc98, 0x2ADDC8) */
-#define FILE_FELYNE_CARDS 0x72118   /* the card file's */
-#define FELYNE_CARDS      50
-#define FELYNE_STRIDE     0x130
+/* What heav_strip cleans in a card file (the book's gear and logs) in the save object's copies too: the load's reader
+ * copied every card before the join's site. The Quest Pool's rows (SAVE_GUILD_QUEST_POOL: save + the book + 0xB5088,
+ * FUN_002adc98 0x2ADDC8: 50 Guild Quests, B380) never strip. */
+#define FILE_QUEST_POOL 0x72118     /* the card file's */
+#define POOL_QUESTS     50
+#define POOL_STRIDE     0x130
 #define HEAV_PIECE(kind) ((kind) == HF_HEAV_REFS ? HF_HEAV_REF : (kind) == HF_HEAV_LOG ? HF_HEAV_LOG_SIZE : \
                           HF_HEAV_GROUP_SIZE)
-#define HEAV_IN_COPIES(file, kind, at, count, stride, groups, group_stride, first, rule) \
-    && ((file) != HF_EXTRAS_CARD || ((at) >= FILE_BOOK && (at) + (group_stride) * ((groups) - 1) + (stride) * \
-        ((count) - 1) + HEAV_PIECE(kind) <= FILE_BOOK + 100 * CARD_STRIDE) || ((at) >= FILE_FELYNE_CARDS && \
-        (at) + (stride) * ((count) - 1) + HEAV_PIECE(kind) <= FILE_FELYNE_CARDS + FELYNE_CARDS * FELYNE_STRIDE))
+#define HEAV_IN_COPIES(file, kind, at, count, stride, groups, group_stride, first, rule, strip) \
+    && ((file) != HF_EXTRAS_CARD || !(strip) || ((at) >= FILE_BOOK && (at) + (group_stride) * ((groups) - 1) + (stride) * \
+        ((count) - 1) + HEAV_PIECE(kind) <= FILE_BOOK + 100 * CARD_STRIDE) || ((at) >= FILE_QUEST_POOL && \
+        (at) + (stride) * ((count) - 1) + HEAV_PIECE(kind) <= FILE_QUEST_POOL + POOL_QUESTS * POOL_STRIDE))
 _Static_assert(1 HF_HEAV_FIELDS(HEAV_IN_COPIES), "a card field of heav.c outside the copies FUN_002adc98 makes");
 
 static void heav_card_in(u8 *save, const u8 *card)
 {
     u32 g = 0, i = 0, at;
-#define HEAV_IN(file, kind, at_, count, stride, groups, group_stride, first, rule) \
-    if ((file) == HF_EXTRAS_CARD) { \
+#define HEAV_IN(file, kind, at_, count, stride, groups, group_stride, first, rule, strip) \
+    if ((file) == HF_EXTRAS_CARD && (strip)) { \
         for (g = 0; g < (groups); g++) \
             for (i = 0; i < (count); i++) { \
                 at = (at_) + g * (group_stride) + i * (stride); \
-                copy(save + (at >= FILE_FELYNE_CARDS ? SAVE_FELYNE_CARDS + at - FILE_FELYNE_CARDS \
+                copy(save + (at >= FILE_QUEST_POOL ? SAVE_GUILD_QUEST_POOL + at - FILE_QUEST_POOL \
                                                      : SAVE_BOOK + at - FILE_BOOK), card + at, HEAV_PIECE(kind)); \
             } \
     }
@@ -1322,106 +1320,4 @@ ARM void beta_join_card(void)
     s->flags |= CARD_KNOWN;
     note(SITE_JOIN_CARD, slot, what, bits, core, 0, generation);
     join_card_older(slot, buf, save);
-}
-
-/* ---- the launcher's files: the cheats' flag and the launcher's options (core/save/files.py CHEATS_FLAG,
- * LAUNCHER_OPTIONS)
- * ---------------------------------------------------------------------------------------------------- */
-
-#define CHEATS_FLAG_NAME    "hfcheat"       /* files.py CHEATS_FLAG, CHEATS_FLAG_SIZE, _MAGIC, _VERSION */
-#define CHEATS_FLAG_SIZE    16u
-#define CHEATS_FLAG_MAGIC   0x48434648u     /* "HFCH" */
-#define CHEATS_FLAG_VERSION 1u
-#define OPTIONS_NAME        "hfoption"      /* files.py LAUNCHER_OPTIONS, LAUNCHER_OPTIONS_SIZE, _MAGIC, _VERSION */
-#define OPTIONS_SIZE        16u
-#define OPTIONS_MAGIC       0x504F4648u     /* "HFOP" */
-#define OPTIONS_VERSION     1u
-#define OPTIONS_READ        0xFFu           /* files.py LAUNCHER_OFF_READ: the bits kept (launcher_options.h, a byte) */
-#define OPTIONS_ON_READ     0xFFu           /* files.py LAUNCHER_ON_READ: the last word's bits kept; the rest must be 0 */
-/* both files: the magic, the version, a value word, a last word (0 in the flag; the on-bits in the options) */
-#define LAUNCHER_FILE_SIZE  16u
-#if CHEATS_FLAG_SIZE != LAUNCHER_FILE_SIZE || OPTIONS_SIZE != LAUNCHER_FILE_SIZE
-#error "the launcher's files are 16 bytes each (files.py)"
-#endif
-#define THREAD_HANDLER      0x78            /* the file thread: the handler it runs, 0 when idle */
-#define STATUS_BUSY         1
-
-/* The game has mounted MH4U's extdata for the session (the boot's extdata steps, FUN_002ad088, or the sidecars' first
- * request, io_ready) and the file thread is idle, so a request now neither mounts anything nor waits */
-static int flag_ready(void)
-{
-    u8 *m = file_manager, *task = file_task, *thread;
-    if (m == 0 || task == 0 || (U32(task, T_FLAGS) & FLAG_NO_EXTDATA) || U32(m, M_EXTDATA) == 0xFFFFFFFFu)
-        return 0;
-    thread = *(u8 **)(m + M_THREAD);
-    return thread != 0 && U32(thread, THREAD_HANDLER) == 0 && m[M_STATUS] != STATUS_BUSY;
-}
-
-/* One of the launcher's files read into `file` (LAUNCHER_FILE_SIZE + SENTINEL bytes): 1 read; 0 no such file, final
- * (noted at `site`); -1 not now: the extdata not mounted yet (or off for the session), the file thread busy, or the
- * file there but unreadable now. `io`: the read's result. The read is the sidecars' inline request (as read_file,
- * SENTINEL bytes more than the file); the buffer is filled first, so a shorter file keeps the fill in its last word,
- * which is never a launcher's (launcher_file_ours). Bytes of a longer file past the 16 are not looked at. */
-static int launcher_file(const char *name, u32 site, u8 *file, s32 *io)
-{
-    u8 found;
-    u32 i;
-
-    *io = 0;
-    if (!flag_ready())
-        return -1;
-    state_ready();
-    for (i = 0; i < LAUNCHER_FILE_SIZE + SENTINEL; i++)
-        file[i] = SENTINEL_BYTE;
-    *io = request(OP_READ, ARCHIVE_EXTDATA, name, file, LAUNCHER_FILE_SIZE + SENTINEL);
-    if (*io != 0) {
-        if (exists(ARCHIVE_EXTDATA, name, &found) != 0 || found)
-            return -1;                                      /* there but unreadable now: read again later */
-        note(site, NO_SLOT, NOTHING, 0, 0, *io, 0);
-        return 0;
-    }
-    return 1;
-}
-
-/* The file read is the launcher's: its magic and version, and a last word of 0 */
-static int launcher_file_ours(const u8 *file, u32 magic, u32 version)
-{
-    return rd32(file) == magic && rd32(file + 4) == version && rd32(file + 12) == 0;
-}
-
-/* mod_options.c's question for a 3DS title's Cheats group (cheats_frame, once per few frames until it has an answer):
- * whether the launcher's flag file allows the cheats. 1 yes; 0 no, final: the file missing, or not a flag that allows
- * them (shorter than the flag, another magic or version, `allowed` other than 1, a last word other than 0); -1 not
- * now (launcher_file). */
-ARM int beta_cheats_flag(s32 *io)
-{
-    u32 words[(LAUNCHER_FILE_SIZE + SENTINEL) / 4];
-    u8 *flag = (u8 *)words;
-    int read = launcher_file(CHEATS_FLAG_NAME, SITE_CHEATS, flag, io), allowed;
-
-    if (read <= 0)
-        return read;
-    allowed = launcher_file_ours(flag, CHEATS_FLAG_MAGIC, CHEATS_FLAG_VERSION) && rd32(flag + 8) == 1;
-    note(SITE_CHEATS, NO_SLOT, allowed ? DONE : REFUSED, 0, 0, 0, 0);
-    return allowed;
-}
-
-/* mod_options.c's question for an Android build's launcher options (launcher_frame, once per few frames until it has
- * an answer), 0 or more, final: the options the app's file turns off (files.py LAUNCHER_OFF_*, its bits OPTIONS_READ)
- * with those it turns on above them (LAUNCHER_ON_*, OPTIONS_ON_READ, << 8); 0 for the file missing or not the
- * launcher's (shorter, another magic or version, a last word past its low byte: a short file leaves the fill there),
- * every option at its default, as a build without the file; -1 not now (launcher_file). The note's `core` is the
- * answer. */
-ARM int beta_launcher_options(s32 *io)
-{
-    u32 words[(LAUNCHER_FILE_SIZE + SENTINEL) / 4];
-    u8 *file = (u8 *)words;
-    int read = launcher_file(OPTIONS_NAME, SITE_OPTIONS, file, io), ours, answer;
-
-    if (read <= 0)
-        return read;
-    ours = rd32(file) == OPTIONS_MAGIC && rd32(file + 4) == OPTIONS_VERSION && (rd32(file + 12) & ~OPTIONS_ON_READ) == 0;
-    answer = ours ? (int)((rd32(file + 8) & OPTIONS_READ) | (rd32(file + 12) & OPTIONS_ON_READ) << 8) : 0;
-    note(SITE_OPTIONS, NO_SLOT, ours ? DONE : REFUSED, 0, answer, 0, 0);
-    return answer;
 }

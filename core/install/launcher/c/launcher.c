@@ -561,13 +561,18 @@ int hf_update_pointer_format(const char *folder, char *out, size_t cap) {
 
 int hf_update_pointer_parse(const char *json, size_t len, char folder[HF_SAVE_FOLDER_MAX]) {
     JsonTok toks[8];
-    char text[HF_SAVE_FOLDER_MAX + 16];
+    char text[HF_SAVE_FOLDER_MAX + 16];   /* json_string wants room for its longest piece past the name */
     int n = json_parse(json, len, toks, 8), f;
+    size_t size;
     folder[0] = 0;
     if (n < 1 || toks[0].type != JT_OBJECT || (f = json_find(json, toks, 0, "folder")) < 0 ||
         json_string(json, &toks[f], text, sizeof text) || !hf_update_folder_ok(text))
         return -1;
-    snprintf(folder, HF_SAVE_FOLDER_MAX, "%s", text);
+    /* hf_update_folder_ok allows at most HF_SAVE_FOLDER_MAX - 1 letters; the bound is written out for the compiler,
+     * whose -Wformat-truncation does not see it through a "%s" (B392) */
+    size = strlen(text) + 1;
+    if (size > HF_SAVE_FOLDER_MAX) return -1;
+    memcpy(folder, text, size);
     return 0;
 }
 
@@ -941,60 +946,55 @@ static const char *const TEXT[HT_COUNT][2] = {
                            "rest were put back from the SD card's copy.",
                            "Un Traer se interrumpió la última vez. Lo que el juego guardó después se ha dejado como "
                            "está; el resto se ha devuelto desde la copia de la SD."},
-    /* Heavenfall Beta's More > MH4U saves (the title's save to MH4U's and back) */
+    /* More > MH4U saves of the edition on its own extdata (Bring, Take to MH4U, Restore) */
     [HT_BTN_SAVES] = {"MH4U saves", "Partidas de MH4U"},
-    [HT_SAVES_STATE] = {"Bring replaces all three of this title's hunters and its system files with MH4U's. Take moves "
-                        "one slot. Both saves are backed up on the SD card first.",
-                        "Traer sustituye los tres cazadores de este título y sus archivos de sistema por los de MH4U. "
-                        "Llevar mueve una ranura. Antes se copian las dos en la SD."},
+    [HT_SAVES_STATE] = {"Bring a hunter from MH4U, take one back to MH4U, or put MH4U's save back as it was. Every "
+                        "change is backed up on the SD card first.",
+                        "Trae un cazador de MH4U, lleva uno a MH4U o deja la partida de MH4U como estaba. Antes de "
+                        "cada cambio se hace una copia en la SD."},
     [HT_BTN_TO_MH4U] = {"Take my save to MH4U", "Llevar mi partida a MH4U"},
     [HT_BTN_UNDO_TO_MH4U] = {"Restore MH4U's save", "Recuperar la partida de MH4U"},
-    [HT_TO_MH4U_STATE] = {"Choose a slot: Heavenfall Beta's hunter goes into MH4U's save. Play time on each side is "
-                          "shown.",
-                          "Elige una ranura: el cazador de Heavenfall Beta pasa a la partida de MH4U. Se ve el "
-                          "tiempo jugado de cada lado."},
-    [HT_TO_MH4U_SHARED] = {"System files", "Archivos de sistema"},
+    [HT_TO_MH4U_STATE] = {"Choose a slot: its hunter goes into MH4U's save, clean; what MH4U lacks waits beside it.",
+                          "Elige una ranura: su cazador pasa limpio a la partida de MH4U; lo que MH4U no tiene "
+                          "espera al lado."},
+    [HT_TO_MH4U_SHARED] = {"Event quests, shared data", "Misiones de evento y datos"},
     [HT_TO_MH4U_OTHER_REGION] = {"The MH4U found is of the other region, so its save cannot take this one. Nothing "
                                  "was changed.",
                                  "El MH4U encontrado es de la otra región, así que su partida no puede recibir esta. "
                                  "No se ha cambiado nada."},
     [HT_TO_MH4U_NO_ARCHIVE] = {"MH4U has no save yet: start MH4U once so it makes it, then come back.",
                                "MH4U todavía no tiene partida: ábrelo una vez para que la cree y vuelve aquí."},
-    [HT_TO_MH4U_NOT_CLEAN] = {"Load and save this hunter once in Heavenfall Beta first, so its save is plain MH4U's. "
-                              "Nothing was changed.",
-                              "Carga y guarda este cazador una vez en Heavenfall Beta antes, para que su partida sea "
-                              "la normal de MH4U. No se ha cambiado nada."},
-    [HT_TO_MH4U_ASK] = {"Replace MH4U's save of this slot with Heavenfall Beta's? Both saves are backed up on the SD "
-                        "card first.",
-                        "¿Cambiar la partida de MH4U de esta ranura por la de Heavenfall Beta? Antes se copian las "
-                        "dos en la SD."},
-    [HT_TO_MH4U_SHARED_ASK] = {"Replace MH4U's system files with Heavenfall Beta's? Both saves are backed up on the SD "
-                               "card first.",
-                               "¿Cambiar los archivos de sistema de MH4U por los de Heavenfall Beta? Antes se copian "
-                               "las dos en la SD."},
-    [HT_TO_MH4U_BACK] = {"MH4U's hunter here has more play time than Heavenfall Beta's: you would go back in time. "
-                         "Go on?",
-                         "El cazador de MH4U tiene más tiempo jugado que el de Heavenfall Beta: volverías atrás en "
-                         "el tiempo. ¿Seguir?"},
+    [HT_TO_MH4U_NOT_CLEAN] = {"MH4U would not know all of this hunter's save, so nothing was changed.",
+                              "MH4U no entendería toda la partida de este cazador, así que no se ha cambiado nada."},
+    [HT_TO_MH4U_ASK] = {"Take this slot's hunter to MH4U's save? What MH4U's slot holds is backed up on the SD card "
+                        "first.",
+                        "¿Llevar el cazador de esta ranura a la partida de MH4U? Antes se copia en la SD lo que "
+                        "tiene esa ranura de MH4U."},
+    [HT_TO_MH4U_SHARED_ASK] = {"Take the event quests and shared data to MH4U? MH4U's are backed up on the SD card "
+                               "first.",
+                               "¿Llevar las misiones de evento y los datos compartidos a MH4U? Antes se copian los "
+                               "de MH4U en la SD."},
+    [HT_TO_MH4U_BACK] = {"MH4U's hunter here has more play time than this one: you would go back in time. Go on?",
+                         "El cazador de MH4U tiene más tiempo jugado que este: volverías atrás en el tiempo. "
+                         "¿Seguir?"},
     [HT_TO_MH4U_WORKING] = {"Moving your save to MH4U... Do not turn the console off.",
                             "Llevando tu partida a MH4U... No apagues la consola."},
-    [HT_TO_MH4U_DONE] = {"MH4U now has this save. Both saves are backed up on the SD card.",
-                         "MH4U ya tiene esta partida. Las dos están copiadas en la SD."},
+    [HT_TO_MH4U_DONE] = {"MH4U now has this save. What it replaced is backed up on the SD card.",
+                         "MH4U ya tiene esta partida. Lo que sustituyó está copiado en la SD."},
     [HT_TO_MH4U_FAILED] = {"It failed. MH4U's save is back as it was, and the backups are on the SD card.",
                            "No se pudo. La partida de MH4U está como antes y las copias están en la SD."},
     [HT_TO_MH4U_FAILED_KEPT] = {"It failed and MH4U's save could not be fully put back. The backups are on the SD "
                                 "card, in the folder shown below.",
                                 "No se pudo y la partida de MH4U no volvió entera a su sitio. Las copias están en "
                                 "la SD, en la carpeta de abajo."},
-    [HT_TO_MH4U_BAD_FILE] = {"A save file is not the size MH4U's files have, so nothing was changed.",
-                             "Un archivo de partida no tiene el tamaño de los de MH4U, así que no se ha cambiado "
-                             "nada."},
+    [HT_TO_MH4U_BAD_FILE] = {"A save file cannot be read, so nothing was changed.",
+                             "Un archivo de partida no se puede leer, así que no se ha cambiado nada."},
     [HT_UNDO_NONE] = {"There is no save taken to MH4U to put back, or its backup is gone.",
                       "No hay ninguna partida llevada a MH4U que recuperar, o su copia ya no está."},
-    [HT_UNDO_ASK] = {"Put MH4U's save back as it was before Heavenfall Beta's went in? What MH4U holds now is backed "
-                     "up first.",
-                     "¿Dejar la partida de MH4U como estaba antes de llevarle la de Heavenfall Beta? Antes se copia "
-                     "lo que tiene ahora."},
+    [HT_UNDO_ASK] = {"Put MH4U's save back as it was before the last save went in? What MH4U holds now is backed up "
+                     "first.",
+                     "¿Dejar la partida de MH4U como estaba antes de llevarle la última? Antes se copia lo que "
+                     "tiene ahora."},
     [HT_UNDO_DONE] = {"MH4U's save is back as it was.", "La partida de MH4U está como estaba."},
     [HT_MEDIUM_ASK] = {"MH4U is on the cartridge and on the SD card (digital). Use the cartridge's save? A: the "
                        "cartridge's. B: the digital game's.",
@@ -1002,6 +1002,88 @@ static const char *const TEXT[HT_COUNT][2] = {
                        "cartucho. B: la del juego digital."},
     [HT_MH4U_ON_CARTRIDGE] = {"MH4U's save used: the cartridge's", "Partida de MH4U usada: la del cartucho"},
     [HT_MH4U_ON_DIGITAL] = {"MH4U's save used: the digital game's", "Partida de MH4U usada: la del juego digital"},
+    /* Heavenfall Beta's earlier save: the source of a Bring, and the move after an update (saves_move_in) */
+    [HT_BRING_EARLIER_STATE] = {"Choose a slot: the hunter of your earlier Heavenfall Beta save comes into its new "
+                                "save.",
+                                "Elige una ranura: el cazador de tu partida anterior de Heavenfall Beta pasa a su "
+                                "partida nueva."},
+    [HT_BRING_EARLIER_SIDE] = {"Earlier", "Anterior"},
+    [HT_BRING_FROM_MH4U] = {"From MH4U", "Desde MH4U"},
+    [HT_BRING_FROM_EARLIER] = {"From the earlier save", "Desde la partida anterior"},
+    [HT_MOVE_WAIT] = {"Your hunters move into Heavenfall Beta's new save: start Heavenfall Beta once, to its title "
+                      "screen, then open the launcher again.",
+                      "Tus cazadores pasan a la partida nueva de Heavenfall Beta: ábrelo una vez, hasta su pantalla "
+                      "de título, y vuelve a abrir el lanzador."},
+    [HT_MOVE_WORKING] = {"Moving your hunters into the new save... Do not turn the console off.",
+                         "Pasando tus cazadores a la partida nueva... No apagues la consola."},
+    [HT_MOVE_DONE] = {"Your hunters are now in Heavenfall Beta's own save, and MH4U keeps a clean copy of them. "
+                      "Everything is backed up on the SD card.",
+                      "Tus cazadores ya están en la partida propia de Heavenfall Beta y MH4U guarda una copia limpia. "
+                      "Todo está copiado en la SD."},
+    [HT_MOVE_KEPT] = {"MH4U's hunter in this slot is another one or has played longer, so MH4U's save of it was left "
+                      "as it is.",
+                      "El cazador de MH4U en esta ranura es otro o ha jugado más, así que esa partida de MH4U se ha "
+                      "dejado como estaba."},
+    [HT_MOVE_NOT_BROUGHT] = {"This slot's earlier hunter could not be read, so it stays in the earlier save.",
+                             "El cazador anterior de esta ranura no se pudo leer, así que sigue en la partida "
+                             "anterior."},
+    [HT_MOVE_TAKEN] = {"Heavenfall Beta's new save already has hunters, so the earlier ones were not moved: bring "
+                       "them from More > MH4U saves.",
+                       "La partida nueva de Heavenfall Beta ya tiene cazadores, así que los anteriores no se han "
+                       "pasado: tráelos desde Más > Partidas de MH4U."},
+    [HT_MOVE_FAILED] = {"Your hunters could not be moved now; nothing was lost. The launcher tries again next time.",
+                        "No se han podido pasar tus cazadores ahora; no se ha perdido nada. El lanzador lo vuelve a "
+                        "intentar la próxima vez."},
+    [HT_MOVE_EXPORT_FAILED] = {"Your hunters are in Heavenfall Beta's own save, but MH4U's copy could not be written: "
+                               "MH4U's save is as it was.",
+                               "Tus cazadores están en la partida propia de Heavenfall Beta, pero no se pudo escribir "
+                               "la copia de MH4U: su partida está como estaba."},
+    [HT_TO_MH4U_NO_HUNTER] = {"There is no hunter in that slot to take.",
+                              "No hay ningún cazador en esa ranura que llevar."},
+    [HT_TO_MH4U_NOT_BACK] = {"The hunter would not come back whole from MH4U, so nothing was changed.",
+                             "El cazador no volvería entero de MH4U, así que no se ha cambiado nada."},
+    [HT_TO_MH4U_FULL] = {"This slot's file for what MH4U lacks is full, so nothing was changed.",
+                         "El archivo de esta ranura para lo que MH4U no tiene está lleno, así que no se ha cambiado "
+                         "nada."},
+    [HT_TO_MH4U_OTHER] = {"MH4U's slot holds another hunter. Replace it? It is backed up on the SD card first.",
+                          "La ranura de MH4U tiene otro cazador. ¿Sustituirlo? Antes se copia en la SD."},
+    [HT_TO_MH4U_REPLACE] = {"MH4U's slot already holds this hunter. Replace it with this save? It is backed up first.",
+                            "La ranura de MH4U ya tiene este cazador. ¿Cambiarlo por esta partida? Antes se copia."},
+    /* Heavenfall Beta's More > MH4U saves (its game plays on the title's save) */
+    [HT_BETA_SAVES_STATE] = {"Bring replaces all three of this title's hunters and its system files with MH4U's. "
+                             "Take moves one slot. Both saves are backed up on the SD card first.",
+                             "Traer sustituye los tres cazadores de este título y sus archivos de sistema por los de "
+                             "MH4U. Llevar mueve una ranura. Antes se copian las dos en la SD."},
+    [HT_BETA_TO_STATE] = {"Choose a slot: Heavenfall Beta's hunter goes into MH4U's save. Play time on each side is "
+                          "shown.",
+                          "Elige una ranura: el cazador de Heavenfall Beta pasa a la partida de MH4U. Se ve el "
+                          "tiempo jugado de cada lado."},
+    [HT_BETA_TO_SHARED] = {"System files", "Archivos de sistema"},
+    [HT_BETA_TO_NOT_CLEAN] = {"Load and save this hunter once in Heavenfall Beta first, so its save is plain MH4U's. "
+                              "Nothing was changed.",
+                              "Carga y guarda este cazador una vez en Heavenfall Beta antes, para que su partida sea "
+                              "la normal de MH4U. No se ha cambiado nada."},
+    [HT_BETA_TO_ASK] = {"Replace MH4U's save of this slot with Heavenfall Beta's? Both saves are backed up on the SD "
+                        "card first.",
+                        "¿Cambiar la partida de MH4U de esta ranura por la de Heavenfall Beta? Antes se copian las "
+                        "dos en la SD."},
+    [HT_BETA_TO_SHARED_ASK] = {"Replace MH4U's system files with Heavenfall Beta's? Both saves are backed up on the SD "
+                               "card first.",
+                               "¿Cambiar los archivos de sistema de MH4U por los de Heavenfall Beta? Antes se copian "
+                               "las dos en la SD."},
+    [HT_BETA_TO_BACK] = {"MH4U's hunter here has more play time than Heavenfall Beta's: you would go back in time. "
+                         "Go on?",
+                         "El cazador de MH4U tiene más tiempo jugado que el de Heavenfall Beta: volverías atrás en "
+                         "el tiempo. ¿Seguir?"},
+    [HT_BETA_TO_DONE] = {"MH4U now has this save. Both saves are backed up on the SD card.",
+                         "MH4U ya tiene esta partida. Las dos están copiadas en la SD."},
+    [HT_BETA_TO_BAD_FILE] = {"A save file is not the size MH4U's files have, so nothing was changed.",
+                             "Un archivo de partida no tiene el tamaño de los de MH4U, así que no se ha cambiado "
+                             "nada."},
+    [HT_BETA_UNDO_ASK] = {"Put MH4U's save back as it was before Heavenfall Beta's went in? What MH4U holds now is "
+                          "backed up first.",
+                          "¿Dejar la partida de MH4U como estaba antes de llevarle la de Heavenfall Beta? Antes se "
+                          "copia lo que tiene ahora."},
     [HT_TO_MH4U_DIFFER] = {"(!) Different hunters in one slot: both games share that slot's card file, so each "
                            "overwrites the other's item sets, equipment sets and Guild Card book.",
                            "(!) Cazadores distintos en una ranura: los dos juegos comparten su archivo de tarjeta y "

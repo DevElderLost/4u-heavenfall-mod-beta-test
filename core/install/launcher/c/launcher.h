@@ -326,12 +326,23 @@ typedef enum {
     HT_BRING_USE_PC, HT_BRING_CORRUPT, HT_BRING_FAILED, HT_BRING_FAILED_KEPT, HT_BRING_COMMON_ASK, HT_BRING_COMMON_DONE,
     HT_BRING_NOTHING, HT_BRING_NOT_DONE, HT_GUIDE_BRING_COPY, HT_LEGACY_MOVED, HT_LEGACY_WAIT,
     HT_BRING_CUT_BACK, HT_BRING_CUT_KEPT,
-    /* Heavenfall Beta's More > MH4U saves: Beta's save taken to MH4U's and put back (app_saves.c, to_mh4u_*) */
+    /* More > MH4U saves of the edition on its own extdata: a hunter taken to MH4U's save and MH4U's put back
+     * (app_saves.c, to_mh4u_flow; export.h); the buttons and the answers both pages say alike */
     HT_BTN_SAVES, HT_SAVES_STATE, HT_BTN_TO_MH4U, HT_BTN_UNDO_TO_MH4U, HT_TO_MH4U_STATE, HT_TO_MH4U_SHARED,
     HT_TO_MH4U_OTHER_REGION, HT_TO_MH4U_NO_ARCHIVE, HT_TO_MH4U_NOT_CLEAN, HT_TO_MH4U_ASK, HT_TO_MH4U_SHARED_ASK,
     HT_TO_MH4U_BACK, HT_TO_MH4U_WORKING, HT_TO_MH4U_DONE, HT_TO_MH4U_FAILED, HT_TO_MH4U_FAILED_KEPT,
     HT_TO_MH4U_BAD_FILE, HT_UNDO_NONE, HT_UNDO_ASK, HT_UNDO_DONE,
-    HT_MEDIUM_ASK, HT_MH4U_ON_CARTRIDGE, HT_MH4U_ON_DIGITAL, HT_TO_MH4U_DIFFER,
+    HT_MEDIUM_ASK, HT_MH4U_ON_CARTRIDGE, HT_MH4U_ON_DIGITAL,
+    /* Heavenfall Beta's earlier save: a Bring's source, the move after an update (saves_move_in), and the
+     * export's other answers */
+    HT_BRING_EARLIER_STATE, HT_BRING_EARLIER_SIDE, HT_BRING_FROM_MH4U, HT_BRING_FROM_EARLIER, HT_MOVE_WAIT,
+    HT_MOVE_WORKING, HT_MOVE_DONE, HT_MOVE_KEPT, HT_MOVE_NOT_BROUGHT, HT_MOVE_TAKEN, HT_MOVE_FAILED,
+    HT_MOVE_EXPORT_FAILED, HT_TO_MH4U_NO_HUNTER, HT_TO_MH4U_NOT_BACK, HT_TO_MH4U_FULL, HT_TO_MH4U_OTHER,
+    HT_TO_MH4U_REPLACE,
+    /* Heavenfall Beta's More > MH4U saves (its game plays on the title's save: app_saves.c, title_saves_page;
+     * to_mh4u.h): the title's whole save copied in, a slot of it taken to MH4U's save and MH4U's put back */
+    HT_BETA_SAVES_STATE, HT_BETA_TO_STATE, HT_BETA_TO_SHARED, HT_BETA_TO_NOT_CLEAN, HT_BETA_TO_ASK,
+    HT_BETA_TO_SHARED_ASK, HT_BETA_TO_BACK, HT_BETA_TO_DONE, HT_BETA_TO_BAD_FILE, HT_BETA_UNDO_ASK, HT_TO_MH4U_DIFFER,
     HT_COUNT
 } HfText;
 

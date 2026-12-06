@@ -5,11 +5,21 @@
  * update the app's own update cut short (it goes on by itself), the status, the start's check on its own thread
  * (app_check.c), then the home screen (app_home.c). */
 #include <3ds.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/reent.h>
 
 #include "app.h"
 #include "ctr_net.h"
+
+/* newlib's file calls (mkdir, open, stat...) store the device in struct _reent's deviceData and libctru's sdmc: and
+ * romfs: devices read it back at the offset of the newlib libctru was built for. libctru 2.6, the only one whose AM
+ * calls this app makes, was built for newlib 4.5: deviceData at 0x13c in a struct of 0x140 bytes (its threads embed
+ * that size). devkitARM r68's newlib 4.6 moved it to 0x1fc (0x200 bytes): the app read no device and stopped at its
+ * first mkdir, on the console only (B391). Any other newlib refuses to build. */
+_Static_assert(offsetof(struct _reent, deviceData) == 0x13c && sizeof(struct _reent) == 0x140,
+               "this devkitARM has another newlib than the one libctru 2.6 was built for (4.5.0.20241231; B391)");
 
 /* The title writer keeps a few 8 KB buffers on the stack (the CIA header, the pack's SMDH): more than the default 32 KB. */
 u32 __stacksize__ = 512 * 1024;

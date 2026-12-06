@@ -5,8 +5,8 @@
  *
  *   SAVE_OBJ(n)       a place in the save object's header or data, `n` the update's offset from the object (the data
  *                     starts SAVE_DATA in; the zenny at 0x90 is the data's 0x34)
- *   SAVE_AFTER(n)     a place in what follows the data (the sets block, the Guild Card book, the own cards, the Felyne
- *                     cards), `n` the update's offset from the object
+ *   SAVE_AFTER(n)     a place in what follows the data (the sets block, the Guild Card book, the own cards, the Quest
+ *                     Pool), `n` the update's offset from the object
  *   SAVE_CARD_AT(n)   a place in a Guild Card past its middle (its hunter id, the update's +0x18C), `n` the update's
  *                     offset from the card
  *   SAVE_COPY_SIZE    the size of the save data a slot's buffer holds (the update's 0x15204)
@@ -32,7 +32,7 @@ extern const struct save_layout save_layout;
 
 #define SAVE_BOOK         SAVE_AFTER(0x15260)       /* the Guild Card book: card n at + n * 0x1200 */
 #define SAVE_OWN_CARDS    SAVE_AFTER(0x85A60)       /* the own Guild Cards, one for each hunter slot, 0x1200 apart */
-#define SAVE_FELYNE_CARDS SAVE_AFTER(0xCA2E8)       /* the 50 Felyne cards of 0x130 */
+#define SAVE_GUILD_QUEST_POOL SAVE_AFTER(0xCA2E8)   /* the Quest Pool: 50 Guild Quests of 0x130 */
 #define CARD_ID           SAVE_CARD_AT(0x18C)       /* in a Guild Card: the hunter's id, 8 bytes */
 #define SAVE_OWN_IDS      (SAVE_OWN_CARDS + CARD_ID)    /* the first own card's hunter id */
 

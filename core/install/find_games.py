@@ -79,18 +79,10 @@ class Found:
 
 # ---- the places ----------------------------------------------------------------------------------------------------
 
-def _qt_string(value: str) -> str:
-    """A value of qt-config.ini as the program wrote it: maybe quoted, backslashes doubled."""
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] == '"':
-        value = value[1:-1]
-    return value.replace("\\\\", "\\")
-
-
 def config_folders(base: Path) -> list[tuple[Path, bool]]:
     """(folder, deep scan) of the game folders `base`'s qt-config.ini lists, in its order. The `INSTALLED` and
     `SYSTEM` entries are not folders. Nothing for a missing or unreadable file."""
-    from core.install.targets import settings_file
+    from core.install.targets import qt_string, settings_file
     try:
         text = settings_file(base).read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -99,7 +91,7 @@ def config_folders(base: Path) -> list[tuple[Path, bool]]:
     for line in text.splitlines():
         match = _GAMEDIR.match(line.strip())
         if match:
-            entries.setdefault(int(match[1]), {})[match[2]] = _qt_string(match[3])
+            entries.setdefault(int(match[1]), {})[match[2]] = qt_string(match[3])
     folders = []
     for number in sorted(entries):
         path, deep = entries[number].get("path", ""), entries[number].get("deep_scan", "false")
@@ -110,9 +102,10 @@ def config_folders(base: Path) -> list[tuple[Path, bool]]:
 
 def installed_programs(base: Path) -> list[Path]:
     """The `00000000.app` of each MH4U and MH XX title installed in the emulator's virtual SD card."""
+    from core.install.targets import sd_folder
     lows = sorted({title[8:] for table in (titles.MH4U_REGIONS, titles.MHXX_REGIONS) for title in table})
     found = []
-    for first in _listing(Path(base) / "sdmc" / "Nintendo 3DS"):
+    for first in _listing(sd_folder(base) / "Nintendo 3DS"):
         for second in _listing(first):
             for low in lows:
                 program = second / "title" / titles.MH4U_EUR[:8] / low / "content" / PROGRAM_CONTENT

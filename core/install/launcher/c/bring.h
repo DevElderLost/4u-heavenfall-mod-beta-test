@@ -24,11 +24,13 @@
 
 /* Where a file is. */
 enum {
-    HF_BRING_MH4U_SAVE,      /* the original game's save archive (read only) */
-    HF_BRING_MH4U_EXTDATA,   /* MH4U's extdata (read only) */
+    HF_BRING_MH4U_SAVE,      /* the original game's save archive (read only, but for an export: export.h) */
+    HF_BRING_MH4U_EXTDATA,   /* MH4U's extdata (read only, but for an export) */
     HF_BRING_HEAVENFALL,     /* Heavenfall's own extdata */
-    HF_BRING_BACKUP,         /* this Bring's backup folder on the card */
+    HF_BRING_BACKUP,         /* this Bring's (or export's) backup folder on the card */
     HF_BRING_STATE,          /* the launcher's own folder on the card (.../<slug>/saves): the journal and the moves */
+    HF_BRING_EARLIER,        /* Heavenfall Beta's earlier save: its title's save archive (read only) */
+    HF_BRING_RESTORE,        /* the backup set an export's undo reads (read only) */
     HF_BRING_CONTAINERS
 };
 
@@ -46,15 +48,19 @@ typedef struct {
     int (*size)(void *ctx, int container, const char *name, uint32_t *size);
     /* The whole file, exactly `size` bytes: 0 done. */
     int (*read)(void *ctx, int container, const char *name, uint8_t *buf, uint32_t size);
-    /* The whole file replaced by `size` bytes (HF_BRING_HEAVENFALL or HF_BRING_BACKUP only): 0 done. */
+    /* The whole file replaced by `size` bytes (HF_BRING_HEAVENFALL, HF_BRING_BACKUP, HF_BRING_STATE; an export's
+     * files of HF_BRING_MH4U_SAVE and HF_BRING_MH4U_EXTDATA, export.h): 0 done. */
     int (*write)(void *ctx, int container, const char *name, const uint8_t *buf, uint32_t size);
-    /* The file deleted (HF_BRING_HEAVENFALL: a file a failed Bring made where none was; HF_BRING_STATE: its journal):
-     * 0 done or missing. */
+    /* The file deleted (HF_BRING_HEAVENFALL: a file a failed Bring made where none was; HF_BRING_STATE: its journal;
+     * an export's sidecar of HF_BRING_MH4U_EXTDATA): 0 done or missing. */
     int (*remove)(void *ctx, int container, const char *name);
     /* The backup set's folder name under saves/ (the stamp) and the console's name ("EUR", "USA"); the journal and the
      * moves' record carry them. NULL: none. */
     const char *stamp;
     const char *console;
+    /* What was written into a save archive made lasting (HF_BRING_MH4U_SAVE: FS's commit): 0 done. NULL: nothing to
+     * do (a folder). */
+    int (*commit)(void *ctx, int container);
 } HfSaveIo;
 
 enum {
@@ -92,6 +98,7 @@ typedef struct {
     int hunter;                  /* it holds a character */
     char name[40];               /* the hunter's name (UTF-8; the console converts it for its font) */
     uint32_t hr;                 /* the hunter rank */
+    uint32_t play_time;          /* seconds */
 } HfBringSide;
 
 typedef struct {
@@ -102,15 +109,41 @@ typedef struct {
 /* Taken: a hunter, or a file that does not read (a Bring would destroy it), as bring.py's Side.taken. */
 static inline int hf_bring_taken(const HfBringSide *s) { return s->present && (!s->readable || s->hunter); }
 
-/* The side of `container`'s `userN` (HF_BRING_MH4U_SAVE or HF_BRING_HEAVENFALL); 0, or HF_BRING_E_*. */
+/* The side of `container`'s `userN` (HF_BRING_MH4U_SAVE, HF_BRING_EARLIER or HF_BRING_HEAVENFALL); 0, or
+ * HF_BRING_E_*. */
 int hf_bring_side(const HfSaveIo *io, const HfBlowfish *bf, int container, int slot, HfBringSide *out);
-/* The slot as the page shows it. 0, or HF_BRING_E_*. */
-int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int slot, HfBringSlot *out);
+/* The slot as the page shows it, MH4U's side read from `source` (HF_BRING_MH4U_SAVE or HF_BRING_EARLIER). 0, or
+ * HF_BRING_E_*. */
+int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, HfBringSlot *out);
 
-/* MH4U's hunter of `slot` into Heavenfall's extdata (bring.py bring_slot, without making the world). `flags`:
- * HF_BRING_REPLACE. `seed`: the XOR seeds of a joined user file (low 16 bits) and card file (high 16 bits). */
-int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int slot, unsigned flags, uint32_t seed,
-                  HfBringResult *out);
+/* MH4U's hunter of `slot` into Heavenfall's extdata (bring.py bring_slot, without making the world): its `userN` from
+ * `source` (HF_BRING_MH4U_SAVE, or HF_BRING_EARLIER: Heavenfall Beta's earlier save), MH4U's `cardN` and the slot's
+ * sidecars. `flags`: HF_BRING_REPLACE. A joined file is encrypted again with the seed it was read with (bring.py
+ * join_slot), so a slot joined with nothing comes back byte for byte. */
+int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, unsigned flags, HfBringResult *out);
+
+/* One slot's files as hf_bring_slot writes them, worked out in memory (*user, *card: new buffers, *card NULL when
+ * MH4U's extdata has none). 0, or HF_BRING_E_* (`out` says the file). */
+int hf_bring_prepare(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, uint8_t **user,
+                     uint32_t *user_size, uint8_t **card, uint32_t *card_size, HfBringResult *out);
+
+/* A whole file into a new buffer: 0 read, 1 missing (or empty), else HF_BRING_E_READ or HF_BRING_E_MEMORY. */
+int hf_save_load(const HfSaveIo *io, int container, const char *name, uint8_t **buf, uint32_t *size);
+
+/* One file a Bring writes into Heavenfall's extdata. */
+typedef struct {
+    char name[HF_BRING_NAME];
+    uint8_t *bytes;
+    uint32_t size;
+    int existed;                 /* Heavenfall's extdata held the file before: it is in the backup */
+} HfBringChange;
+#define HF_BRING_MAX_CHANGES 16  /* the move: three hunters' two files, the eight shared ones, the cheats file */
+/* The changes into Heavenfall's extdata, backed up, journaled and rolled back as a Bring's; their buffers freed. */
+int hf_bring_apply(const HfSaveIo *io, HfBringChange *changes, int n, HfBringResult *out);
+
+/* Heavenfall Beta's marks cleared in a plain user or card file (bring.py _unmark_plain, _unmark_card_plain): 1 when
+ * one was there. */
+int hf_bring_unmark(uint8_t *plain, uint32_t size);
 /* `system` (the save archive) and `cardbox`, `quest1-5`, `otomo1` (MH4U's extdata) into Heavenfall's extdata, each
  * that MH4U has (bring.py bring_common). Hunters are not touched. */
 int hf_bring_common(const HfSaveIo *io, HfBringResult *out);

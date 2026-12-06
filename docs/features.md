@@ -68,11 +68,11 @@
 
 **Better Camera**
 
-- The C-Stick (New 3DS) turns the camera smoothly in any direction, diagonals too, faster the further you push it.
+- The C-Stick (New 3DS) turns the camera in any direction, diagonals too, faster the further you push it. The turn follows the stick at once and a small push turns slowly and precisely.
 - It aims bowguns and the bow the same way, each at its own speed.
 - The D-pad turns the camera as in the original game.
-- In the game (START, third page, Mod Settings, Camera, Better Camera) you can turn it on or off, set **Max Speed** from x0.25 to x4 for the camera and the aims, and set **Acceleration** from 25% to 400%: how fast the turn reaches its speed and stops, relative to the speed.
-- It is on by default, with Max Speed x1 and Acceleration 100 %. D-pad Camera Speed no longer changes it.
+- In the game (START, third page, Mod Settings, Camera, Better Camera) you can turn it on or off and set **Max Speed** from x0.25 to x4 for the camera and the aims.
+- It is on by default, with Max Speed x1. D-pad Camera Speed no longer changes it.
 
 **Item wheel**
 
@@ -166,6 +166,7 @@
 
 - The game keeps using MH4U's own save files, and they stay clean: nothing in them is unknown to MH4U. What only Heavenfall Beta has (Layered Gear, Mod Settings, the new items in your Item Box, the Jukebox) is kept in extra files beside them, written and read by the game itself.
 - You can play MH4U in between; the extras are put back when you return. If an extra file cannot be written, the save is written whole instead and nothing is lost.
+- **Remove Heavenfall Beta for now** on the Install page keeps those extra files in a folder and removes the mod, so you can play MH4U; installing the mod again puts back any the save lost (emulator only).
 - A save made with the earlier Beta (everything inside MH4U's files) is split the first time you save; the original is kept as a copy beside it.
 - The program copies your saves before every install or update (the "save_backups" folder of the program's own folder in your home).
 - Each update also keeps one copy of all your save data, named after the version it replaced; the next update replaces that copy with a new one, unless you moved, renamed or pinned it.
@@ -186,7 +187,11 @@
 
 **Solo HP (beta)**
 
-- Turn it on in Mod Settings, the **Gameplay** group (START, third page); it is off at first and kept for each character. When you hunt alone, outside a multiplayer room (local or online), monsters in every quest but the Caravan's and the Expeditions get the health meant for one hunter in every rank. Their parts (staggers, breaks and tail cuts) follow that health and they get angry after the same share of it, and they hit softer in High and G rank. In a multiplayer room the game's own values stay.
+- Turn it on in Mod Settings, the **Gameplay** group (START, third page); it is off at first and kept for each character. When you hunt alone, outside a multiplayer room (local or online), monsters in every quest but the Caravan's and the Expeditions get the health meant for one hunter in every rank (Gogmazios, Dalamadur and Shah Dalamadur a little less still). Their parts (staggers, breaks and tail cuts) follow that health and they get angry after the same share of it, and they hit softer in High and G rank. In a multiplayer room the game's own values stay.
+
+**Urgent Co-op Clear**
+
+- In the original game an urgent quest counts as cleared only for the hunter who posted it. With this row of Mod Settings' **Gameplay** group (on at first, kept for each character), an urgent quest you join in another hunter's room and win counts for you too. Only your own save changes; the other players need nothing.
 
 **Built-in cheats**
 

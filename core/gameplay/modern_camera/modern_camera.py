@@ -1,7 +1,7 @@
 """Better Camera (code: modern_camera): the C-stick turns the camera and the aims analogically: in every direction, its
-speed following the tilt, speeding up and slowing down smoothly (option modern_camera, a list of the START menu's Mod
-Settings only, on by default, with Max Speed and Acceleration beside it).
-The D-pad and the circle pad keep the game's turns.
+speed following the tilt at once (the tilt past the dead zone to a power, the Android app's own camera turn; no ramp)
+(option modern_camera, a list of the START menu's Mod Settings only, on by default, with Max Speed beside it). The D-pad
+and the circle pad keep the game's turns.
 
 These functions change, in the update's executable (canonical):
 
@@ -17,6 +17,7 @@ These functions change, in the update's executable (canonical):
   turns the aim by the stick; its test of the scope's C-stick bits (AIM_SCOPE_TEST, `tst r0, #0x3c`) to
   `aim_scope_hook`, which hides them and turns the aim by the stick; its calls of FUN_00b1ea04 (AIM_VIEW_CALLS, the
   pitch's angle the aim shows, the bowguns' and the Bow's) to `modern_aim_view`, which makes it from the whole pitch.
+The curve's power is the game's own powf (FUN_00d13e38, `math_powf_4u` in GAME_SYMBOLS), called by the block.
 Through the START menu's gates (`gated`: interface/mod_settings/mod_options_stub.s) each makes the game's own call while
 the option is off. The tuning is curated modern_camera.json (the block modern_camera_data).
 
@@ -36,7 +37,6 @@ BLOCK, DATA, STATE = "modern_camera", "modern_camera_data", "modern_camera_state
 TUNING_FILE = CURATED_DIR / "modern_camera.json"
 OPTION = "modern_camera"
 SPEED_OPTION = "modern_camera_speed"            # Max Speed: its value (a float) multiplies every top speed
-ACCELERATION_OPTION = "modern_camera_acceleration"   # Acceleration: its value divides every time constant
 
 # The hooks
 STICK_CALL = 0xB3CD80           # FUN_00b3cc64: blx r2 (the hunter's vtable + 0x98, "is the C-stick tilted")
@@ -70,7 +70,6 @@ TICKS_PER_SECOND = 60.0         # the camera's frame time (sMhCamera + 0xE2C) co
 PITCH_LIMIT = 0x3F00            # FUN_00bfd028's pitch limit, both ways
 AIMS = ("shoulder", "scope", "bow")     # modern_camera.c enum aim
 AIM_PITCH_SPAN = {"shoulder": 45.0, "scope": 45.0, "bow": 60.0}   # FUN_00b2041c: the degrees of 100 pitch steps up
-AIM_RESPONSE = ("expo", "ramp_seconds")   # each aim's curve and ramp time, as the camera's
 PITCH_STEPS_PER_SPAN = 100.0    # FUN_00b1ea04: the pitch in hundredths of its span
 
 
@@ -85,24 +84,21 @@ def _value(raw: dict, key: str) -> Any:
     return entry["value"]
 
 
-KEYS = ("dead_zone", "full_tilt", "expo", "yaw_degrees_per_second", "pitch_degrees_per_second", "ramp_seconds",
-        "stop_degrees_per_second", "longest_frame_seconds", "direct", "aim_degrees_per_second",
-        "aim_response")
+KEYS = ("dead_zone", "full_tilt", "curve_power", "yaw_degrees_per_second", "pitch_degrees_per_second",
+        "longest_frame_seconds", "direct", "aim_degrees_per_second")
 
 
 def load_tuning(path: Path = TUNING_FILE) -> dict:
     """The curated tuning, checked: every key as its value. Refuses lengths outside 0-1 or a full tilt not past the dead
-    zone, a curve outside 0-1, a speed or time below zero and an aim
-    without its yaw and pitch speeds above 0 or without its own curve (0-1) and times (not below 0)."""
+    zone, a curve power, a speed or the longest frame not above 0, and an aim without its yaw and pitch speeds above
+    0."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     tuning = {key: _value(raw, key) for key in KEYS}
-    if not 0 <= tuning["dead_zone"] < tuning["full_tilt"] <= 1 or not 0 <= tuning["expo"] <= 1:
-        raise ModernCameraError("modern_camera.json: 0 <= dead_zone < full_tilt <= 1 and 0 <= expo <= 1")
-    if any(not tuning[key] > 0 for key in ("yaw_degrees_per_second", "pitch_degrees_per_second",
-                                           "longest_frame_seconds")) or \
-            any(tuning[key] < 0 for key in ("ramp_seconds", "stop_degrees_per_second")):
-        raise ModernCameraError("modern_camera.json: speeds and the longest frame above 0, times and the stop not "
-                                "below 0")
+    if not 0 <= tuning["dead_zone"] < tuning["full_tilt"] <= 1:
+        raise ModernCameraError("modern_camera.json: 0 <= dead_zone < full_tilt <= 1")
+    if any(not tuning[key] > 0 for key in ("curve_power", "yaw_degrees_per_second", "pitch_degrees_per_second",
+                                           "longest_frame_seconds")):
+        raise ModernCameraError("modern_camera.json: the curve's power, the speeds and the longest frame above 0")
     aims = tuning["aim_degrees_per_second"]
     if not isinstance(aims, dict) or set(aims) != set(AIMS) or \
             any(not isinstance(aims[aim], dict) or set(aims[aim]) != {"yaw", "pitch"} or
@@ -110,15 +106,7 @@ def load_tuning(path: Path = TUNING_FILE) -> dict:
                 for aim in AIMS):
         raise ModernCameraError(f"modern_camera.json: aim_degrees_per_second needs a yaw and a pitch above 0 for each "
                                 f"of {AIMS}")
-    responses = tuning["aim_response"]
-    if not isinstance(responses, dict) or set(responses) != set(AIMS) or \
-            any(not isinstance(responses[aim], dict) or set(responses[aim]) != set(AIM_RESPONSE) or
-                any(not isinstance(value, (int, float)) or value < 0 for value in responses[aim].values()) or
-                not responses[aim]["expo"] <= 1 for aim in AIMS):
-        raise ModernCameraError(f"modern_camera.json: aim_response needs {AIM_RESPONSE} for each of {AIMS} (the curve "
-                                "0 to 1, the times not below 0)")
     return tuning
-
 
 def _units(degrees_per_second: float) -> float:
     """Angle units per 1/60 s."""
@@ -134,22 +122,16 @@ def data_block(tuning: dict | None = None) -> bytes:
     """The block modern_camera_data (modern_camera.c struct modern_camera_data)."""
     from core.interface.mod_settings.mod_options import OPTION_IDS
     tuning = tuning or load_tuning()
-    data = struct.pack("<9f3I", tuning["dead_zone"], tuning["full_tilt"], tuning["expo"],
+    data = struct.pack("<6f2I", tuning["dead_zone"], tuning["full_tilt"], tuning["curve_power"],
                        _units(tuning["yaw_degrees_per_second"]), _units(tuning["pitch_degrees_per_second"]),
-                       tuning["ramp_seconds"] * TICKS_PER_SECOND, tuning["ramp_seconds"] * TICKS_PER_SECOND,
-                       _units(tuning["stop_degrees_per_second"]), tuning["longest_frame_seconds"] * TICKS_PER_SECOND,
-                       int(bool(tuning["direct"])), OPTION_IDS[SPEED_OPTION], OPTION_IDS[ACCELERATION_OPTION])
-    aims, responses = tuning["aim_degrees_per_second"], tuning["aim_response"]
+                       tuning["longest_frame_seconds"] * TICKS_PER_SECOND, int(bool(tuning["direct"])),
+                       OPTION_IDS[SPEED_OPTION])
+    aims = tuning["aim_degrees_per_second"]
     for aim in AIMS:
-        response = responses[aim]
-        data += struct.pack("<6f", _units(aims[aim]["yaw"]), _pitch_steps(aims[aim]["pitch"], aim),
-                            _pitch_steps(tuning["stop_degrees_per_second"], aim), response["expo"],
-                            response["ramp_seconds"] * TICKS_PER_SECOND,
-                            response["ramp_seconds"] * TICKS_PER_SECOND)
+        data += struct.pack("<2f", _units(aims[aim]["yaw"]), _pitch_steps(aims[aim]["pitch"], aim))
     if len(data) != MODERN_CAMERA_DATA_SIZE:
         raise ModernCameraError(f"modern_camera_data holds {MODERN_CAMERA_DATA_SIZE} bytes, made {len(data)}")
     return data
-
 
 def _word(code: bytes, at: int) -> bytes:
     return bytes(code[at - BASE_ADDRESS:at - BASE_ADDRESS + 4])

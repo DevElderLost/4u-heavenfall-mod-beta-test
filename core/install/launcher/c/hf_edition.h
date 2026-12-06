@@ -19,6 +19,8 @@ typedef struct {
     const char *asset_patch_usa_xx;
     const char *asset_shared;         /* the release's shared file, which the sets of format 3 copy files from */
     int own_save;            /* the game plays on Heavenfall's own extdata: the save copy is a Bring (app_saves.c) */
+    int moves_hunters;       /* its earlier versions played on MH4U's save: an update moves their hunters (saves_move_in) */
+    int legacy_hunters;      /* the earlier save system's hunters (hfuserN) are its own: moved by themselves */
 } HfEdition;
 
 /* The assets hf_latest_release is asked for, in this order (HfRelease.assets[] has the same order). */

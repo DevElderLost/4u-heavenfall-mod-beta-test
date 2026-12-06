@@ -50,6 +50,24 @@ MESSAGES: dict[str, tuple[str, str]] = {
                         "{folder}: tus cazadores anteriores de Heavenfall no se pasaron a la partida nueva porque "
                         "{emulators} está abierto; se pasan en la próxima actualización, instalación o visita a "
                         "Partidas."),
+    "hunters_moved": ("{folder}: your hunters were brought into {name}'s own save (slots {slots}). {game}'s save keeps "
+                      "them too, clean; a copy of it as it was is on the Saves page.",
+                      "{folder}: tus cazadores se han traído a la partida propia de {name} (ranuras {slots}). La "
+                      "partida de {game} también los conserva, limpia; hay una copia de cómo estaba en Partidas."),
+    "hunter_moved": ("{folder}: your hunter was brought into {name}'s own save (slot {slots}). {game}'s save keeps "
+                     "it too, clean; a copy of it as it was is on the Saves page.",
+                     "{folder}: tu cazador se ha traído a la partida propia de {name} (ranura {slots}). La "
+                     "partida de {game} también lo conserva, limpia; hay una copia de cómo estaba en Partidas."),
+    "hunter_kept": ("{folder}: slot {slot} stayed as it was in {game}'s save ({reason}).",
+                    "{folder}: la ranura {slot} se ha quedado como estaba en la partida de {game} ({reason})."),
+    "move_waiting": ("{folder}: not updated yet: this update moves your hunters into {name}'s own save, and "
+                     "{emulators} is running. Close it and update again.",
+                     "{folder}: aún sin actualizar: esta actualización pasa tus cazadores a la partida propia de "
+                     "{name} y {emulators} está abierto. Ciérralo y vuelve a actualizar."),
+    "move_failed": ("{folder}: not updated: your hunters could not be moved into {name}'s own save ({reason}). MH4U's "
+                    "save is as it was; the mod was left as it is.",
+                    "{folder}: sin actualizar: no se pudieron pasar tus cazadores a la partida propia de {name} "
+                    "({reason}). La partida de MH4U está como estaba; el mod se ha dejado como estaba."),
     "progress": ("  {percent} %", "  {percent} %"),
     "rebuilt": ("{folder}: updated.", "{folder}: actualizado."),
     "patch_moved": ("{folder}: Klark231's English Patch was taken out of the emulator: the mod brings his translation "
@@ -63,6 +81,12 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "failed": ("{folder}: the mod could not be updated ({reason}); it was left as it is.",
                "{folder}: no se pudo actualizar el mod ({reason}); se ha dejado como estaba."),
 }
+
+
+def game_of_folder(folder: str | Path) -> str:
+    """The game whose save a mod folder's move wrote, as the messages name it: MH4G for MH4G's title (B385)."""
+    from core.save import files
+    return "MH4G" if Path(folder).name.upper() == files.MH4U_TITLES[files.JPN].upper() else "MH4U"
 
 
 def text(key: str, lang: str, **params) -> str:
@@ -181,6 +205,24 @@ def _move_earlier_hunters(mod_folder: Path, backups=None) -> list[str]:
     return []
 
 
+def _move_into_own_save(mod_folder: Path, backups=None):
+    """The update of an edition whose earlier versions played on MH4U's own save (`moves_hunters`): every hunter of
+    MH4U's save brought into the own save, MH4U's save left as their clean export (core/save/move_in.py), when the own
+    save does not exist yet. (running emulators, the move): with an emulator running nothing moves (the running game
+    keeps saving into MH4U's files) and the folder must not be updated; (`[]`, None) when no move is due. Raises
+    MoveError when the move could not be made (MH4U's save is as it was)."""
+    from core.save.backup import BackupStore, default_root
+    from core.save.move_in import move_due, move_into_own
+    from core.save.store import installed_store, running_emulators
+    found = installed_store(mod_folder)
+    if found is None or not move_due(found):
+        return [], None
+    running = running_emulators()
+    if running:
+        return running, None
+    return [], move_into_own(found, backups if backups is not None else BackupStore(default_root()))
+
+
 def update_installed(targets: Iterable | None = None, preferences=None, search: Callable | None = None,
                      build_dir: Path | None = None, lang: str | None = None, say: Callable[[str], None] = print,
                      version: str = __version__, snapshot: Callable[[Path], object] | None = None,
@@ -244,13 +286,30 @@ def update_installed(targets: Iterable | None = None, preferences=None, search: 
                     snapshot(folder)
             except Exception as error:      # noqa: BLE001 - a backup of the saves never stops an update
                 tell("saves_not_saved", folder=folder, reason=error)
-            if current.own_save:
+            if current.legacy_hunters:
                 try:
                     running = _move_earlier_hunters(folder)
                     if running:
                         tell("hunters_waiting", folder=folder, emulators=", ".join(running))
                 except Exception as error:  # noqa: BLE001 - moving the earlier hunters never stops an update
                     tell("hunters_not_moved", folder=folder, reason=error)
+            if current.moves_hunters:
+                try:
+                    running, move = _move_into_own_save(folder)
+                except Exception as error:  # noqa: BLE001 - the move failed: the folder keeps the earlier version
+                    tell("move_failed", folder=folder, reason=error)
+                    report.left.append(folder)
+                    continue
+                if running:
+                    tell("move_waiting", folder=folder, emulators=", ".join(running))
+                    report.left.append(folder)
+                    continue
+                game = game_of_folder(folder)
+                if move is not None and move.brought:
+                    tell("hunter_moved" if len(move.brought) == 1 else "hunters_moved", folder=folder, game=game,
+                         slots=", ".join(str(slot) for slot in move.brought))
+                for slot, reason in move.kept if move is not None else ():
+                    tell("hunter_kept", folder=folder, slot=slot, reason=reason, game=game)
             try:
                 result = build(rom, settings, build_dir=build_dir, kind="install", xx_rom=xx,
                                progress=_every_tenth(lambda percent: tell("progress", percent=percent)))

@@ -168,9 +168,12 @@ def skin_patch_meshes(mod: bytes, mrl: bytes, records: dict[int, str]) -> list[i
 
 
 def hide_meshes(mod: bytes, meshes: Collection[int]) -> bytes:
-    """MOD v0xE6 `mod` with every vertex of its meshes numbered `meshes` at the position of the mesh's first one: all
-    their triangles have no area and draw nothing, and the mesh, its counts and the model's other bytes stay. ValueError
-    for a mesh whose vertices are not three floats at the start (FLOAT_POSITIONS) or a mesh the model lacks."""
+    """MOD v0xE6 `mod` with every vertex of its meshes numbered `meshes` made a copy of the mesh's first one, every
+    byte (position, joints, weights): all their triangles have no area and draw nothing in any pose. A copy of the
+    position alone would not do: each vertex would keep its own joints, and the game skins the point they share to a
+    different place per joint, opening it into slivers when the model moves. The mesh, its counts and the model's other
+    bytes stay. ValueError for a mesh whose vertices are not three floats at the start (FLOAT_POSITIONS) or a mesh the
+    model lacks."""
     mesh_count = struct.unpack_from("<H", mod, MOD_COUNTS + 2)[0]
     table, vertices = (struct.unpack_from("<I", mod, at)[0] for at in (MOD_MESHES, MOD_VERTICES))
     out = bytearray(mod)
@@ -183,8 +186,7 @@ def hide_meshes(mod: bytes, meshes: Collection[int]) -> bytes:
         if fmt not in FLOAT_POSITIONS:
             raise ValueError(f"mesh {mesh} has vertex format {fmt:#x}: its positions are not three floats")
         start = vertices + buffer + stride * base
-        for k in range(1, count):
-            out[start + stride * k:start + stride * k + 12] = mod[start:start + 12]
+        out[start:start + stride * count] = mod[start:start + stride] * count
     return bytes(out)
 
 

@@ -161,6 +161,9 @@ uint32_t task_expected_s(const HfTimings *last, const uint64_t bytes[HF_STAGES],
 /* app_status.c */
 void status_gather(void);
 uint64_t edition_title_id(int region);          /* the edition's title id for a region */
+/* The edition's own extdata (its game's save when the edition has one, the cheats' flag): the unique id of its title
+ * (core/save/files.py extdata_id): the main edition 0x69691 / 0x69692, Heavenfall Beta 0x69693 / 0x69694 */
+static inline uint32_t edition_extdata_id(int region) { return (uint32_t)(edition_title_id(region) >> 8) & 0xFFFFFu; }
 uint64_t game_title_id(int region);              /* its game data title's id */
 int read_installed_record(HfInstalled *rec);    /* installed.json; 0 when missing or broken */
 /* The installed version was built plain after this MH XX dump's files were found to differ (hf_xx_came's xx_tried). */
@@ -251,15 +254,22 @@ int home_run(void);          /* the home screen until the app leaves */
 /* app_wizard.c: the first-run guide; 1 when the app must leave */
 int wizard_run(void);
 
-/* app_saves.c: the MH4U save into the edition's title (`quiet`: no message when there is nothing to copy yet). Done or
- * declined clears installed.json's save_pending. */
+/* app_saves.c: the save copy (`quiet`: no message when there is nothing to copy yet). The edition whose game plays on
+ * its own extdata (own_save: the main edition): Bring, a hunter of the MH4U save into it; Heavenfall Beta: the MH4U
+ * save into the title's save, as it always was. Done or declined clears installed.json's save_pending. */
 enum { SAVE_COPIED = 0, SAVE_DECLINED, SAVE_FAILED, SAVE_NO_ORIGINAL, SAVE_NOT_RUN };
 int saves_copy_flow(int quiet);
 /* The full mod's earlier hunters (the earlier save system's `hfuserN` in MH4U's extdata) moved by themselves into
  * Heavenfall's extdata and told to the player (bring.c, hf_bring_legacy); saves_copy_flow runs it too. Called after an
- * install or an update; `quiet`: nothing said while Heavenfall's extdata is not there yet. Not for Heavenfall Beta.
- * 1 when a hunter moved. */
+ * install or an update; `quiet`: nothing said while Heavenfall's extdata is not there yet. The edition with
+ * legacy_hunters only. 1 when a hunter moved. */
 int saves_legacy_move(int quiet);
+/* The move of an edition whose earlier versions played on MH4U's save (export.c, hf_move_bring / hf_move_export): the
+ * hunters of its earlier save (the title's save archive, MH4U's cards and sidecars) brought into its own extdata,
+ * MH4U left with their clean export, nothing asked. Called after an install or an update, at the app's start and when
+ * the saves page opens; `quiet`: nothing said while the own extdata is not there yet (the game's first start makes
+ * it). The edition with moves_hunters only (none: Heavenfall Beta plays on MH4U's save). 1 when hunters came in. */
+int saves_move_in(int quiet);
 /* The backup an update makes before it removes the title: one
  * folder under saves/ named by the stamp and the version `replaced` (the record of the title being replaced, NULL when
  * there is none) holds the title's save archive and the extdata files that hold the hunter's save, and the update
@@ -275,9 +285,10 @@ int saves_raw_restore(u64 title_id, const char *stamp);
 /* installed.json's save_restore (the backup of a save an install took away) into the title's save, once that opens
  * (the game's first run made it). `quiet`: no message while it does not open yet. SAVE_* as saves_copy_flow. */
 int saves_restore_flow(int quiet);
-/* Heavenfall Beta's More > MH4U saves (app_saves.c, "More > MH4U saves"): a page with Bring (saves_copy_flow), Take my save
- * to MH4U and Restore MH4U's save. Only the edition whose game plays on the title's save (own_save 0). */
-void saves_mh4u_page(void);
+/* More > MH4U saves (app_saves.c): a page with the save copy (saves_copy_flow), Take my save to MH4U and Restore
+ * MH4U's save; the main edition's takes a hunter of its own extdata (export.c), Heavenfall Beta's a slot of the
+ * title's save (to_mh4u.c), each with its own record of what Restore puts back. */
+void saves_page(void);
 
 /* app_start.c */
 int original_game(u64 *id, FS_MediaType *media);   /* the original MH4U on the cartridge or the SD card */

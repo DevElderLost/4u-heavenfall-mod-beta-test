@@ -3,8 +3,11 @@ Android build's mod has at its root, ROWS_FILE, from which the app's options bui
 the START menu page's groups, rows and values as that build has them (load_settings with the build's own options, page
 gates and wheel), in English and Spanish (curated mod_settings.json: menu_texts, and app_texts where the app has words
 of its own), each option's number and the value a character with no choice has, where the save zone keeps each choice,
-the item wheel's six fields, the app's switches a row needs, and the place of the mailbox (mod_mailbox.h) through which
-the app reads the character in play and sends its requests. Only the app reads it; the game never does.
+the item wheel's six fields, the app's switches a row needs, the place of the mailbox (mod_mailbox.h) through which
+the app reads the character in play and sends its requests, and the place of hud_view, where the app tells HUD
+Layout's editor what it shows of the top screen (B366; a key of its own, which an app of 1.1.1 or older never reads),
+and the place of hud_request, through which the app's HUD editor moves and sizes HUD Layout's minimap (a key of its own
+too). Only the app reads it; the game never does.
 
 The page's Aspect Ratio (a screen of its own, byte 8's high half) is not in the file: an Android set never has its
 switch (the app's wide render does it), and the mailbox carries no request for it."""
@@ -16,11 +19,11 @@ from pathlib import Path
 from typing import Any
 
 from core.game.data.paths import CURATED_DIR
-from core.game.executable.blocks import MOD_MAILBOX_SIZE
+from core.game.executable.blocks import HUD_REQUEST_SIZE, HUD_VIEW_SIZE, MOD_MAILBOX_SIZE
 from core.game.executable.code_space import Layout, load_layout
 from core.interface.mod_settings.mod_options import (
-    MAILBOX, MAILBOX_OPTIONS, OPTION_IDS, ZONE_BYTES, default_value, load_options, option_half, page_gates,
-    wide_options,
+    HUD_REQUEST, HUD_VIEW, MAILBOX, MAILBOX_OPTIONS, OPTION_IDS, ZONE_BYTES, default_value, load_options, option_half,
+    page_gates, wide_options,
 )
 from core.interface.mod_settings.mod_settings import SCREENS, ModSettingsError, load_settings, load_zone
 from core.interface.mod_settings.mod_texts import load_texts, message_indices
@@ -41,6 +44,8 @@ MAILBOX_WHEEL = 6               # the wheel's fields, after the options' MAILBOX
 ZONE_SERIAL = 9                 # the zone's byte with the newest request applied (mod_mailbox.h ZONE_SERIAL)
 MAILBOX_SCREENS_AT = 176        # `screens`: the mod's screens the app counts as menus, written by the game (B235)
 SCREEN_HIRE_MENU = 1            # ... Hunters for Hire runs as a menu (mod_mailbox.h SCREEN_HIRE_MENU)
+# mod_mailbox.h: struct hud_request
+HUD_REQUEST_EXACT = 0x80        # `element`'s bit: the move as asked (the app's Cancel), not kept inside the picture
 
 # The app's switches (its heavenfall_options.json keys) that a launcher's off-bit of a row stands for: a row whose
 # options the launcher's options turn off shows only while its switch is on (load_settings' "launcher")
@@ -114,6 +119,7 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
     default, default_value). The mailbox's address is `layout`'s (default: the generated layout, the one
     patch_mod_options links the page's code with). Refuses a text missing in English or Spanish and a row that needs
     more than one of the app's switches."""
+    from core.interface.hud_elements.hud_elements import ELEMENT_IDS
     layout = layout or load_layout()
     gated, _, launcher_rows = page_gates(available, wheel, cheats_gate, True, module)
     # credits=False: a Credits row opens nothing, so the app has no row for it, and its Other list keeps the plain help
@@ -171,7 +177,8 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
                 made.update(help_off=text(keys[row["help_off"]]), help_needs=needs({"launcher": row["help_bits"]}))
             return made
         if "option" in row:
-            # a bit option (Solo HP (beta)) is out of the app's table of 52 requests: only the game's page has it
+            # the bit option (Solo HP (beta)) and the card zone's options (53 on) are out of the app's table of 52
+            # requests, whose mailbox copies the first zone only: only the game's page has them
             return option_row(row) if row["option"] < MAILBOX_OPTIONS else None
         if SCREENS[row["screen"]] == "radial_menu":
             return wheel_row(row)
@@ -188,6 +195,9 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
                         "version": MAILBOX_VERSION, "zone_at": MAILBOX_ZONE_AT, "asked_at": MAILBOX_ASKED_AT,
                         "options": MAILBOX_OPTIONS, "wheel": MAILBOX_WHEEL, "screens_at": MAILBOX_SCREENS_AT,
                         "screens": {"hire_menu": SCREEN_HIRE_MENU}},
+            "hud_view": {"address": layout.address(HUD_VIEW), "size": HUD_VIEW_SIZE},
+            "hud_request": {"address": layout.address(HUD_REQUEST), "size": HUD_REQUEST_SIZE,
+                            "minimap": ELEMENT_IDS["minimap"], "exact": HUD_REQUEST_EXACT},
             "rows": rows}
 
 

@@ -71,17 +71,22 @@ def table_entry(values: dict, path: Path) -> dict | None:
         "patch_eur": release["patch_eur"], "patch_usa": release["patch_usa"],
         "patch_eur_xx": release["patch_eur_xx"], "patch_usa_xx": release["patch_usa_xx"],
         "shared": shared_name(release["app_cia"]),
-        "own_save": _own_save(values, path),
+        "own_save": _flag(values, path, "own_save"),
+        "moves_hunters": _flag(values, path, "moves_hunters"),
+        "legacy_hunters": _flag(values, path, "legacy_hunters"),
     }
 
 
-def _own_save(values: dict, path: Path) -> int:
+def _flag(values: dict, path: Path, key: str) -> int:
     """`own_save` (core/app/edition.py): the game plays on Heavenfall's own extdata, so the app's save copy brings a
-    hunter into it (app_saves.c); without it the copy goes into the title's save, as before."""
-    own = values.get("own_save", False)
-    if not isinstance(own, bool):
-        raise ValueError(f"{path}: own_save must be true or false")
-    return int(own)
+    hunter into it (app_saves.c); without it the copy goes into the title's save, as before. `moves_hunters`: the
+    edition's earlier versions played on MH4U's save, so the app moves their hunters into the own save after an
+    update (app_saves.c saves_move_in). `legacy_hunters`: the earlier save system's hunters (hfuserN) are the
+    edition's, moved by themselves (saves_legacy_move)."""
+    flag = values.get(key, False)
+    if not isinstance(flag, bool):
+        raise ValueError(f"{path}: {key} must be true or false")
+    return int(flag)
 
 
 def render(root: Path = ROOT) -> str:
@@ -105,7 +110,8 @@ def render(root: Path = ROOT) -> str:
     for row in rows:
         fields = ("slug", "name", "repository", "title_eur", "title_usa", "cia", "dsx", "patch_eur", "patch_usa",
                   "patch_eur_xx", "patch_usa_xx", "shared")
-        out.append("    {" + ", ".join(_c_string(row[f]) for f in fields) + f", {row['own_save']}" + "},")
+        flags = ", ".join(str(row[f]) for f in ("own_save", "moves_hunters", "legacy_hunters"))
+        out.append("    {" + ", ".join(_c_string(row[f]) for f in fields) + f", {flags}" + "},")
     out += ["};", "", "#endif", ""]
     return "\n".join(out)
 

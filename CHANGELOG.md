@@ -2,6 +2,34 @@
 
 What Heavenfall Beta gives you. The program's own changes are under "The program".
 
+## 0.3.3
+
+### Hunting
+- Urgent quests you join in another hunter's room count as cleared for you; Mod Settings > Gameplay can turn it off.
+- With Solo HP (beta), Dalamadur and Shah Dalamadur have even less health, as Gogmazios already had.
+
+### Android
+- The camera follows your finger or the right stick at once again; Controls > Camera can pick Better Camera.
+- Customize controls and HUD moves and sizes the minimap again, in the same place as HUD Layout.
+
+### Interface
+- Better Camera follows the C-Stick at once and stops with it; its Acceleration setting is gone.
+- Mod Settings' Lock-On has Icon Only: the face on top without L plus D-pad up, for ZR targeting.
+- Autotarget can follow the monster only sideways, leaving the camera's height to you.
+
+### Cheats
+- Cheats can make one gather or carve take everything a point has left.
+- Cheats can make Send to Item Box send every quest reward at once, Palico's too.
+
+### The program
+- Remove Heavenfall Beta for now keeps your Heavenfall Beta data to play MH4U; installing brings it back (emulator only).
+
+### Fixes
+- In Old 3DS mode, and on Android with HD textures, the quest list no longer flickers or vanishes.
+- Monster Hunter XX's Felyne gear, weapons and armor no longer sprout stray triangles when they move.
+- The update program no longer fails with a certificate error on PCs missing GitHub's certificates.
+- HUD Layout moves the minimap and the songs into every corner of a wide screen or phone.
+
 ## 0.3.2
 
 ### Hunting

@@ -514,6 +514,7 @@ static int done_page(int first) {
     HfView *v;
     int id, waits = app.status.save_restore[0] && saves_restore_flow(1) == SAVE_NOT_RUN;
     saves_legacy_move(0);   /* the full mod's earlier hunters move into Heavenfall's own save, or are told to wait */
+    saves_move_in(0);       /* an edition's earlier hunters (moves_hunters: none has it), or told to start the game */
     hf_text_fill(T(HT_DONE_READY), app_edition()->name, text, sizeof text);
     v = ui_begin();
     ui_reset(v, HF_SCREEN_MENU);

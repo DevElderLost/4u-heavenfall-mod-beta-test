@@ -14,6 +14,7 @@ from core.install.luma import mod_titles
 # The names of the emulators' user folders: Windows and macOS, then Linux.
 EMULATORS = ("Citra", "Azahar", "Lime3DS", "citra-emu", "azahar-emu", "lime3ds-emu")
 SETTINGS = "qt-config.ini"
+STORAGE = "Data%20Storage"          # qt-config.ini's section of the NAND and SD card folders
 # A portable emulator keeps its user folder, named so, beside its program (Azahar's `SetUserPath`).
 PORTABLE_USER = "user"
 # The emulators' programs: Windows' executables, Linux' binaries; an AppImage is any `<name>*.AppImage` of these names.
@@ -57,6 +58,40 @@ def settings_file(base: str | Path) -> Path:
             if settings is not None and base.parent == folder:
                 return settings / base.name / SETTINGS
     return inside
+
+
+def qt_string(value: str) -> str:
+    """A value of qt-config.ini as the emulator wrote it: maybe quoted, backslashes doubled."""
+    value = value.strip()
+    if len(value) >= 2 and value[0] == value[-1] == '"':
+        value = value[1:-1]
+    return value.replace("\\\\", "\\")
+
+
+def sd_folder(base: str | Path) -> Path:
+    """The virtual SD card folder of the emulator whose user folder is `base` (its saves, extdata and installed
+    titles): the `sdmc_directory` of its qt-config.ini when the player chose one (Configure > Storage: Use custom
+    storage on, the key's `\\default` false), else `sdmc` inside `base` (B382). Azahar and Citra write the folder they
+    use, `\\default` false, also without custom storage, and use it only with custom storage on: a settings file moved
+    with a portable emulator keeps naming the old place."""
+    base = Path(base)
+    try:
+        text = settings_file(base).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return base / "sdmc"
+    section, values = "", {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+        elif section == STORAGE and "=" in line:
+            key, value = line.split("=", 1)
+            values[key.strip()] = qt_string(value)
+    chosen = Path(values.get("sdmc_directory", "") or ".")
+    custom = values.get("use_custom_storage", "false").lower() == "true"
+    if custom and values.get("sdmc_directory\\default", "true").lower() == "false" and chosen.is_absolute():
+        return chosen
+    return base / "sdmc"
 
 
 class Target(NamedTuple):

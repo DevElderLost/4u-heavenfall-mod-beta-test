@@ -21,7 +21,9 @@ class Session:
     and address (their own relocations are in the layout); `version_words` are words in a hole of the player's
     version that the patcher knows the version's own place of: canonical address -> {version key: (the version's
     address, its original word there, the word written)}; `version_data` are words of our own data blocks that
-    some versions hold otherwise: canonical address -> {version key: the word}; `packs` are the run's pack images, by
+    some versions hold otherwise: canonical address -> {version key: the word}; `version_only` are words of code that
+    one version alone has (no canonical place): version key -> {its address: (its original word, the word written)};
+    `packs` are the run's pack images, by
     pack name: the blocks of a pack go there, not into the executable (code_space.Layout.place), and the rebase carries
     them as it carries the executable."""
     branches: dict[int, int] = field(default_factory=dict)
@@ -30,6 +32,7 @@ class Session:
     version_words: dict[int, dict[str, tuple[int, int, int]]] = field(default_factory=dict)
     version_data: dict[int, dict[str, int]] = field(default_factory=dict)
     version_copies: dict[int, int] = field(default_factory=dict)
+    version_only: dict[str, dict[int, tuple[int, int]]] = field(default_factory=dict)
     packs: dict[str, bytearray] = field(default_factory=dict)
 
 
@@ -70,6 +73,15 @@ def note_version_word(at: int, words: dict[str, tuple[int, int, int]]) -> None:
     session = _current.get()
     if session is not None:
         session.version_words[at] = dict(words)
+
+
+def note_version_only(version: str, at: int, old: int, new: int) -> None:
+    """The word at `at` of version `version`'s own executable, in code that version alone has (no map pairs it with
+    the canonical image: MH4G's own scenes), holds `old`: the rebase of that version checks it and writes `new`; the
+    rebase of any other version leaves the note alone."""
+    session = _current.get()
+    if session is not None:
+        session.version_only.setdefault(version, {})[at] = (old, new)
 
 
 def note_version_data(at: int, words: dict[str, int]) -> None:

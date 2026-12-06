@@ -109,9 +109,18 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Portlibs, and libctru 2.6 (the AM calls the launcher makes)
+        # The portlibs come with the repository (tools/build/installer_3ds/portlibs/: devkitPro's own packages with their
+        # signatures), each checked against its SHA-256 and installed from there: devkitPro's package server refuses
+        # GitHub's runners.
         shell: bash
+        working-directory: tools/build/installer_3ds/portlibs
         run: |
-          dkp-pacman -Sy --noconfirm 3ds-curl 3ds-mbedtls 3ds-zlib
+          printf '%s\n' \
+            "c3be375285e6656996b939d7d9c31d34641642c0ce7d50b041568e5ac022c644  3ds-zlib-1.3.1-1-any.pkg.tar.zst" \
+            "3c2e96eb4a92ce358abe3a1658700c68b6032bce753e37356cad54f236cea3dd  3ds-mbedtls-2.28.8-1-any.pkg.tar.zst" \
+            "5e8a639bd56e871c05c70363191d5d7a91e85ebf8e6dfe5f90c506c0ddeb8f2c  3ds-curl-8.4.0-1-any.pkg.tar.zst" \
+            | sha256sum -c -
+          dkp-pacman -U --noconfirm 3ds-zlib-1.3.1-1-any.pkg.tar.zst 3ds-mbedtls-2.28.8-1-any.pkg.tar.zst 3ds-curl-8.4.0-1-any.pkg.tar.zst
           dkp-pacman -Q libctru | grep -q ' 2\.6\.' || { echo "the launcher needs libctru 2.6:"; dkp-pacman -Q libctru; exit 1; }
 
       - name: Build the launcher (the .3dsx, and the .elf and romfs the CIA is packed from)

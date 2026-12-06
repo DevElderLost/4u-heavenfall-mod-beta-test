@@ -121,6 +121,18 @@ def load_zone(path: Path = SETTINGS_FILE) -> dict:
     return {"offset": zone["offset"], "magic": magic.encode("ascii"), "version": zone["version"]}
 
 
+def load_card_zone(path: Path = SETTINGS_FILE) -> dict:
+    """The curated place of a character's choices of options 53 on, in its own Guild Card: {"offset" (in the card),
+    "size", "magic" (4 bytes), "version"}."""
+    zone = _value(json.loads(Path(path).read_text(encoding="utf-8")), "card_zone")
+    magic = zone.get("magic") if isinstance(zone, dict) else None
+    if not isinstance(magic, str) or len(magic) != 4 or not magic.isascii():
+        raise ModSettingsError("mod_settings.json: card_zone's magic must be 4 ASCII characters")
+    if not all(isinstance(zone.get(key), int) and zone[key] > 0 for key in ("offset", "size", "version")):
+        raise ModSettingsError("mod_settings.json: card_zone needs a positive offset, size and version")
+    return {"offset": zone["offset"], "size": zone["size"], "magic": magic.encode("ascii"), "version": zone["version"]}
+
+
 def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None = None, aspect: bool = True,
                   wheel: bool = False, gated: Collection[str] = (), hud: Collection[str] = (),
                   credits: bool | None = None, launcher_rows: Mapping[str, int] | None = None) -> dict:

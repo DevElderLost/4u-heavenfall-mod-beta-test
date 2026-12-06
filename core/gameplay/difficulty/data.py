@@ -2,10 +2,11 @@
 curated/difficulty.json, checked, and the floor table of generated/difficulty_floor.json, packed into the block the
 engine reads at run time (`difficulty_data`; its C twin holds the same layout and none of the numbers).
 
-Block (little endian, DATA_SIZE bytes): magic u32 | mode u8 | option u8 | gogmazios_map u8 | floor_count u8 |
-gogmazios_species u16 | guild_low_max u8 | guild_high_max u8 | star_rank[12] u8 | off_ranges[4][2] u16 | k[3] f32 |
-gogmazios_k f32 | health[3][4] f32 | parts[3][4] f32 | damage[3][4] f32 | floor[FLOOR_MAX] (quest u16, species u16,
-factor f32), sorted by (quest, species).
+Block (little endian, DATA_SIZE bytes): magic u32 | mode u8 | option u8 | exception_count u8 | floor_count u8 |
+guild_low_max u8 | guild_high_max u8 | reserved[2] | star_rank[12] u8 | off_ranges[4][2] u16 | k[3] f32 |
+exceptions[EXCEPTIONS_MAX] (species[2] u16, NO_SPECIES: unused; map u8; 3 bytes of padding; k f32) |
+health[3][4] f32 | parts[3][4] f32 | damage[3][4] f32 | floor[FLOOR_MAX] (quest u16, species u16, factor f32), sorted
+by (quest, species).
 """
 
 import json
@@ -23,13 +24,17 @@ HUNTERS = 4                 # n = 1..4
 STARS = 12                  # a quest's stars 0..11
 OFF_RANGES = 4
 FLOOR_MAX = 128             # entries of the floor table in the block (raise it here and in the C together)
-HEADER_SIZE = 200
+EXCEPTIONS_MAX = 4          # entries of `species_k` in the block (raise it here and in the C together)
+EXCEPTION_SPECIES = 2       # species one entry lists: a monster's head and tail (raise it here and in the C together)
+EXCEPTION_FORMAT = f"<{EXCEPTION_SPECIES}HB3xf"         # species[] u16, map u8 and 3 bytes of padding, k f32
+NO_SPECIES = 0xFFFF         # an unused species of an entry (the quest files' ids are bytes)
+HEADER_SIZE = 244
 DATA_SIZE = HEADER_SIZE + 8 * FLOOR_MAX
 
 # Offsets inside the block
-OFF_MAGIC, OFF_MODE, OFF_OPTION, OFF_GOGMAZIOS_MAP, OFF_FLOOR_COUNT = 0, 4, 5, 6, 7
-OFF_GOGMAZIOS_SPECIES, OFF_GUILD_LOW_MAX, OFF_GUILD_HIGH_MAX, OFF_STAR_RANK = 8, 10, 11, 12
-OFF_OFF_RANGES, OFF_K, OFF_GOGMAZIOS_K, OFF_HEALTH, OFF_PARTS, OFF_DAMAGE, OFF_FLOOR = 24, 40, 52, 56, 104, 152, 200
+OFF_MAGIC, OFF_MODE, OFF_OPTION, OFF_EXCEPTION_COUNT, OFF_FLOOR_COUNT = 0, 4, 5, 6, 7
+OFF_GUILD_LOW_MAX, OFF_GUILD_HIGH_MAX, OFF_RESERVED, OFF_STAR_RANK = 8, 9, 10, 12
+OFF_OFF_RANGES, OFF_K, OFF_EXCEPTIONS, OFF_HEALTH, OFF_PARTS, OFF_DAMAGE, OFF_FLOOR = 24, 40, 52, 100, 148, 196, 244
 
 TUNING_FILE = CURATED_DIR / "difficulty.json"
 FLOOR_FILE = GENERATED_DIR / "difficulty_floor.json"
@@ -47,12 +52,37 @@ def _numbers(tuning: dict, key: str, count: int, low: float, high: float) -> Non
         _fail(key, f"{count} numbers above {low} and up to {high}")
 
 
+def _exceptions(entries) -> None:
+    """`species_k`: up to EXCEPTIONS_MAX entries (name, species, map, k), each species in one entry only."""
+    def number(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+    def whole(v, high: int) -> bool:
+        return isinstance(v, int) and not isinstance(v, bool) and 0 <= v <= high
+
+    what = (f"up to {EXCEPTIONS_MAX} entries of name, species (1 to {EXCEPTION_SPECIES} different u16 ids, each in one "
+            "entry only), map (u8) and k (above 0, up to 2)")
+    if not (isinstance(entries, list) and len(entries) <= EXCEPTIONS_MAX
+            and all(isinstance(e, dict) and set(e) == {"name", "species", "map", "k"} for e in entries)):
+        _fail("species_k", what)
+    seen: list[int] = []
+    for e in entries:
+        species = e["species"]
+        if not (isinstance(e["name"], str) and e["name"] and isinstance(species, list)
+                and 1 <= len(species) <= EXCEPTION_SPECIES and all(whole(s, NO_SPECIES - 1) for s in species)
+                and whole(e["map"], 0xFF) and number(e["k"]) and 0 < e["k"] <= 2):
+            _fail("species_k", what)
+        seen += species
+    if len(seen) != len(set(seen)):
+        _fail("species_k", what)
+
+
 def load_tuning() -> dict:
     """curated/difficulty.json as {key: value}, checked (a ValueError names the key): `caravan_windows` comes with
     integer keys and (first, last) tuples, `star_ranks` and `left_out_quests` as tuples."""
     raw = json.loads(TUNING_FILE.read_text(encoding="utf-8"))
     tuning = {key: entry["value"] for key, entry in raw.items() if key != "description"}
-    for key in ("k", "gogmazios", "floor", "caravan_windows", "caravan_health", "addition", "hunters_factor",
+    for key in ("k", "species_k", "floor", "caravan_windows", "caravan_health", "addition", "hunters_factor",
                 "damage_one", "damage_group", "parts_share", "guild_bands", "star_ranks", "left_out_quests"):
         if key not in tuning:
             _fail(key, "missing")
@@ -64,10 +94,7 @@ def load_tuning() -> dict:
     share = tuning["parts_share"]
     if not (isinstance(share, (int, float)) and 0 <= share <= 1):
         _fail("parts_share", "a number from 0 to 1")
-    gog = tuning["gogmazios"]
-    if not (set(gog) == {"species", "map", "k"} and 0 <= gog["species"] <= 0xFFFF and 0 <= gog["map"] <= 0xFF
-            and 0 < gog["k"] <= 2):
-        _fail("gogmazios", "species (u16), map (u8) and k (above 0, up to 2)")
+    _exceptions(tuning["species_k"])
     floor = tuning["floor"]
     if not (set(floor) == {"factor", "slack"} and floor["factor"] >= 1 and isinstance(floor["slack"], int)
             and floor["slack"] >= 0):
@@ -146,15 +173,19 @@ def pack_data(mode: int, option: int | None = None) -> bytes:
     floor = floor_entries()
     if len(floor) > FLOOR_MAX:
         raise ValueError(f"the floor table has {len(floor)} entries, the block holds {FLOOR_MAX} (data.FLOOR_MAX)")
-    gog, bands = tuning["gogmazios"], tuning["guild_bands"]
+    exceptions, bands = tuning["species_k"], tuning["guild_bands"]
     ranges = list(tuning["left_out_quests"]) + [(0xFFFF, 0)] * (OFF_RANGES - len(tuning["left_out_quests"]))
     out = bytearray(DATA_SIZE)
-    struct.pack_into("<IBBBBHBB", out, 0, MAGIC, mode, NO_OPTION if option is None else option, gog["map"],
-                     len(floor), gog["species"], bands["low_max"], bands["high_max"])
+    struct.pack_into("<IBBBBBB", out, 0, MAGIC, mode, NO_OPTION if option is None else option, len(exceptions),
+                     len(floor), bands["low_max"], bands["high_max"])
     struct.pack_into(f"<{STARS}B", out, OFF_STAR_RANK, *star_ranks(tuning))
     struct.pack_into(f"<{2 * OFF_RANGES}H", out, OFF_OFF_RANGES, *(v for pair in ranges for v in pair))
     struct.pack_into(f"<{RANKS}f", out, OFF_K, *tuning["k"])
-    struct.pack_into("<f", out, OFF_GOGMAZIOS_K, gog["k"])
+    for i in range(EXCEPTIONS_MAX):
+        entry = exceptions[i] if i < len(exceptions) else {"species": [], "map": 0, "k": 0.0}
+        species = entry["species"] + [NO_SPECIES] * (EXCEPTION_SPECIES - len(entry["species"]))
+        struct.pack_into(EXCEPTION_FORMAT, out, OFF_EXCEPTIONS + struct.calcsize(EXCEPTION_FORMAT) * i, *species,
+                         entry["map"], entry["k"])
     for offset, table in ((OFF_HEALTH, health_multipliers(tuning)), (OFF_PARTS, parts_multipliers(tuning)),
                           (OFF_DAMAGE, damage_multipliers(tuning))):
         struct.pack_into(f"<{RANKS * HUNTERS}f", out, offset, *(v for row in table for v in row))

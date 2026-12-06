@@ -9,14 +9,14 @@ Heavenfall Beta plays on MH4U's own save, so your hunters are already in it. A h
 Citra, Azahar or Lime3DS on Windows, Linux or macOS, and Azahar on Android.
 
 1. Play your hunter in Heavenfall Beta and save it.
-2. Uninstall the mod: **Uninstall** on the program's Install page. On Android, delete the mod's folder from `load/mods/` as [the Android page](install/android.md) installs it.
+2. Press **Remove Heavenfall Beta for now** on the program's Install page, with the emulator closed. It keeps what only Heavenfall Beta has (the Layered Gear you bought, the new materials, Mod Settings, the Jukebox) in a folder of its own, `kept` in the program's folder in your home, and removes the mod. On Android, delete the mod's folder from `load/mods/` as [the Android page](install/android.md) installs it.
 3. Start Monster Hunter 4 Ultimate as it was: your hunters are there.
 
-To come back, install the mod again.
+To come back, install the mod again. The program puts back what it kept if MH4U's save lost it (when its save data was deleted, for example), and the game joins it to your hunter when it loads it. The Heavenfall app for Android plays Heavenfall Beta only: to play MH4U without the mod on a phone, use Azahar.
 
 ## On a 3DS
 
-Heavenfall Beta is a game of its own there, with its own save. The Heavenfall Launcher's **More** has **MH4U saves**:
+Heavenfall Beta is a game of its own there, with its own save, so nothing needs removing: start the original MH4U from the HOME Menu, or with **Play the original MH4U** on the Heavenfall Launcher. To play the same hunter in both, the Heavenfall Launcher's **More** has **MH4U saves**:
 
 - **Take my save to MH4U** puts a hunter of Heavenfall Beta into your original Monster Hunter 4 Ultimate (cartridge or digital copy). It shows both saves' hunters and play time first, and warns when you would go back in time. Then start the original game.
 - **Bring my MH4U save** goes the other way, for the whole save: it replaces all three of Heavenfall Beta's hunters and its system files with your original game's save. It does not choose a slot. It asks first, and names the backup folder on the SD card.

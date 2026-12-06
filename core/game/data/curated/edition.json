@@ -1,5 +1,5 @@
 {
-  "description": "Which product this checkout builds (core/app/edition.py): Heavenfall Beta, the single-screen module of Heavenfall. Its names in the program and the Windows build, its pages and platforms, whether MH XX is optional, the developer tools' language, the preferences folder, the mod folder's marker, the GitHub repository its releases are published in, the name of its updater, and the names it used before (none).",
+  "description": "Which product this checkout builds (core/app/edition.py): Heavenfall Beta, the single-screen module of Heavenfall. Its names in the program and the Windows build, its pages and platforms, whether MH XX is optional, the id reserved for an application of its own on MH4G (mh4g_own_title; the game plays on MH4U's and MH4G's own saves), the developer tools' language, the preferences folder, the mod folder's marker, the GitHub repository its releases are published in, the name of its updater, and the names it used before (none).",
   "name": "Heavenfall Beta",
   "window_title": "Heavenfall Beta: Monster Hunter 4 Ultimate on one screen",
   "app_name": "HeavenfallBeta",
@@ -17,6 +17,7 @@
   "legacy_markers": [],
   "legacy_build_markers": [],
   "xx_optional": true,
+  "mh4g_own_title": "0004000006969600",
   "console_title": {
     "title_ids": {"eur": "0004000006969300", "usa": "0004000006969400"},
     "short_name": "Heavenfall Beta",

@@ -66,6 +66,7 @@ from core.game.executable.output import remove_exefs, write_exefs
 from core.game.executable.player_code import open_code
 from core.game.executable.rebase import feature_gaps
 from core.save.beta_sidecar import patch_beta_sidecar, supports_beta_sidecar
+from core.save.launcher_files import patch_launcher_files
 from core.interface.single_screen.executable.single_screen import patch_single_screen, supports_single_screen
 from core.game.executable.versions import VersionMap
 from core.gameplay.meownster_scrap.meownster_scrap import patch_meownster_scrap
@@ -294,14 +295,14 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     (game/executable/port_manifest.py); like a title it has the Cheats group behind the flag file, whatever the
     settings' switch. `rows_left_out`: options (keys of the START menu's page) the mod leaves out whole: no row, no hook
     (the app of a recompiled game has its own frame rate, bloom and 3D settings). `android`: the mod is Heavenfall for
-    Android's: the game reads the app's options file once a launch through the sidecars, which turns Layered Gear, its
-    looks by rank, the Rare Materials Exchange, the Jukebox, its MH XX songs and the quality-of-life module off and the
-    intro skip on without another build. `probe`: a
-    developer probe's own patch, after the mod's (Probe). A module whose switch is off in `settings` has every field
-    of it at the game's own value (presets.apply_modules) and no row in the START menu's page. Layered Gear's new items
-    are defined in every run, its module on or off, so the executable is written even with every module off. `keep`:
-    names of a module that is off which the mod keeps all the same (Heavenfall for Android's two-screen mod keeps the
-    lock-on: `curated/android_settings.json`, `keep`)."""
+    Android's: the game reads the app's options file once a launch (save/launcher_files.py), which turns Layered Gear,
+    its looks by rank, the Rare Materials Exchange, the Jukebox, its MH XX songs and the quality-of-life module off and
+    the intro skip on without another build.
+    `probe`: a developer probe's own patch, after the mod's (Probe). A module whose switch is off in `settings` has
+    every field of it at the game's own value (presets.apply_modules) and no row in the START menu's page. Layered
+    Gear's new items are defined in every run, its module on or off, so the executable is written even with every
+    module off. `keep`: names of a module that is off which the mod keeps all the same (Heavenfall for Android's
+    two-screen mod keeps the lock-on: `curated/android_settings.json`, `keep`)."""
     if console:
         raise ValueError("Heavenfall Beta makes no Luma3DS mod; its form for a real 3DS is an installed title")
     # The three modules (gui_presets.json install.modules): one that is off leaves the game as it is in all it holds.
@@ -333,13 +334,15 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
     # every mod carries them, with the Settings values as the defaults of a character with no choice. The page needs the
     # executable's extension (the exheader)
     in_menu = player.exheader is not None and supports_mod_options(code)
-    # the save's sidecars (below), whose code also reads the launcher's cheats flag
+    # the save's sidecars (below)
     with_sidecar = player.exheader is not None and supports_beta_sidecar(code)
+    # the launcher's files' reader (save/launcher_files.py: the cheats flag, the app's options) is in the extension
+    readers = player.exheader is not None
     # A 3DS title has the Cheats group behind that flag (More > Cheats turns it on and off without a new title), never
     # by the settings' switch, which is the emulator's. So has a build
     # for a recompiled game (Heavenfall for Android: its app writes the flag file before each start)
     gated_build = title_build or port
-    cheats_gate = gated_build and with_sidecar
+    cheats_gate = gated_build and readers
     shown = replace(settings, cheats_enabled=False) if gated_build else settings
     # (the row Kick (SELECT) only with Select's kick, part of the single-screen module)
     menu_options = [key for key in available_options(code, shown, title_build, cheats_gate=cheats_gate)
@@ -394,11 +397,11 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                                            or "skip_monster_intro" in menu_options)
                     and supports_select_kick(code))
     # Heavenfall for Android's switches: the START
-    # menu's frame reads the app's options file through the sidecars; the features it turns off or on read its answer
-    # (Layered Gear with what is its: the XX trades, the Meownster scraps, the looks by rank, the Rare Materials
+    # menu's frame reads the app's options file (save/launcher_files.py); the features it turns off or on read its
+    # answer (Layered Gear with what is its: the XX trades, the Meownster scraps, the looks by rank, the Rare Materials
     # Exchange; the Jukebox and its MH XX songs; the quality-of-life module's rows, the item wheel and Change
     # Appearance's L; the intro skip)
-    launcher = android and with_sidecar and in_menu
+    launcher = android and readers and in_menu
     # a new character starts at the arrival in Val Habar, without the prologue on the sand ship: the Caravaneer's
     # first talk, the registration and the caravan's tutorial stay the game's (gameplay/new_game_skip/new_game_skip.py;
     # gui_presets.json install.intro_skip_stop). An Android build has it always, with the quality-of-life module:
@@ -553,6 +556,8 @@ def run(game: Path, output_dir: Path, settings: Settings, progress: Callable | N
                 patched = jukebox.patch_executable(patched, jukebox_plan, launcher=launcher)
             if with_sidecar:    # after the layered store's and the Jukebox's card hooks: it splits what they wrote
                 patched = patch_beta_sidecar(patched)
+            if cheats_gate or launcher:     # what mod_options.c's gate and the launcher's options ask
+                patched = patch_launcher_files(patched)
             if damage:     # after the target face: its loader and freer hooks go on to the face's
                 patched = patch_damage_numbers(patched)
             if horn:        # the quest's hooks it shares with Damage Numbers: whichever comes first places them

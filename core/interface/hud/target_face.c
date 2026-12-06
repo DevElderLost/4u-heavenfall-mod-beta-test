@@ -36,7 +36,7 @@
  * FACE_DEBUG (research/probes/hud_probe.py --face-debug) also writes a snapshot every frame into the variable
  * face_dump (.bss), read with tools/inspect/citra_state.py --face-dump.
  *
- * The same frame hides the target switch's glyph (hint(), below) while the lock-on is off.
+ * The same frame hides the target switch's glyph (hint(), below) while the lock-on's switch is not there (No, Icon Only).
  *
  * Build: tools/build/build_code_space.py (arm-none-eabi-gcc, linked with target_face.ld where it places
  * the block).
@@ -62,8 +62,9 @@ struct params {
 };
 extern const struct params face_params; /* the face_params block, filled by code_patch.py */
 
-extern const u32 mod_options_state[];   /* interface/mod_settings/mod_options.c */
-#define HIDE_FACE mod_options_state[21] /* its hide_face (byte 84): the START menu's lock-on is off */
+extern const u8 mod_options_state[];    /* interface/mod_settings/mod_options.c */
+#define HIDE_FACE mod_options_state[84] /* its hide_face: the START menu's Lock-On is No */
+#define HIDE_HINT mod_options_state[85] /* its hide_hint: Lock-On is not Yes (No, or Icon Only: no L + D-pad up) */
 
 /* Compiled as Thumb (game/executable/blocks.py): game functions are ARM code at absolute addresses, so they are
  * called through a register (long_call: ldr + blx), which switches to ARM. */
@@ -288,8 +289,9 @@ __attribute__((noinline)) static void update(void)
 }
 
 /* The target switch's glyph in the item selector's L bar (interface/hud/hint.py), a sprite of the file drawn whatever
- * the START menu says: hidden while the lock-on is off (hide_face), shown again (the file's own state) when it is on. The
- * bar's group is the fourth of ui205's binder; nothing is written unless it is the bar and has the glyph. */
+ * the START menu says: hidden while the switch is not there (hide_hint: Lock-On No or Icon Only), shown again (the file's
+ * own state) with Yes. The bar's group is the fourth of ui205's binder; nothing is written unless it is the bar and has
+ * the glyph. */
 __attribute__((noinline)) static void hint(void)
 {
     u32 group = SELECTOR[3];
@@ -298,7 +300,7 @@ __attribute__((noinline)) static void hint(void)
     u32 pane = find(group, HINT_GLYPH), data = pane ? W(pane, 8) : 0;
     if (!data)
         return;
-    int shown = (W(data, 0x58) & 0x80) != 0, want = !HIDE_FACE;
+    int shown = (W(data, 0x58) & 0x80) != 0, want = !HIDE_HINT;
     if (shown == want)
         return;
     W(data, 0x58) = want ? W(data, 0x58) | 0x80u : W(data, 0x58) & ~0x80u;
