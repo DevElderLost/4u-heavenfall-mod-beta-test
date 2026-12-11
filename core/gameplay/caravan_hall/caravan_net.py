@@ -39,8 +39,9 @@ STORY = 0x04                        # story cutscenes together (gameplay/story_c
 # own send like any other, with a longer message
 QUEST_FILTERS: list[tuple[int, int, int]] = [(EXPEDITION_FIRST, EXPEDITION_LAST, SEAMLESS)]
 
-# caravan_net.c PART_*: what else the build has (PART_STORY: story cutscenes together, patched after this block)
-PART_CARAVAN, PART_SEAMLESS, PART_LAYERED, PART_STORY = 0x01, 0x02, 0x04, 0x08
+# caravan_net.c PART_*: what else the build has (PART_STORY: story cutscenes together, patched after this block;
+# PART_EXPEDITIONS: the Hall's list takes the posted expeditions' quests, so SEAMLESS waits for a list holding them)
+PART_CARAVAN, PART_SEAMLESS, PART_LAYERED, PART_STORY, PART_EXPEDITIONS = 0x01, 0x02, 0x04, 0x08, 0x10
 
 NET_SEND = 0xBB4A44                 # FUN_00bb4a44(net, buffer, size, dest, flags, channel)
 # The Quest Board's sends that can carry the sender's own record: kind 4 (the hello's answer), 6 (post), 7 (cancel), 8
@@ -137,11 +138,14 @@ def net_data(parts: int, list_room: int, filters: list[tuple[int, int, int]] | N
     return out
 
 
-def patch_caravan_net(code: bytes, layout: Layout | None = None, caravan: bool = True, story: bool = False) -> bytes:
+def patch_caravan_net(code: bytes, layout: Layout | None = None, caravan: bool = True, story: bool = False,
+                      expeditions: bool = False) -> bytes:
     """`code` (the update's executable, extended, after Layered Gear, Mod Settings and the Caravan's quests in the Hall)
     with the Caravan's network part. `caravan`: the build has the Caravan's quests in the Hall (caravan_hall_data
     placed); `story`: story cutscenes together come next (gameplay/story_cutscenes/story_cutscenes.py: this block
-    announces their bit); Multijugador total and Layered Gear are found at their hooks."""
+    announces their bit); `expeditions`: the build posts the Everwood's expeditions as quests (caravan_hall_data placed
+    with them: SEAMLESS is announced only while the quest list holds them, B589); Multijugador total and Layered Gear
+    are found at their hooks."""
     layout = layout or load_layout()
     if not supports_caravan_net(code, layout):
         raise CodeSpaceError("the Caravan's network part: a Quest Board send, the board's frame, a ticket's send or "
@@ -150,7 +154,7 @@ def patch_caravan_net(code: bytes, layout: Layout | None = None, caravan: bool =
     out = bytearray(code)
     layered, seamless = _layered(code, layout), _seamless(code, layout)
     parts = (PART_CARAVAN if caravan else 0) | (PART_SEAMLESS if seamless else 0) | (PART_LAYERED if layered else 0) \
-        | (PART_STORY if story else 0)
+        | (PART_STORY if story else 0) | (PART_EXPEDITIONS if expeditions else 0)
     save_base.place(out, layout)        # the hunter id of the message: the save's own cards (save_layout.h)
     layout.place(out, BLOCK)
     layout.place(out, DATA, net_data(parts, len(layout.block(CARAVAN_LIST).data) // 2))

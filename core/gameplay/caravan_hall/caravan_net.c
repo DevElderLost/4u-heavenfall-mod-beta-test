@@ -57,6 +57,8 @@
 #define PART_LAYERED 0x04u          /* Layered Gear: its hooks at 0x2466D4 and 0x2497F0 */
 #define PART_STORY 0x08u            /* story cutscenes together (gameplay/story_cutscenes/: its hook at 0x2497F0 goes on
                                        to this block's) */
+#define PART_EXPEDITIONS 0x10u      /* the Hall's list takes the posted expeditions' quests (caravan_hall_data is placed
+                                       with them): SEAMLESS waits for a list holding them (B589) */
 
 /* sGameControl (game_control) */
 #define GAME_MODE 0x2B              /* 2: a town scene */
@@ -169,7 +171,7 @@ struct caravan_net_state {          /* the variable caravan_net_state */
     struct caravan_net_peer peer[MEMBERS];
     u8 bits;                        /* our bits, as the tick last worked them out (and announced them) */
     u8 owed;                        /* a bit per member: it lacks our filtered record (the tick sends it) */
-    u8 listed;                      /* the quest list `table` holds the Caravan's quests */
+    u8 listed;                      /* the bits of the quests the list `table` holds (caravan_net_quest_bits) */
     u8 pad;
     const u16 *table;               /* the quest list last scanned */
 };
@@ -308,9 +310,10 @@ static int row_on(u32 id)
     return id == NO_OPTION || mod_option_count((int)id) == 0 || mod_option_value((int)id) != 0;
 }
 
-/* The quest holder's list holds the Caravan's quests (the combined list in the Hall, the Caravan's own in a village):
-   a quest of id 1 to caravan_last. Scanned again only when the holder's list changes. */
-static int listed(void)
+/* The bits of the quests the holder's list holds (caravan_net_quest_bits of each): VISIBLE with the Caravan's (the
+   combined list in the Hall, the Caravan's own in a village), SEAMLESS with the posted expeditions' (the Hall's list
+   loaded with Multijugador total on, a village's). Scanned again only when the holder's list changes. */
+static u32 listed(void)
 {
     const struct caravan_net_data *d = &caravan_net_data;
     struct caravan_net_state *s = &caravan_net_state;
@@ -325,10 +328,7 @@ static int listed(void)
     s->table = table;
     s->listed = 0;
     for (u32 k = 0; table != 0 && k < d->list_room && table[k] != 0; k++)
-        if (table[k] <= d->caravan_last) {
-            s->listed = 1;
-            break;
-        }
+        s->listed |= (u8)caravan_net_quest_bits(table[k]);
     return s->listed;
 }
 
@@ -386,9 +386,11 @@ static u32 local_bits(void)
     if (game == 0 || game[GAME_MODE] != MODE_TOWN)
         return caravan_net_state.bits;
     seamless = part(PART_SEAMLESS) && row_on(seamless_coop_data.option);
-    if (seamless)
+    /* a build posting expeditions: only while our list holds their quests (the row turned on in the Hall keeps the list
+       loaded without them until the next load; a post of one would be a quest the list lacks: B589) */
+    if (seamless && (!part(PART_EXPEDITIONS) || (listed() & CARAVAN_NET_SEAMLESS)))
         bits |= CARAVAN_NET_SEAMLESS;
-    if (part(PART_CARAVAN) && (seamless || row_on(caravan_hall_data.option)) && listed())
+    if (part(PART_CARAVAN) && (seamless || row_on(caravan_hall_data.option)) && (listed() & CARAVAN_NET_VISIBLE))
         bits |= CARAVAN_NET_VISIBLE;
     if (part(PART_STORY) && (seamless || (part(PART_CARAVAN) && row_on(caravan_hall_data.option))))
         bits |= CARAVAN_NET_STORY;

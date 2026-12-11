@@ -76,6 +76,7 @@ INSTALLED_CONTENT = ".app"             # the update an emulator installed: a bar
 # How the game and its update reach the port's game folder (the player's choice): LINK hard links them where the disk
 # allows (a copy where it does not), COPY always copies them
 LINK, COPY = "link", "copy"
+HEAD_BYTES = 0x10000                   # the first bytes compared to tell a copy of a file from another of its size
 
 # The bar's stages (gui/progress.py), in order; "download" only when the folder has no program yet
 STAGES = ("start", "download", "rom", "quests", "write", "install", "done")
@@ -770,6 +771,29 @@ def relative(port: Path, path: Path) -> str:
     return path.relative_to(port).as_posix()
 
 
+def already(source: Path, dest: Path) -> bool:
+    """`dest` is `source` already: the same file (a hard link), or a separate copy of it (the same size and time, as
+    link_or_copy leaves one, and the same first bytes: two dumps of the same size differ in their headers)."""
+    try:
+        if os.path.samefile(source, dest):
+            return True
+        a, b = source.stat(), dest.stat()
+        if a.st_size != b.st_size or int(a.st_mtime) != int(b.st_mtime):
+            return False
+        with open(source, "rb") as one, open(dest, "rb") as other:
+            return one.read(HEAD_BYTES) == other.read(HEAD_BYTES)
+    except OSError:
+        return False
+
+
+def players_own(port: Path, pairs: Iterable[tuple[Path, Path]], made: Iterable[str]) -> list[Path]:
+    """The destinations of `pairs` holding a file this installer did not make (not among `made`, the record's paths)
+    that is not its source already: the player's own, which a link or a copy would replace (B590)."""
+    made = set(made)
+    return [dest for source, dest in pairs
+            if dest.exists() and relative(port, dest) not in made and not already(source, dest)]
+
+
 def remove_made(port: Path, paths: Iterable[str]) -> None:
     """The files of `paths` (from the record) taken out of the port's game folder, with the folders that empties. A path
     that leaves the game folder, or a file that is gone, is skipped: the record is data of the player's disk."""
@@ -836,6 +860,10 @@ def install(request: PortRequest, report, *, launcher: Callable[[Path, list[str]
         raise PcPortError(f"{request.port / GAME_FOLDER} already holds another game file ({others[0]}): remove it, the "
                           f"port takes the first one it finds")
     game_pairs, pack_pairs = game_files(request), pack_files(request)
+    if own := players_own(request.port, game_pairs, earlier.game):
+        raise PcPortError(f"{request.port / GAME_FOLDER} already holds a file named {own[0].name} that this installer "
+                          f"did not put there: move it elsewhere, or choose that file")
+    own_pictures = set(players_own(request.port, pack_pairs, earlier.pack))
     copy = request.files == COPY
     check_space(pack_pairs + ([] if copy else game_pairs), request.port, game_pairs if copy else [])
 
@@ -873,6 +901,9 @@ def install(request: PortRequest, report, *, launcher: Callable[[Path, list[str]
     if request.pack is not None:        # (no pack chosen: the earlier copy and its record stay as they are)
         record.pack = []
     for done, (source, dest) in enumerate(pack_pairs):
+        if dest in own_pictures:        # the player's own picture under a name of the pack's: left as it is (B590)
+            report.progress(done + 1, len(pack_pairs))
+            continue
         ours = not dest.exists() or relative(request.port, dest) in earlier.pack
         if link_or_copy(source, dest, link):
             outcome.linked += 1

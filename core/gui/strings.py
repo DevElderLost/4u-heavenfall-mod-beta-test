@@ -322,6 +322,12 @@ INSTALL_ERRORS = [
      r"finds",
      T("{folder} ya tiene otro archivo de juego ({name}): quítalo, el port usa el primero que encuentra",
        "{folder} already holds another game file ({name}): remove it, the port takes the first one it finds")),
+    (r"(?P<folder>.+) already holds a file named (?P<name>.+) that this installer did not put there: move it "
+     r"elsewhere, or choose that file",
+     T("{folder} ya tiene un archivo llamado {name} que este instalador no puso: muévelo a otro sitio, o elige ese "
+       "archivo",
+       "{folder} already holds a file named {name} that this installer did not put there: move it elsewhere, or "
+       "choose that file")),
     (r"(?P<folder>.+) needs (?P<need>\d+) MB free for copies of your game files and has (?P<free>\d+) MB: put the "
      r"port on the disk of your game files, or free some space",
      T("{folder} necesita {need} MB libres para las copias de tus archivos del juego y tiene {free} MB: pon el port en "
