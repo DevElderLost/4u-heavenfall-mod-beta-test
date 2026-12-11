@@ -95,6 +95,19 @@ const TEXTS = {
       + "se muestra la tuya.",
     deckUntested: "Estos pasos aún no se han probado en una Steam Deck real. Si algo no coincide, avisa y adjunta los "
       + "datos técnicos.",
+    lettersTitle: "5. Pack de texturas HD (opcional)",
+    lettersHelp: "Con un pack de texturas HD hecho para la actualización del juego, las letras del mod se quedan en "
+      + "resolución normal. Elige la imagen de las letras de tu pack, <code>{source}</code>, y esta página crea con "
+      + "ella la del mod. Si tu pack ya tiene <code>{target}</code>, no necesita nada.",
+    chooseLetters: "Elegir la imagen de las letras",
+    lettersNeedGame: "Elige primero tu juego (paso 1).",
+    lettersMaking: "Creando las letras del mod…",
+    lettersGood: "✓ Letras del mod listas: {name}",
+    lettersBadName: "✗ Esa no es la imagen de las letras: su nombre empieza por {source}.",
+    lettersBadGame: "✗ Este juego no tiene actualización: su pack no necesita esto.",
+    lettersBadPicture: "✗ No se pudo leer esa imagen.",
+    lettersPlace: "Ponla en la carpeta de tu pack, <code>load/textures/{title}</code>, dentro de la carpeta de usuario "
+      + "del emulador, y vuelve a abrir el juego.",
     diagnostics: "Datos técnicos",
     diagnosticsHelp: "Si algo falla, copia esto en tu aviso de error.",
     windows: "En Windows es más cómodo el programa: instala el mod en el emulador por ti y lo quita con un botón.",
@@ -196,6 +209,19 @@ const TEXTS = {
       + "you choose your game.",
     deckUntested: "These steps haven't been tried on a real Steam Deck yet. If something doesn't match, please report "
       + "it with the technical details.",
+    lettersTitle: "5. HD texture pack (optional)",
+    lettersHelp: "With an HD texture pack made for the game's update, the mod's letters stay at normal resolution. "
+      + "Choose your pack's picture of the letters, <code>{source}</code>, and this page makes the mod's from it. If "
+      + "your pack already has <code>{target}</code>, it needs nothing.",
+    chooseLetters: "Choose the letters picture",
+    lettersNeedGame: "Choose your game first (step 1).",
+    lettersMaking: "Making the mod's letters…",
+    lettersGood: "✓ The mod's letters are ready: {name}",
+    lettersBadName: "✗ That is not the letters picture: its name starts with {source}.",
+    lettersBadGame: "✗ This game has no update: its pack needs nothing here.",
+    lettersBadPicture: "✗ That picture could not be read.",
+    lettersPlace: "Put it in your pack's folder, <code>load/textures/{title}</code>, in the emulator's user folder, "
+      + "and open the game again.",
     diagnostics: "Technical details",
     diagnosticsHelp: "If something goes wrong, copy this into your bug report.",
     windows: "On Windows the program is easier: it installs the mod into the emulator for you and removes it with one "
@@ -211,6 +237,11 @@ const TEXTS = {
 const EUR_TITLE = "0004000000126100";
 const USA_TITLE = "0004000000126300";
 const STAGE_TEXTS = { rom: "stageRom", write: "stageWrite", zip: "stageZip" };
+// The font page's pictures (core/game/data/generated/font_update_cells.json, old naming): a pack made on the update
+// has the first; the mod's letters are the second
+const LETTERS_SOURCE = "tex1_1024x1024_7322E3DF41DCAD98_11.png";
+const LETTERS_TARGET = "tex1_1024x1024_4C512887312E1BC2_11.png";
+const LETTERS_REASONS = { name: "lettersBadName", game: "lettersBadGame", picture: "lettersBadPicture" };
 const SAVED_OPTIONS = "heavenfall-beta-options";
 const SAVED_LANGUAGE = "heavenfall-beta-language";
 const SAVED_GAME_LANGUAGE = "heavenfall-beta-game-language";      // Monster Hunter 4G's: "eng" or "jpn"
@@ -234,6 +265,7 @@ const page = {
   hidden: 0,              // times the page was hidden during the last build (a phone's browser may pause it)
   downloadUrl: null,
   failure: null,
+  letters: null,          // an HD pack's picture of the update's letters: {file, result, url}
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -252,6 +284,7 @@ function setState(state) {
   $("#game").disabled = state === "building";
   $("#xx").disabled = state === "building";
   $("#xx-remove").disabled = state === "building";
+  $("#letters").disabled = state === "building";
   $("#progress").hidden = state !== "building";
 }
 
@@ -335,6 +368,8 @@ function drawInstall() {
   $("#install-untested").hidden = page.platform !== "deck";
   $("#install-program").hidden = page.platform !== "pc";
   $("#game-missing").textContent = text(`${page.platform}Missing`);
+  $("#letters-help").innerHTML = text("lettersHelp", { source: LETTERS_SOURCE, target: LETTERS_TARGET });
+  $("#letters-place").innerHTML = text("lettersPlace", { title });
   for (const tab of document.querySelectorAll(".tab")) {
     tab.setAttribute("aria-pressed", String(tab.dataset.platform === page.platform));
   }
@@ -504,6 +539,7 @@ function engineFailed(detail) {
   page.failure = detail;
   stopWorker();
   stopBuilding();
+  if (page.letters && !page.letters.result) forgetLetters();
   setStatus(page.game ? "#build-status" : "#game-status", text("noEngine"), "bad");
   setState("failed");
   drawDiagnostics();
@@ -514,6 +550,7 @@ const HANDLERS = {
     page.engineSeconds = seconds;
     if (document.body.dataset.state === "checking") setStatus("#game-status", text("checking"));
     if (document.body.dataset.xx === "checking") setStatus("#xx-status", text("xxChecking"));
+    if (page.letters && !page.letters.result) showLetters();
     drawDiagnostics();
   },
   checkedXx({ result }) {
@@ -566,12 +603,25 @@ const HANDLERS = {
     setState("built");
     drawDiagnostics();
   },
+  lettered({ result, blob }) {
+    if (!page.letters) return;              // forgotten meanwhile (another game)
+    page.letters.result = result;
+    if (result.ok) page.letters.url = URL.createObjectURL(blob);
+    showLetters();
+    drawDiagnostics();
+  },
   failed({ message }) {
     if (page.engineSeconds === null) {
       engineFailed(message);
       return;
     }
     page.failure = message;
+    if (!page.building && page.letters && !page.letters.result) {     // the letters' work, not a build
+      page.letters.result = { ok: false, reason: "picture" };
+      showLetters();
+      drawDiagnostics();
+      return;
+    }
     stopWorker();
     stopBuilding();
     const key = /memory|MemoryError/i.test(message) ? "noMemory" : "failed";
@@ -633,6 +683,47 @@ function removeXx() {
   drawDiagnostics();
 }
 
+// ---- the letters for an HD pack -------------------------------------------------------------------------------------
+
+function showLetters() {
+  const letters = page.letters;
+  const link = $("#letters-download");
+  link.hidden = !letters?.url;
+  $("#letters-place").hidden = !letters?.url;
+  if (!letters) {
+    setStatus("#letters-status", "");
+    return;
+  }
+  const { result } = letters;
+  if (!result) {
+    setStatus("#letters-status", page.worker && page.engineSeconds !== null ? text("lettersMaking") : text("engine"));
+  } else if (result.ok) {
+    link.href = letters.url;
+    link.setAttribute("download", result.name);
+    link.textContent = text("download", { name: result.name });
+    setStatus("#letters-status", text("lettersGood", { name: result.name }), "good");
+  } else {
+    setStatus("#letters-status", text(LETTERS_REASONS[result.reason], { source: LETTERS_SOURCE }), "bad");
+  }
+}
+
+function forgetLetters() {
+  if (page.letters?.url) URL.revokeObjectURL(page.letters.url);
+  page.letters = null;
+  showLetters();
+}
+
+function makeLetters(picture) {
+  forgetLetters();
+  if (!page.game?.ok) {
+    setStatus("#letters-status", text("lettersNeedGame"), "bad");
+    return;
+  }
+  page.letters = { file: picture, result: null, url: null };
+  showLetters();
+  theWorker().postMessage({ type: "letters", file: page.file, picture });
+}
+
 function gameLanguageChanged() {
   page.gameLanguage = $("#game-language").value;
   save(SAVED_GAME_LANGUAGE, page.gameLanguage);
@@ -642,6 +733,7 @@ function gameLanguageChanged() {
 
 function checkGame() {
   forgetMod();
+  forgetLetters();
   page.game = null;
   $("#game-language-row").hidden = true;
   page.failure = null;
@@ -728,6 +820,11 @@ function drawDiagnostics() {
   }
   if (page.read) lines.push(`Read of the game files: ${page.read.pieces} pieces, ${megabytes(page.read.bytes)}`);
   if (page.hidden) lines.push(`Page hidden while making the mod: ${page.hidden} times`);
+  if (page.letters) {
+    const result = page.letters.result;
+    lines.push(`Letters picture: ${megabytes(page.letters.file.size)}, `
+      + `${result ? (result.ok ? result.name : `refused (${result.reason})`) : "making"}`);
+  }
   if (page.failure) lines.push(`Failure: ${page.failure}`);
   $("#diagnostics-text").textContent = lines.join("\n");
 }
@@ -743,6 +840,7 @@ function connect() {
     else if (page.file && ["ready", "refused"].includes(document.body.dataset.state)) checkGame();
     if (page.xx?.ok) showXx();
     else if (page.xx) checkXx();       // its refusal, told again in the new language
+    showLetters();
   });
   for (const tab of document.querySelectorAll(".tab")) {
     tab.addEventListener("click", () => {
@@ -773,6 +871,13 @@ function connect() {
     checkXx();
   });
   $("#xx-remove").addEventListener("click", removeXx);
+  $("#letters").addEventListener("click", (event) => {
+    event.target.value = "";
+  });
+  $("#letters").addEventListener("change", (event) => {
+    const [file] = event.target.files;
+    if (file) makeLetters(file);
+  });
   $("#game-language").addEventListener("change", gameLanguageChanged);
   $("#reset").addEventListener("click", () => {
     save(SAVED_OPTIONS, {});

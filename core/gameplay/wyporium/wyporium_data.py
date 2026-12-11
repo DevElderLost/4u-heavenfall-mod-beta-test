@@ -5,11 +5,12 @@
   trades of that XX monster ask at that rank, else the nearest rank's, else the curated table); which item: `handed`
   (the counterpart's usable items at the rank the trade opens, `trade_rank`: the one in the same units band as the
   material's XX chance whose best chance is closest to it, else the closest overall).
-* **The rare materials exchange.** `rare_exchange`: the rare items of every large monster of MH4U and the ported ones,
-  each with its owners and the pool of items that pay it.
+* **The rare materials exchange.** `rare_exchange`: the rare items of every large monster of MH4U and the ported ones
+  (an item no monster drops above the layered prices' `rare_percent` at the rank), each with its owners and the pool of
+  items that pay it.
 
-Everything curated (the pairs nothing decides, the unlock quests, the units, the rare percent) is
-curated/wyporium.json; the rules are the layered prices' (core/equipment/layered/prices.py).
+Everything curated (the pairs nothing decides, the unlock quests, the units) is curated/wyporium.json; the rules,
+the rare percent among them, are the layered prices' (core/equipment/layered/prices.py).
 """
 
 from __future__ import annotations
@@ -356,22 +357,27 @@ def obtain_field(handed: Handed, ctx: Context) -> dict:
 # ----- the rare materials exchange -------------------------------------------------------------------------------
 
 def rare_items(found: Mapping[int, int], home: Mapping[int, int], rank: int, rare_percent: int,
-               rarity: Mapping[int, int]) -> list[int]:
-    """The rare items of one monster at `rank` among `found` (item -> best chance there), `home` item -> home rank: his
-    rarest item with home `rank` (rule 3's exception when none has it: the rarest that drops there), and the items with
-    home `rank` and a chance up to `rare_percent`."""
-    def key(item):
-        return found[item], -rarity.get(item, 0), item
+               rarity: Mapping[int, int], best: Mapping[int, int] | None = None) -> list[int]:
+    """The rare items of one monster at `rank` among `found` (item -> his best chance there), `home` item -> home rank:
+    the items with home `rank` whose chance is up to `rare_percent`; with none of home `rank` (rule 3's exception) his
+    rarest that drops there, when its chance is up to `rare_percent` too. An item's chance is the larger of his and
+    `best`'s (item -> the best chance at `rank` in any monster's lists): an item another monster drops commonly is not
+    rare."""
+    def chance(item):
+        return max(found[item], (best or {}).get(item) or 0)
+
     here = [item for item in found if home.get(item) == rank]
-    first = min(here or found, key=key, default=None)
-    if first is None:
-        return []
-    return sorted({first, *(item for item in here if found[item] <= rare_percent)})
+    if not here:
+        first = min(found, key=lambda item: (chance(item), -rarity.get(item, 0), item), default=None)
+        here = [] if first is None else [first]
+    return sorted(item for item in here if chance(item) <= rare_percent)
 
 
 def _mh4u_candidates(ctx: Context) -> dict[tuple[int, int], dict]:
-    """(monster, rank) -> {"found", "home", "rare": [items]} of every monster with usable items at the rank."""
-    rare = ctx.curated["rare_percent"]
+    """(monster, rank) -> {"found", "home", "rare": [items]} of every monster with usable items at the rank. A curated
+    `abundant` item (shed in quantity, whatever its chance in a list) is never rare."""
+    rare = ctx.rules["rare_percent"]
+    abundant = {entry["item"] for entry in ctx.curated["abundant"]}
     out = {}
     for monster in sorted(ctx.families.own):
         for rank in (1, 2, 3):
@@ -379,20 +385,25 @@ def _mh4u_candidates(ctx: Context) -> dict[tuple[int, int], dict]:
             if not found:
                 continue
             home = {item: home_rank(ctx.families, monster, item) for item in found}
+            best = {item: ctx.families.best_chance(item, rank) for item in found}
+            scarce = {item: percent for item, percent in found.items() if item not in abundant}
             out[monster, rank] = {"found": found, "home": home,
-                                  "rare": rare_items(found, home, rank, rare, ctx.families.rarity)}
+                                  "rare": rare_items(scarce, home, rank, rare, ctx.families.rarity, best)}
     return out
 
 
 def rare_exchange(ctx: Context, ported: Mapping | None = None) -> dict:
     """What generated/rare_exchange.json holds: `rare_percent`, `units` (by rank), `rows` (one per rare item and rank)
-    and `no_pool` (the rare items nothing could pay, left out). MH4U's monsters (`item` an id)
-    come first, then `ported` (the ported monsters by key, ported_prices.ported_monsters; None: none), whose rows name
-    items by English name and carry `ported`. A pool is the usable items with home rank R of any owner, minus the rare
-    items and of the curated `abundant` ones (items a monster sheds in quantity); with none (a monster whose items of
-    that rank are all rare) any usable item of the rank of an owner. A row is sorted by its owner monster (the family
-    root of its lowest-id owner: a monster and his variants together), then rank, then item id; a row whose item is a
-    scrap (the item's category; a ported monster's scrap by his curated rewards) has `scrap`, and costs `scrap_units`.
+    and `no_pool` (the rare items nothing could pay, left out). A rare item is one no monster
+    drops above `rare_percent` at the rank (`rare_items`); the limit is Layered Gear's (curated/layered_prices.json
+    `rules`), the one above which a look asks several normal items instead of one rare one; a curated `abundant` item
+    (shed in quantity) is never rare. MH4U's monsters (`item` an id) come first, then `ported` (the ported monsters by
+    key, ported_prices.ported_monsters; None: none), whose rows name items by English name and carry `ported`. A pool is
+    the usable items with home rank R of any owner, minus the rare items and the `abundant` ones; with none (a monster
+    whose items of that rank are all rare) any usable item of the rank of an owner. A row is sorted by its owner monster
+    (the family root of its lowest-id owner: a monster and his variants together), then rank, then item id; a row whose
+    item is a scrap (the item's category; a ported monster's scrap by his curated rewards) has `scrap`, and costs
+    `scrap_units`.
     The ported monsters' rows follow in the order of `ported`."""
     from core.equipment.layered.ported_prices import usable as ported_usable
     from core.game.data.gamedata import ItemCategory     # the knowledge base: the generator's, not a run's
@@ -437,7 +448,10 @@ def rare_exchange(ctx: Context, ported: Mapping | None = None) -> dict:
             if rank not in home.values():
                 continue            # rows only at the ranks his items belong to (the exception below is MH4U's)
             names = {item: monster.english[item] for item in found}
-            rare = rare_items(found, home, rank, ctx.curated["rare_percent"], monster.rarity)
+            # his own items drop from no one else; one of the game's items he drops, from any monster
+            best = {item: ctx.families.best_chance(item, rank) for item in found if item not in monster.own}
+            scarce = {item: percent for item, percent in found.items() if names[item] not in abundant_names}
+            rare = rare_items(scarce, home, rank, ctx.rules["rare_percent"], monster.rarity, best)
             barred = {names[i] for i in rare} | rare_names | abundant_names
             for item in rare:
                 pool = sorted(({names[i] for i in found if home[i] == rank} - barred)
@@ -451,7 +465,7 @@ def rare_exchange(ctx: Context, ported: Mapping | None = None) -> dict:
                            "items that "
                            "pay it ('no_pool': rare items nothing could pay, left out). Written by "
                            "tools/build/build_wyporium.py.",
-            "rare_percent": ctx.curated["rare_percent"], "units": ctx.curated["units"],
+            "rare_percent": ctx.rules["rare_percent"], "units": ctx.curated["units"],
             "scrap_units": ctx.curated["scrap_units"], "rows": rows,
             "no_pool": no_pool}
 
@@ -529,7 +543,7 @@ def _replace(doc: str, marks: tuple[str, str], text: str) -> str:
 
 def with_tables(doc: str, ctx: Context, handed: list[Handed], exchange: Mapping) -> str:
     """with its generated parts rewritten between their markers."""
-    mismatched = rare_rank_mismatches(handed, ctx.curated["rare_percent"])
+    mismatched = rare_rank_mismatches(handed, ctx.rules["rare_percent"])
     trades = (f"{sum(1 for h in handed if not h.game)} new trades and {sum(1 for h in handed if h.game)} of the game's "
               f"own (`game`).\n\n{counterparts_table(ctx, handed)}\n\n{trades_table(ctx, handed)}\n\n"
               f"Not rare for rare or common for common (no item of that side was free): "

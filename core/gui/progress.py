@@ -12,8 +12,10 @@ The real work is fast and uneven, so the bar does not show raw progress:
 
 from collections import deque
 
-CHECKPOINTS = {"start": 0.0, "rom": 0.04, "quests": 0.14, "write": 0.74, "equipment": 0.82, "install": 0.9,
-               "done": 1.0}  # "install": copying into the emulator or the SD card (the Qt installer)
+# "download": the PC port's program (install/pc_port.py); "install": copying into the emulator or the SD card (the Qt
+# installer)
+CHECKPOINTS = {"start": 0.0, "download": 0.02, "rom": 0.04, "quests": 0.14, "write": 0.74, "equipment": 0.82,
+               "install": 0.9, "done": 1.0}
 ORDER = tuple(CHECKPOINTS)
 MIN_STAGE_SECONDS = 0.45   # minimum time a stage is shown
 CREEP = 0.045              # share of the remaining distance covered per tick while waiting (deceleration)

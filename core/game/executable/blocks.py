@@ -10,8 +10,9 @@ resolves those names when it links.
 
 from dataclasses import dataclass
 
-# Room of the key quest table (interface/key_quests/executable/key_quests.py): u16 ids and an end mark.
-KEY_QUEST_ROOM = 128
+# Room of the key quest table (interface/key_quests/executable/key_quests.py): {u16 quest, u16 kind} pairs and an end
+# mark.
+KEY_QUEST_ROOM = 256
 
 # Single-screen mode (interface/single_screen/executable/single_screen.py): the draw order table's room, {name hash,
 # offset} pairs after a count.
@@ -22,10 +23,11 @@ SINGLE_SCREEN_TABLE_SIZE = 4 + 8 * SINGLE_SCREEN_ROOM
 # keeps drawn on the top screen, a count and 7 name hashes
 SINGLE_SCREEN_VIEW_KEEP_SIZE = 4 + 4 * 7
 CREATION_CAMERA_SIZE = 6 * 8     # the character creation's six camera modes: {target x, eye z} floats
-# The menus' frames (interface/single_screen/executable/single_screen_frames.py): the scene count, 17 scenes {all, any,
-# none} (each mask two words: 64 group names), 16 sets x 17 scenes of parameters {cx, cy, scale, scale - 1} and 160
-# names {hash, rule, set, null hash} with a 0 hash after them
-SINGLE_SCREEN_FRAME_TABLE_SIZE = 4 + 24 * 17 + 16 * 16 * 17 + 16 * (160 + 1)
+# The menus' frames (interface/single_screen/executable/single_screen_frames.py): the scene count, 19 scenes {all, any,
+# none} (each mask two words: 64 group names), 18 sets x 19 scenes of parameters {cx, cy, scale, way}, 160 names {hash,
+# rule, set, null hash} with a 0 hash after them, then the wide points' count and 32 wide points {set << 16 | scene,
+# way, cx, cy, scale}, then the prompt's rule bit
+SINGLE_SCREEN_FRAME_TABLE_SIZE = 4 + 24 * 19 + 16 * 18 * 19 + 16 * (160 + 1) + 4 + 20 * 32 + 4
 # The minimap's place name (interface/single_screen/executable/single_screen_frames.py,
 # interface/single_screen/executable/single_screen_label.c): its group's name hash, its frame null's name hash and the
 # null's {cx, cy, scale, scale - 1} on the top screen
@@ -233,6 +235,9 @@ INSTA_KILL = "cheat_insta_kill"
 RARE_EXCHANGE = "rare_exchange"
 # One more item in each Meownster Hunters expedition's haul (gameplay/meownster_scrap/meownster_scrap.c): after it too
 MEOWNSTER_SCRAP = "meownster_scrap"
+# A grey row's item icon in the Wyporium's lists, drawn lighter (gameplay/wyporium/trade_icons.c): every mod made from
+# an executable; after the product's blocks, before the probes'
+TRADE_ICONS = "trade_icons"
 # The aspect ratios (cheats/aspect_ratio.py): the ratio's 3 factors. A mod without the
 # option carries none of its pages.
 ASPECT_RATIO = "cheat_aspect_ratio"
@@ -241,8 +246,8 @@ ASPECT_RATIO = "cheat_aspect_ratio"
 # data block (settings_data) holds the curated table, the list's (aspect_list_data) its texts, mod_options_data the
 # options (their values, defaults and what each writes), mod_raw_table the true attack's table of 100s.
 MOD_SETTINGS = "mod_settings"
-MOD_SETTINGS_DATA_SIZE = 1228
-MOD_SETTINGS_PANE_HASHES = (1100, 1216)   # where struct mod_settings_data holds ui020's pane name hashes (ten_rows.py)
+MOD_SETTINGS_DATA_SIZE = 1388
+MOD_SETTINGS_PANE_HASHES = (1260, 1376)   # where struct mod_settings_data holds ui020's pane name hashes (ten_rows.py)
 ASPECT_LIST_DATA_SIZE = 28
 # The page's rows for the touch screen's buttons (interface/mod_settings/touch_rows.py): touch_rows.c struct
 # touch_rows_data (the rows' texts, the wait, the switch's button) and struct touch_rows_state
@@ -258,9 +263,14 @@ MOD_OPTIONS_DATA_SIZE = 16 + 64 * 4 + 256 * (2 + 8) + 20 + 6 * 2 + 12
 HUD_ELEMENTS_DATA_SIZE = 424
 HUD_ELEMENTS_STATE_SIZE = 116
 MOD_RAW_TABLE_SIZE = 64
+# The villages' stage lists with ui413 (gameplay/caravan_hall/village_lists.py): its path strings, up to three lists'
+# paths and bytes
+CARAVAN_HALL_LISTS_SIZE = 192
+CARAVAN_HALL_CARD_SIZE = 488         # caravan_hall.c struct caravan_hall_card (caravan_hall.py card_data)
 # The town's stage lists with ui415 (interface/mod_settings/box_appearance.py): six lists' paths and bytes
 BOX_APPEARANCE_LISTS_SIZE = 160
 APPEARANCE_PEEK_DATA_SIZE = 16       # appearance_peek.c struct peek_data
+CARAVAN_HALL_MARKS_SIZE = 1268       # caravan_hall.c struct caravan_hall_marks (caravan_hall.py MARKS_SIZE)
 ASPECT_DATA_SIZE = 128
 ASPECT_ANCHORS_SIZE = 0x3000
 # The split title's two RomFS, `rom:` from the game data title and `mod:` from the title's own (install/title/
@@ -283,7 +293,7 @@ MODERN_CAMERA_STATE_SIZE = 36
 # Numbers and the horn's songs share, their code and their table
 # (struct quest_layouts).
 QUEST_LAYOUTS = "quest_layouts"
-QUEST_LAYOUTS_DATA_SIZE = 192
+QUEST_LAYOUTS_DATA_SIZE = 384
 # The Hunting Horn's songs (interface/horn_songs/horn_songs.py): the C and its data
 # (struct horn_data); its state is in the extension's variables.
 HORN_SONGS = "horn_songs"
@@ -293,11 +303,16 @@ HORN_SONGS_STATE_SIZE = 72
 # Jamo's mod adapted: the C and its data (struct world_data).
 WORLD_SHARPNESS = "world_sharpness"
 WORLD_SHARPNESS_DATA_SIZE = 64
+# The Ultimate Move's ring on the quest HUD (gameplay/ultimate/ring.py): the C, its data (struct ring_data), its state
+# (struct ring_state) in the extension's variables; it reads the core's ultimate_state (ULTIMATE, below).
+ULTIMATE_RING = "ultimate_ring"
+ULTIMATE_RING_DATA_SIZE = 280
+ULTIMATE_RING_STATE_SIZE = 68
 # Item marks (interface/item_marks/item_marks.py): the hook stubs, the C (both ARM: the
 # stubs call the C), its data (struct marks_data) and its state in the extension's variables (struct marks_state).
 ITEM_MARKS = "item_marks"
-ITEM_MARKS_DATA_SIZE = 828
-ITEM_MARKS_STATE_SIZE = 3428
+ITEM_MARKS_DATA_SIZE = 892
+ITEM_MARKS_STATE_SIZE = 4964
 # XX's gimmick motions (equipment/mhgen/xx_gimmick.py, xx_gimmick.c): the table xx_gimmick.table writes (the pack's 33
 # weapons and their preview copies, about 5 KB, with the
 # display blocks of six of them, "XX's display states") and the state (struct state: 16 entries of 44 bytes, a hunter's
@@ -401,6 +416,89 @@ INSTANT_GATHER = "cheat_instant_gather"
 INSTANT_GATHER_DATA_SIZE = 16
 INSTANT_GATHER_POINTS = 128     # the points of the map (sPop's list)
 INSTANT_GATHER_STATE_SIZE = 4 + 4 * INSTANT_GATHER_POINTS
+# The cheat Eat and Drink Faster (cheats/eat_fast/eat_fast.py): after everything of the product,
+# so that it moves no other block; the C stands in for the speed code's three skill calls and the drink's last branch,
+# the data holds the row's option
+EAT_FAST = "cheat_eat_fast"
+EAT_FAST_DATA_SIZE = 4
+# The Ultimate Move's core (gameplay/ultimate/ultimate.py): L + R starts the weapon
+# class's move once the ring is full. After Instant Gather, so that it moves no other product block, and before a
+# probe's diagnostics. Its data block holds the row's option, the unlock, the chord's window, each class's move and
+# the actions it starts from (ultimate.c struct ultimate_data); its state (ultimate.h struct ult_state), which the
+# ring and the moves read, is in the extension's variables
+# Scene skip (gameplay/scene_skip/scene_skip.py): hold A to play an event scene faster,
+# START to skip it. After the Ultimate Move's blocks, so that no block of another feature moves. Its data block holds
+# the row's number, the launcher's switch and the curated numbers (scene_skip.c struct scene_skip_data)
+SCENE_SKIP = "scene_skip"
+SCENE_SKIP_DATA_SIZE = 12
+# Seamless co-op (gameplay/seamless_coop/seamless_coop.py): the members of a session
+# seen in every town place. After Scene Skip's blocks, so that no block of another feature moves; its data block holds
+# the row's number (seamless_coop.c struct seamless_coop_data)
+SEAMLESS_COOP = "seamless_coop"
+# The Caravan's quests in the Hall unseen by players without the option (gameplay/caravan_hall/caravan_net.py): the
+# capability message, the Quest Board's sends of a
+# post member by member and the ticket's. After seamless co-op's blocks, so that no block of another feature moves;
+# its data block holds what else the build has and the quests' filters (caravan_net.c struct caravan_net_data)
+CARAVAN_NET = "caravan_net"
+CARAVAN_NET_DATA_SIZE = 40
+CARAVAN_NET_STATE_SIZE = 56
+# Village story cutscenes played together online (gameplay/story_cutscenes/story_cutscenes.py; docs/gameplay/
+# quest_cutscenes_online.md, "As built"): one block of the glue, the state machine, the message 0x4E and the
+# hooks' stubs; after the Caravan's network part (whose receive hook it goes on to and whose bit it reads), so
+# that no earlier block moves. Its data block holds the START row's number, the waits and two of the game's offsets
+# MH4G holds elsewhere (story_cutscenes.c struct story_data); its state variable the notices' view, the inbox and
+# the machine (struct story_state)
+STORY_CUTSCENES = "story_cutscenes"
+STORY_CUTSCENES_DATA_SIZE = 16
+STORY_CUTSCENES_STATE_SIZE = 796
+# What players are told while a story cutscene is played together (gameplay/story_cutscenes/notices.py; docs/gameplay/
+# quest_cutscenes_online.md, "Notices"): the banner's block (a quest's) and the message box's filler (resident); after
+# the story block, so that no earlier block moves. Its data block holds the layout's names, the group's order and the
+# texts of every language (story_notices.h struct notices_data); its state variable the panes, the lines shown, the
+# names and the message box's lines (struct notices_state)
+STORY_NOTICES = "story_notices"
+STORY_NOTICES_DATA_SIZE = 5392
+STORY_NOTICES_STATE_SIZE = 2352
+# Expeditions posted as quests (gameplay/expedition_post/expedition_post.py): the
+# Everwood's expedition on the Quest Board; after Seamless co-op's blocks (its row), so that no earlier block moves.
+# Its data block holds the row's number (expedition_post.c struct expedition_post_data); its state variable the
+# poster's record and rare bit (expedition_post.h struct expedition_post_state: 4 + 0x108 bytes)
+EXPEDITION_POST = "expedition_post"
+EXPEDITION_POST_DATA_SIZE = 4
+EXPEDITION_POST_STATE_SIZE = 4 + 0x108 + 4 + 4
+EXPEDITION_POST_MARKS_SIZE = 956       # expedition_post.c struct expedition_post_marks (expedition_post.py MARKS_SIZE)
+ULTIMATE = "ultimate"
+ULTIMATE_DATA_SIZE = 8 + 12 * 16 + 4 * 64 + 4
+ULTIMATE_STATE_SIZE = 32
+# ... and the chord's window and the ring's recharge as the Debug menu sets them (ultimate.h struct ult_tune; zero in
+# every build without the menu: the data block's)
+ULTIMATE_TUNE_SIZE = 8
+# The Dalamadur Heart (gameplay/ultimate/heart.py): after the
+# Ultimate Move, so that it moves no other product block. Its blocks: the two pouch rooms' answers (assembly), the
+# town's frame (heart_town.c) and the rewards screen's cell (heart_reward.c), each with a data block of the curated
+# unlock quest
+ULTIMATE_HEART = "ultimate_heart"
+HEART_TOWN_DATA_SIZE = 4        # heart_town.c struct heart_town_data
+HEART_REWARD_DATA_SIZE = 8      # heart_reward.c struct heart_reward_data
+# Layered Sets and Combined Sets' save (equipment/layered/layered_sets_save.py): the card's store and load stubs, the C
+# and its data word, after the
+# Dalamadur Heart (so that it moves no other product block); the loaded hunter's image (the file's format,
+# save/c/layered_sets_file.h struct hfls_image) and the state (layered_sets_save.c struct state), in pack_variables'
+# tail before Heavenfall Beta's sidecars (so that they move no other product variable)
+LAYERED_SETS = "layered_sets"
+LAYERED_SETS_IMAGE_SIZE = 0x2000
+LAYERED_SETS_STATE_SIZE = 0x28
+# The Long Sword's move (gameplay/ultimate/long_sword/long_sword.py): its data block (long_sword.c struct
+# long_sword_data): the header, six actions of 88 bytes, seven attack records, 32 transition records
+LONG_SWORD_DATA_SIZE = 20 + 88 * 6 + 0x28 * 7 + 22 * 32
+# ... its state (long_sword.c struct ls_state): the console's own hunter's action of ours, for its camera shake
+LONG_SWORD_STATE_SIZE = 4
+# ... and its MH XX effects (long_sword/xx_effects.py): a copy of the class's effect list (the path table's word 9):
+# its words (MH4U's eight paths, up to LONG_SWORD_FX_LISTS new ones, two nulls), then the paths it names, each
+# LONG_SWORD_FX_PATH bytes with its null
+LONG_SWORD_FX_LISTS = 6
+LONG_SWORD_FX_PATH = 26
+LONG_SWORD_FX_SIZE = 4 * (8 + LONG_SWORD_FX_LISTS + 2) + LONG_SWORD_FX_PATH * (8 + LONG_SWORD_FX_LISTS)
 # Heavenfall Beta's sidecars (save/beta_sidecar.py): the four sites' stubs and
 # the C with the extras core; its state (struct state in beta_sidecar.c: the slots, the request, the log) and its two
 # card images are in the extension's variables, after every variable of the full mod (a full mod's file stops before
@@ -445,6 +543,13 @@ FOG_CYCLE_DATA_SIZE = 236
 MISTY_FOG_DEBUG = "misty_fog_debug"
 FOG_DEBUG_DATA_SIZE = 1036
 FOG_DEBUG_STATE_SIZE = 296
+# The Debug menu of Mod Settings (gameplay/ultimate/debug_menu.py; the main installer's Debug option debug_mod_menu):
+# its C, its data (debug_menu.c struct debug_menu_data: the screens it hands on to, the rows' messages, the margins'
+# windows and texts) and its state (struct debug_menu_state). Only a build with the option places them: its blocks go
+# after every product block and its variable after the fog control's, so they move no product address.
+ULTIMATE_DEBUG = "ultimate_debug"
+ULTIMATE_DEBUG_DATA_SIZE = 28 + 4 * 8 + 2 * 8 * 8 + 8
+ULTIMATE_DEBUG_STATE_SIZE = 4
 # The diagnostics block (diagnostics/trio_diag.py): the rings of voice starts, hits and aims, their hook stubs and the
 # data of what they watch. Only a diagnostics file places them, so they go
 # last of all and move nothing. TRIO_DIAG_LOG_SIZE is struct trio_log (trio_diag.c): the header, 64 voice events of 96
@@ -504,15 +609,17 @@ PACK_SLOTS = {
     # the town's (scene TOWN: aVillage, aEvent, aArena) and the screens' with a pack of their own, at most one of them
     # in at a time beside the town's ("As built: code manager step 3"). Slot 15 was the Smithy View's screen pack until
     # its blocks moved into the town's and slot 16 the Rare Materials Exchange's until its blocks
-    # did (B233): both stay free (never reused) and the loader's table ends at the town's slot, so nothing is read.
+    # did (B233): both stay free (never reused); their entries in the loader's table are empty, so nothing is read.
     # The mod has no screen pack now: one is read mid-play, a stutter on an emulator (B229); a new one joins the town's
     "town": 14,
+    # the ported monsters built after the packs came (their slots follow the free 15 and 16)
+    "thunderlord": 17,
 }
 # The scenes built as packs: the ported monsters', their machinery's, the town's and the screens'
 PACKED_SCENES = frozenset(PACK_SLOTS)
 # The resident blocks the game's hooks into a pack go through (code_space.Layout.hook makes an entry stub there for a
 # hook whose target is in the pack; a screen's opening hook takes two stubs' room), and their room in stubs
-HOOK_STUBS = {"port": ("port_hook_stubs", 16), "town": ("town_hook_stubs", 32)}
+HOOK_STUBS = {"port": ("port_hook_stubs", 16), "town": ("town_hook_stubs", 112)}
 # The save's functions, which run in the title, the town and a quest: a hook from them
 # into a pack is refused (code_space.Layout.hook), since the pack may be out while they save. (canonical entry, size)
 SAVE_FUNCTIONS = (
@@ -549,7 +656,7 @@ PACK_FILE_SIZE = 32
 PACK_ENTRY_SIZE = 16 + PACK_FILE_SIZE
 PACK_VARS_SIZE = 8      # after the entries, per slot: its variables' range (start, bytes), zeroed at each load
 PACK_GATE_SIZE = 4      # and last, the frames the scene gate waits at most (tuning.json memory.scene_gate_frames)
-PACK_TABLE_COUNT = max(PACK_SLOTS.values()) + 1
+PACK_TABLE_COUNT = 19   # the code space's table: an entry per slot up to 18, empty for a slot without a pack (B294)
 PACK_STATE_BYTES = 64   # a state byte for every slot code_space's range has room for (code_space.PACK_SLOT_COUNT)
 
 
@@ -578,11 +685,12 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     from core.equipment.tables import item_data
     from core.equipment.new_gear import new_weapon_room
     from core.equipment.mhgen.felyne_pack import FELYNE_IDS, FIRST_MODEL, SOUND_SLOT
+    from core.equipment.mhgen.felyne_hang import BLOCK_SIZE as FELYNE_HANG_SIZE
     from core.equipment.new_gear.felyne_data import FEATURE as FELYNE
     from core.equipment.new_gear.felyne_data import block_specs as felyne_blocks
     from core.equipment.new_gear.felyne_data import MARK_DEFINES as FELYNE_MARK_DEFINES
     from core.equipment.new_gear.felyne_data import MARK_TABLE_BYTES as FELYNE_MARK_TABLE_BYTES
-    from core.gameplay.quests.quest_lists import HALL_LIST_LENGTH, NEW_QUEST_ROOM, SAVE_LIST_LENGTH
+    from core.gameplay.quests.quest_lists import CARAVAN_LIST_LENGTH, HALL_LIST_LENGTH, NEW_QUEST_ROOM, SAVE_LIST_LENGTH
     from core.gameplay.wyporium import trades as wyporium_trades
     from core.gameplay.tail_fall.tail_fall import ANIMATION_SIZE as TAIL_FALL_ANIMATION_SIZE
     from core.maps.new_map_data import block_specs as new_map_blocks
@@ -593,8 +701,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
                    MOD_SETTINGS, SPLIT_ROMFS, ASPECT_RATIO, WEAPON_TREE, NEW_MAP, BOLTREAVER_PULL, MISTY_FOG_DEBUG,
                    RADIAL_MENU, QUEST_TIMERS, MAP_SKILLS, ACTION_CANCEL, DAMAGE_MULTIPLIERS, JUKEBOX, LAUNCHER_FILES,
                    BETA_SIDECAR, GUARD_POINT, AUTOTARGET, TRAP_REMOVE, SPIRIT_GAUGE, QUEST_ROTATION, SKILL_MEMO,
-                   MH4G_LAYOUTS, SMITHY_SKIP, RAGE_EXIT, DIFFICULTY, SEND_ALL_BOX, INSTANT_GATHER, TRIO_DIAG, SYNC_DIAG,
-                   SOUND_LATCH, MEMORY_DIAG)
+                   MH4G_LAYOUTS, SMITHY_SKIP, RAGE_EXIT, DIFFICULTY, SEND_ALL_BOX, INSTANT_GATHER, TRADE_ICONS,
+                   ULTIMATE, ULTIMATE_HEART, LAYERED_SETS, ULTIMATE_DEBUG, EAT_FAST, SCENE_SKIP, SEAMLESS_COOP,
+                   CARAVAN_NET, STORY_CUTSCENES, STORY_NOTICES,
+                   TRIO_DIAG, SYNC_DIAG, SOUND_LATCH, MEMORY_DIAG)
     from core.gameplay.difficulty.data import DATA_SIZE as DIFFICULTY_DATA_SIZE, FLOOR_MAX as DIFFICULTY_FLOOR_MAX
     specs = (
     # Makes the extension executable at the game's entry; placed with the first block in "ext"
@@ -688,7 +798,7 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("layered_selector", "layered_equipment", "equipment/layered/layered_selector.c", region="ext", thumb=True,
               align=8, units=("equipment/layered/felyne_looks.c", "equipment/layered/layered_online.c",
                      "equipment/layered/layered_switch.c", "equipment/layered/layered_card.c",
-                     "equipment/layered/layered_box.c"),
+                     "equipment/layered/layered_box.c", "equipment/layered/layered_sets_box.c"),
               scene=RESIDENT, resident="looks applied in town, quest and online"),
     # The Smithy's and the item box's Layered Gear screens, which only town runs (layered_menu.c: the entry, the menus,
     # the box's line; layered_forge.c: the forge-style screens; screen_kit.c). The one block that reads layered_rules
@@ -698,9 +808,11 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # 8-aligned: its size depends on its address mod 8 (alignment padding inside the C block).
     BlockSpec("layered_town", "layered_equipment", "equipment/layered/layered_menu.c", thumb=True,
               align=8, defines=("LAYERED_TOWN=1",),
-              units=("equipment/layered/layered_forge.c", "interface/screen_kit/screen_kit.c"), scene=TOWN,
+              units=("equipment/layered/layered_forge.c", "equipment/layered/layered_sets.c",
+                     "equipment/layered/layered_sets_list.c", "interface/screen_kit/screen_kit.c"), scene=TOWN,
               entries=("layered_menu_names", "layered_open", "layered_update", "layered_box_commands",
-                       "layered_box_entry", "layered_box_remove", "layered_box_frame", "layered_box_down")),
+                       "layered_box_entry", "layered_box_remove", "layered_box_frame", "layered_box_down",
+                       "sets_word_hook=sets_column_line5")),
     BlockSpec("layered_data", "layered_equipment", size=0x9000, region="ext",
               scene=RESIDENT, resident="looks applied in town, quest and online"),
     # The Wyporium's Rare Materials Exchange: its menu line and screens (gameplay/wyporium/rare_exchange.c), and its
@@ -713,12 +825,16 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # The Meownster Hunters' extra item: the hook's code and the two item ids with their count (meownster_scrap.py)
     BlockSpec("meownster_scrap", MEOWNSTER_SCRAP, "gameplay/meownster_scrap/meownster_scrap.c", align=8, scene=TOWN),
     BlockSpec("meownster_scrap_data", MEOWNSTER_SCRAP, size=8, scene=TOWN),
+    # A grey row's icon in the Wyporium's lists: the hook's code and the curated brightness, a float (trade_icons.py)
+    BlockSpec("trade_icons", TRADE_ICONS, "gameplay/wyporium/trade_icons.c", align=8, scene=TOWN),
+    BlockSpec("trade_icons_data", TRADE_ICONS, size=4, values=True, scene=TOWN),
     BlockSpec("felyne_looks_data", "layered_equipment", size=0x100, region="ext",
               scene=RESIDENT, resident="looks applied in town, quest and online"),
     # When each look appears and what it costs (equipment/layered/layered_rules.py): rules parallel to the catalogs of
     # layered_data, the Felyne rows, the recipes; 0x12000
-    # since each look's zenny is a u32.
-    BlockSpec("layered_rules", "layered_equipment", size=0x12000, scene=TOWN),
+    # since each look's zenny is a u32; 0x20000 since the search's index (search_index.py, 47 KB with XX's looks) is in
+    # it (108 KB in all with XX's looks and no port, 116 KB with every port, December 2026; the rest for next ports).
+    BlockSpec("layered_rules", "layered_equipment", size=0x20000, scene=TOWN),
     # The descriptions of the ported monsters' new hunter gear (equipment/new_gear/gear_descriptions.py): the hook of
     # the two description readers and its
     # table (a word per Exp file, 35).
@@ -773,6 +889,20 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
               scene=RESIDENT, resident="Palico models load in both scenes"),
     BlockSpec("felyne_joints_stubs", "felyne_models", "equipment/mhgen/felyne_joints.s", region="ext",
               scene=RESIDENT, resident="Palico models load in both scenes"),
+    # A Felyne carries MH XX's weapons as MH XX does (felyne_pack.patch_weapon_hang; felyne_hang.py): the C of the
+    # places and forms, the hooks' stubs and the block of places and forms (felyne_hang.BLOCK_SIZE)
+    BlockSpec("felyne_hang", "felyne_models", "equipment/mhgen/felyne_hang.c", region="ext",
+              scene=RESIDENT, resident="Palico models load in both scenes"),
+    BlockSpec("felyne_hang_stub", "felyne_models", "equipment/mhgen/felyne_hang.s", region="ext",
+              scene=RESIDENT, resident="Palico models load in both scenes"),
+    BlockSpec("felyne_weapon_hangs", "felyne_models", size=FELYNE_HANG_SIZE, region="ext",
+              scene=RESIDENT, resident="Palico models load in both scenes"),
+    # A Felyne shows its own coat and fur colour on an MH XX piece's skin patch (felyne_pack.patch_coats): the C of the
+    # lobby's and the quest's colouring calls, the cutscene's stubs
+    BlockSpec("felyne_coat", "felyne_models", "equipment/mhgen/felyne_coat.c", region="ext",
+              scene=RESIDENT, resident="Palico models load in both scenes"),
+    BlockSpec("felyne_coat_stubs", "felyne_models", "equipment/mhgen/felyne_coat.s", region="ext",
+              scene=RESIDENT, resident="Palico models load in both scenes"),
     # New quests with ids of their own (gameplay/quests/new_quests.py): the availability
     # hook, its (id, unlocking quest) pairs, and the Gathering Hall's load list and the save's quest list moved to hold
     # the new ids (NEW_QUEST_ROOM at most, the free bits of the save)
@@ -786,6 +916,74 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # (the game's two words that name it are read by FUN_0069af48 and FUN_006b2280, under aVillage's move: read_in)
     BlockSpec("hall_quest_list", "new_quests", size=2 * (HALL_LIST_LENGTH + NEW_QUEST_ROOM + 2), scene=TOWN,
               read_in=(TOWN,)),
+    # The Caravan's quests in the Hall (gameplay/caravan_hall/caravan_hall.py):
+    # the four hooks' code (the Hall's quest list load, its table, its categories and the counter's rank cards, all
+    # under aVillage's move), the row, the launcher's byte and the quest holder's field (resident: MH4G's own field is
+    # a data word of the version, which the rebase writes in the executable only), and the combined load list (the
+    # Hall's list as the run has it, then the Caravan's quests it lacks, 0-ended), which only that code names
+    # (the code also draws the R panel and the orange marks, with the screen kit: caravan_hall_marks, a values block,
+    # holds the panes' name hashes, the rule's quests and towns and the panel's place and lines)
+    BlockSpec("caravan_hall", "caravan_hall", "gameplay/caravan_hall/caravan_hall.c", align=8, scene=TOWN,
+              units=("interface/screen_kit/screen_kit.c",)),
+    BlockSpec("caravan_hall_marks", "caravan_hall", size=CARAVAN_HALL_MARKS_SIZE, values=True, scene=TOWN),
+    # the villages (the quest girl's counter with a room up): their town kinds (curated/difficulty.json caravan_hall)
+    BlockSpec("caravan_hall_village", "caravan_hall", size=8, values=True, scene=TOWN),
+    # the join card of the quest girl's counter in a village: its panes' hashes and its lines of each language
+    BlockSpec("caravan_hall_card", "caravan_hall", size=CARAVAN_HALL_CARD_SIZE, values=True, scene=TOWN),
+    # the villages' stage lists with the Quest Board's ui413 (village_lists.py), read as each area loads
+    BlockSpec("caravan_hall_lists", "caravan_hall", size=CARAVAN_HALL_LISTS_SIZE, region="ext", scene=RESIDENT,
+              resident="the stage lists' table entries of the villages point to it at every area's load"),
+    BlockSpec("caravan_hall_data", "caravan_hall", size=8, region="ext", values=True, scene=RESIDENT,
+              resident="a version's data word (MH4G's quest holder field), which the rebase writes in the executable"),
+    BlockSpec("caravan_hall_list", "caravan_hall",
+              size=2 * (HALL_LIST_LENGTH + NEW_QUEST_ROOM + CARAVAN_LIST_LENGTH + 1 + 3), values=True, scene=TOWN),
+    # the Hall's list and the posted expeditions' three quests (gameplay/expedition_post/), for a console whose
+    # Caravan in the Hall is off or absent
+    BlockSpec("caravan_hall_expeditions", "caravan_hall",
+              size=2 * (HALL_LIST_LENGTH + NEW_QUEST_ROOM + 3 + 1), values=True, scene=TOWN),
+    # a village's load list: the count of the Caravan's own quests, the Caravan's table as the game has it, then the
+    # Hall's quests it lacks, 0-ended (the quest girl's counter holds the game's quests, the posts find the Hall's)
+    BlockSpec("caravan_hall_village_list", "caravan_hall",
+              size=2 * (1 + CARAVAN_LIST_LENGTH + HALL_LIST_LENGTH + NEW_QUEST_ROOM + 1), values=True, scene=TOWN),
+    # Seamless co-op (gameplay/seamless_coop/seamless_coop.py): the hunter messages'
+    # mark, the motions sent to marked members outside the halls, the draw byte's place test and the Felynes outside
+    # the halls; and the row's number
+    BlockSpec("seamless_coop", SEAMLESS_COOP, "gameplay/seamless_coop/seamless_coop.c", region="ext",
+              scene=RESIDENT, resident="the hunter messages' receiver, on the network's path"),
+    BlockSpec("seamless_coop_data", SEAMLESS_COOP, size=4, region="ext", values=True, scene=RESIDENT,
+              resident="read by the seamless_coop block's gates"),
+    # The Caravan's quests unseen by players without the option (gameplay/caravan_hall/caravan_net.py): the capability
+    # message 0x4D, the Quest Board's sends filtered member by member, the board's tick and the ticket's sends; and
+    # what else the build has with the quests' filters
+    BlockSpec("caravan_net", CARAVAN_NET, "gameplay/caravan_hall/caravan_net.c", region="ext",
+              scene=RESIDENT, resident="the Quest Board's sends and the session's receiver, in the hall and a quest"),
+    BlockSpec("caravan_net_data", CARAVAN_NET, size=CARAVAN_NET_DATA_SIZE, region="ext", values=True, scene=RESIDENT,
+              resident="read by the caravan_net block"),
+    # Village story cutscenes played together online (gameplay/story_cutscenes/story_cutscenes.py): the glue, the state
+    # machine, the message 0x4E and the hooks' stubs; the START row's number and the waits
+    BlockSpec("story_cutscenes", STORY_CUTSCENES, "gameplay/story_cutscenes/story_cutscenes.c", region="ext",
+              units=("gameplay/story_cutscenes/story_machine.c", "gameplay/story_cutscenes/story_message.c",
+                     "gameplay/story_cutscenes/story_cutscenes_stub.s"),
+              scene=RESIDENT,
+              resident="the session's receiver, on the network's path; the load's queue and a quest's event player"),
+    BlockSpec("story_cutscenes_data", STORY_CUTSCENES, size=STORY_CUTSCENES_DATA_SIZE, region="ext", values=True,
+              scene=RESIDENT, resident="read by the story_cutscenes block"),
+    # What players are told while a story cutscene is played together (gameplay/story_cutscenes/notices.py): the
+    # banner's frame and the lines it queues in the message box; the box's filler of our lines, which the box calls in
+    # every scene; the layout's names and the texts
+    BlockSpec("story_notices", STORY_NOTICES, "gameplay/story_cutscenes/story_notices.c", region="ext", scene=QUEST),
+    BlockSpec("story_notices_fill", STORY_NOTICES, "gameplay/story_cutscenes/story_notices_fill.c", region="ext",
+              scene=RESIDENT, resident="the message box's filler, which runs in every scene"),
+    BlockSpec("story_notices_data", STORY_NOTICES, size=STORY_NOTICES_DATA_SIZE, region="ext", scene=QUEST),
+    # Expeditions posted as quests (gameplay/expedition_post/expedition_post.py): the
+    # board's post, the quest's start, its record, the join's gate (the town's pack) and the quest's rare-bit reads
+    # (the quest scene stays in the executable); the row's number
+    BlockSpec("expedition_post", EXPEDITION_POST, "gameplay/expedition_post/expedition_post.c", scene=TOWN,
+              units=("interface/screen_kit/screen_kit.c",)),
+    BlockSpec("expedition_post_quest", EXPEDITION_POST, "gameplay/expedition_post/expedition_post_quest.c",
+              region="ext", scene=QUEST),
+    BlockSpec("expedition_post_data", EXPEDITION_POST, size=EXPEDITION_POST_DATA_SIZE, values=True, scene=TOWN),
+    BlockSpec("expedition_post_marks", EXPEDITION_POST, size=EXPEDITION_POST_MARKS_SIZE, values=True, scene=TOWN),
     BlockSpec("save_quest_list", "new_quests", size=2 * (SAVE_LIST_LENGTH + NEW_QUEST_ROOM + 2), region="ext",
               scene=RESIDENT, resident="save and quest bits: both scenes"),
     # the three instructions that address the save's cleared bits: positions 512-543 in one more word of the save data
@@ -802,11 +1000,12 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("stat_table", "stat_records", size=32 * 256, region="ext",
               scene=RESIDENT, resident="five game .data words"),
     # The quest list's key quest marks (interface/key_quests/executable/key_quests.py):
-    # the row refresh's hook, the key quests' ids (u16 and an end mark) and the name hashes of the rows' star nulls (8
-    # u32)
+    # the row refresh's hook stub, its C (which star a row shows), the marked quests ({u16 quest, u16 kind} and an end
+    # mark) and the name hashes of the rows' star nulls (8 red, then 8 green: u32)
     BlockSpec("key_quests", "key_quests", "interface/key_quests/executable/key_quests.s", align=8, scene=TOWN),
-    BlockSpec("key_quest_ids", "key_quests", size=2 * (KEY_QUEST_ROOM + 1), scene=TOWN),
-    BlockSpec("key_mark_hashes", "key_quests", size=32, scene=TOWN),
+    BlockSpec("key_quests_code", "key_quests", "interface/key_quests/executable/key_quests.c", scene=TOWN),
+    BlockSpec("key_quest_ids", "key_quests", size=4 * (KEY_QUEST_ROOM + 1), scene=TOWN),
+    BlockSpec("key_mark_hashes", "key_quests", size=64, scene=TOWN),
     # The Caravan's quest girl in a randomized game (interface/quest_counter/executable/quest_counter.py): the talk
     # function's hook
     BlockSpec("quest_counter", "quest_counter", "interface/quest_counter/executable/quest_counter.s", align=8,
@@ -837,9 +1036,10 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # right as up and down
     BlockSpec("single_screen_pay", SINGLE_SCREEN, "interface/single_screen/executable/single_screen_pay.s",
               region="ext", scene=RESIDENT, resident="every scene (title, town, quest)"),
-    # ... and the touch-panel layout B on every save (interface/single_screen/executable/single_screen_layout.py): the
+    # ... and the touch-panel layout B in every quest (interface/single_screen/executable/single_screen_layout.py): the
     # quest HUD's load of the saved panels asks
-    # this block for the record, which writes layout B first when the record is not B
+    # this block for the record, which hands it layout B when the record is not B and never writes the save, and the
+    # HUD's search of record 0 for a panel's slot reads the HUD's runtime copy
     BlockSpec("single_screen_panels", SINGLE_SCREEN, "interface/single_screen/executable/single_screen_panels.c",
               region="ext", scene=QUEST),
     # ... and the creation's Aceptar / AtrÃƒÂ¡s buttons driven with left / right: the menu cursor's call on the main
@@ -1225,6 +1425,8 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("world_sharpness_code", WORLD_SHARPNESS, "interface/world_sharpness/world_sharpness.c", region="ext",
               scene=QUEST),
     BlockSpec("world_sharpness_data", WORLD_SHARPNESS, size=WORLD_SHARPNESS_DATA_SIZE, region="ext", scene=QUEST),
+    BlockSpec("ultimate_ring_code", ULTIMATE_RING, "gameplay/ultimate/ring.c", region="ext", scene=QUEST),
+    BlockSpec("ultimate_ring_data", ULTIMATE_RING, size=ULTIMATE_RING_DATA_SIZE, region="ext", scene=QUEST),
     BlockSpec("item_marks_stub", ITEM_MARKS, "interface/item_marks/item_marks_stub.s", region="ext",
               scene=RESIDENT, resident="item icons in town and quest"),
     BlockSpec("item_marks_code", ITEM_MARKS, "interface/item_marks/item_marks.c", region="ext",
@@ -1235,12 +1437,12 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # In the town's pack (the Smithy is in the town scenes only), loaded behind the town's loading screen: a screen pack
     # of its own was read at the Smithy's first frame, and on an emulator its instruction-cache flush (svc 0x94) drops
     # every compiled translation, a stutter there. Its entries fall back to the game's own path
-    # while the pack is out; the Smithy's state jump table's word 7, which names weapon_tree_smithy_update, is read only
-    # in state 7, which only the pack's code sets (read_in)
+    # while the pack is out. The Smithy's state jump table's word 7 names weapon_tree_smithy_update's resident stub,
+    # never the pack: a recompiler that does not read the mod's manifest takes the table whole when it builds (B398)
     BlockSpec("weapon_tree", WEAPON_TREE, "interface/weapon_tree/weapon_tree.c", thumb=True, align=8,
-              units=("interface/screen_kit/screen_kit.c",), scene=TOWN, read_in=(TOWN,),
+              units=("interface/screen_kit/screen_kit.c",), scene=TOWN,
               entries=("weapon_tree_entry=forge_join", "weapon_tree_upgrade=smithy_upgrade_game",
-                       "weapon_tree_smithy_frame=smithy_tail_game")),
+                       "weapon_tree_smithy_frame=smithy_tail_game", "weapon_tree_smithy_update=smithy_done")),
     BlockSpec("weapon_tree_data", WEAPON_TREE, size=WEAPON_TREE_DATA_SIZE, scene=TOWN),
     # The new map numbers 28 and 29 (maps/new_map.py): the sound bank's and map piece's switch stubs, the 20 map tables
     # grown to 30 entries and each new map's strings, lists and minimap records
@@ -1333,6 +1535,33 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("instant_gather", INSTANT_GATHER, "cheats/instant_gather/instant_gather.c", region="ext", scene=QUEST,
               defines=(f"STATE_SIZE={INSTANT_GATHER_STATE_SIZE}", f"POINTS={INSTANT_GATHER_POINTS}")),
     BlockSpec("instant_gather_data", INSTANT_GATHER, size=INSTANT_GATHER_DATA_SIZE, region="ext", scene=QUEST),
+    # The Ultimate Move: the input update's stub, the C and its data (ultimate.py data_block)
+    BlockSpec("ultimate_stub", ULTIMATE, "gameplay/ultimate/ultimate_stub.s", region="ext", scene=QUEST),
+    BlockSpec("ultimate", ULTIMATE, "gameplay/ultimate/ultimate.c", region="ext", scene=QUEST),
+    BlockSpec("ultimate_data", ULTIMATE, size=ULTIMATE_DATA_SIZE, region="ext", scene=QUEST),
+    # The Dalamadur Heart: the pouches' rooms (no pouch takes it), the town's frame that puts it in the item box and the
+    # rewards screen's cell (heart.py)
+    BlockSpec("heart_pouch", ULTIMATE_HEART, "gameplay/ultimate/heart_pouch.s", region="ext",
+              scene=RESIDENT, resident="the pouches' room is asked in town and in a quest"),
+    BlockSpec("heart_town", ULTIMATE_HEART, "gameplay/ultimate/heart_town.c", align=8, scene=TOWN),
+    BlockSpec("heart_town_data", ULTIMATE_HEART, size=HEART_TOWN_DATA_SIZE, values=True, scene=TOWN),
+    BlockSpec("heart_reward", ULTIMATE_HEART, "gameplay/ultimate/heart_reward.c", region="ext", scene=QUEST),
+    BlockSpec("heart_reward_data", ULTIMATE_HEART, size=HEART_REWARD_DATA_SIZE, region="ext", values=True,
+              scene=QUEST),
+    # The Long Sword's move: the stubs of the class's dispatcher and of the guard test, the C (its actions, the parry,
+    # the counter) and its data (long_sword.py data_block)
+    BlockSpec("long_sword_stub", ULTIMATE, "gameplay/ultimate/long_sword/long_sword_stub.s", region="ext",
+              scene=QUEST),
+    BlockSpec("long_sword", ULTIMATE, "gameplay/ultimate/long_sword/long_sword.c", region="ext", scene=QUEST,
+              defines=(f"DATA_SIZE={LONG_SWORD_DATA_SIZE}",)),
+    BlockSpec("long_sword_data", ULTIMATE, size=LONG_SWORD_DATA_SIZE, region="ext", scene=QUEST),
+    BlockSpec("long_sword_fx", ULTIMATE, size=LONG_SWORD_FX_SIZE, region="ext", scene=RESIDENT,
+              resident="the effect manager reads the class's effect list wherever a Long Sword loads, town and quest"),
+    # Scene skip: the entries the two scheduler classes' update slots (and one subclass's call) go to, and its data
+    BlockSpec("scene_skip", SCENE_SKIP, "gameplay/scene_skip/scene_skip.c", region="ext",
+              scene=RESIDENT, resident="the event scenes play in town and in a quest"),
+    BlockSpec("scene_skip_data", SCENE_SKIP, size=SCENE_SKIP_DATA_SIZE, region="ext", scene=RESIDENT,
+              resident="the event scenes play in town and in a quest"),
     # The skills of a set kept: FUN_00282d38's call of FUN_002f304c (skill_memo.py)
     BlockSpec("skill_memo", SKILL_MEMO, "interface/weapon_tree/skill_memo.c", region="ext",
               scene=RESIDENT, resident="a set's status, in every scene's equipment and status screens"),
@@ -1378,6 +1607,15 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("beta_sidecar_code", BETA_SIDECAR, "save/beta_sidecar.c", region="ext", thumb=True, align=8,
               units=("save/c/extras.c", "save/c/heav.c"),
               scene=RESIDENT, resident="Heavenfall Beta's save, in the title, town and quest"),
+    # Layered Sets and Combined Sets' save: the card's store and load stubs (FUN_002ae94c, FUN_002ae018), the C (the
+    # pair of files and the image; layered_sets_now, which the town's layered_town calls) and its data word (1: both
+    # hooks placed)
+    BlockSpec("layered_sets_stubs", LAYERED_SETS, "equipment/layered/layered_sets_save.s", region="ext",
+              scene=RESIDENT, resident="the card's save and load run in the title, town and quest"),
+    BlockSpec("layered_sets_code", LAYERED_SETS, "equipment/layered/layered_sets_save.c", region="ext", thumb=True,
+              align=8, scene=RESIDENT, resident="the card's save and load run in the title, town and quest"),
+    BlockSpec("layered_sets_data", LAYERED_SETS, size=4, region="ext", values=True,
+              scene=RESIDENT, resident="the card's save and load run in the title, town and quest"),
     # The debug fog control's code and data (a diagnostics file's only)
     BlockSpec("misty_fog_debug_code", MISTY_FOG_DEBUG, "maps/misty_peaks/fog_debug.c", region="ext",
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
@@ -1393,11 +1631,20 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("send_all_box_stub", SEND_ALL_BOX, "cheats/send_all_box/send_all_box_stub.s", region="ext", scene=QUEST),
     BlockSpec("send_all_box", SEND_ALL_BOX, "cheats/send_all_box/send_all_box.c", region="ext", scene=QUEST),
     BlockSpec("send_all_box_data", SEND_ALL_BOX, size=SEND_ALL_BOX_DATA_SIZE, region="ext", scene=QUEST),
+    # Eat and Drink Faster: the C that stands in for the speed code's skill calls and the drink's last branch, and the
+    # row's option (eat_fast.py eat_fast_data)
+    BlockSpec("eat_fast", EAT_FAST, "cheats/eat_fast/eat_fast.c", region="ext", scene=QUEST),
+    BlockSpec("eat_fast_data", EAT_FAST, size=EAT_FAST_DATA_SIZE, region="ext", scene=QUEST),
     # Capture Guru and Autotracker always on: the two hooks' stubs, the C and each cheat's option (map_skills.py
     # skills_data)
     BlockSpec("map_skills_stub", MAP_SKILLS, "cheats/map_skills/map_skills_stub.s", region="ext", scene=QUEST),
     BlockSpec("map_skills", MAP_SKILLS, "cheats/map_skills/map_skills.c", region="ext", scene=QUEST),
     BlockSpec("map_skills_data", MAP_SKILLS, size=MAP_SKILLS_DATA_SIZE, region="ext", scene=QUEST),
+    # The Debug menu of Mod Settings: its C and its data (a build with the Debug option's only)
+    BlockSpec("ultimate_debug_code", ULTIMATE_DEBUG, "gameplay/ultimate/debug_menu.c", region="ext",
+              scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
+    BlockSpec("ultimate_debug_data", ULTIMATE_DEBUG, size=ULTIMATE_DEBUG_DATA_SIZE, region="ext",
+              scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
     # The diagnostics block: the hook stubs, the C and the watch lists (a diagnostics file's only)
     BlockSpec("trio_diag_stub", TRIO_DIAG, "diagnostics/trio_diag_stub.s", region="ext",
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
@@ -1454,6 +1701,9 @@ VARIABLES = (
     # ... and the way past the installer's at the top and the bottom (a taller interface), which HUD Layout's editor
     # keeps its elements in (B366)
     VariableSpec("aspect_rise", ASPECT_RATIO, 4),
+    # ... and what it moves a group to a side of the wider picture, 200 (w - 1), which the single-screen frames add to
+    # a set framed on another side than the aspect table's (single_screen_frames.c, a frame's way; B450)
+    VariableSpec("aspect_side_way", ASPECT_RATIO, 4),
     VariableSpec("mod_settings_state", MOD_SETTINGS, 8),
     VariableSpec("aspect_list_state", MOD_SETTINGS, 4),
     VariableSpec("option_list_state", MOD_SETTINGS, 4),
@@ -1491,6 +1741,12 @@ VARIABLES = (
     # single_screen_prompt.s reads it (HELP_FLAGS): non-zero while a forge-style screen of Layered Gear is on, which
     # closes the help strips (layered.h screens_open); the Rare Materials Exchange does not use it
     VariableSpec("screens_open", SINGLE_SCREEN, 4),
+    # single_screen_prompt.s reads it too (HELP_WHEN_FLAGS): non-zero while Layered Sets' or Combined Sets' list is up,
+    # whose help line has a place of its own (layered_sets.c)
+    VariableSpec("sets_open", SINGLE_SCREEN, 4),
+    # single_screen_frames.c: non-zero once the frames' late pass (before the render, in front of the game GUI engine)
+    # ran since the last pad update, whose pass it then skips
+    VariableSpec("frames_late", SINGLE_SCREEN, 4),
     VariableSpec("layered_debug", "layered_equipment", 8),     # layered_selector.c: struct debug (probes)
     # struct select: the title's hunter select screen, its hunters wear their slots' looks (bss_tail is full: its
     # 8 bytes came from layered_debug, whose counters became u16)
@@ -1504,12 +1760,29 @@ VARIABLES = (
     # Layered Gear's switch in the game (layered_switch.c struct layered_switch): the value the town's hunters were
     # dressed with, the one a quest's preload took, a re-dress of the local hunter waiting for its load
     VariableSpec("layered_switch", "layered_equipment", 4),
+    # The Caravan's quests in the Hall (caravan_hall.c struct caravan_hall_state): the archive held during the load,
+    # the load's flag and the counter's view. Resident: the view outlives a reload of the town's pack
+    VariableSpec("caravan_hall_state", "caravan_hall", 12),
+    # The village join card at the quest girl's cards (caravan_hall.c struct caravan_hall_join): its slot, the frame's
+    # flags, its touch keys and box, the board it opened and the counter to go back to; the town pack zeroes it (no
+    # card) at each load
+    VariableSpec("caravan_hall_join", "caravan_hall", 112, region="ext_vars", scene=TOWN),
     # The Guild Card (layered_card.c struct card): the card its 3D hunter was last built from
     VariableSpec("layered_card", "layered_equipment", 8),
     # The item box's Layered Gear line (layered_box.c struct box_line_state): the line of the box last opened, or none
     VariableSpec("layered_box", "layered_equipment", 4),
+    # Layered Sets and Combined Sets (layered_sets.c): the box's column and list (layered.h struct sets_ui), resident
+    # for the resident hooks' marks; the records the list screen reads, 40 of the game's 0x56 bytes (town only)
+    VariableSpec("layered_sets_ui", "layered_equipment", 36, region="ext_vars"),
+    VariableSpec("layered_sets_shadow", "layered_equipment", 40 * 0x56, region="ext_vars", scene=TOWN),
+    # Layered Sets' bigger list in a two-screen build (layered_sets_list.c struct list_big): the panes it moved and
+    # their places as the list opened (town only)
+    VariableSpec("layered_sets_list", "layered_equipment", 4 + 40 * 24, region="ext_vars", scene=TOWN),
     # rare_exchange.c's struct xui, which only it uses: the town's pack's, zeroed each time the pack loads
     VariableSpec("exchange_ui", RARE_EXCHANGE, 72, region="ext_vars", scene=TOWN),
+    # Layered Gear's search (layered_forge.c struct search_state: the query, its folded masks, the results and, while
+    # it runs, each index term's answer): the town's pack's
+    VariableSpec("layered_search", "layered_equipment", 20320, region="ext_vars", scene=TOWN),
     # The game GUI recorder's frame counters (u32 started, done): only the
     # recording probe writes them (tools/ui/ui_probe.py, block gui_frame_marks_probe), never the product. Not a debug
     # variable: the product's own telemetry writes the debug place (Alatreon's shell log); its room came from halving
@@ -1610,6 +1883,8 @@ VARIABLES = (
     VariableSpec("modern_camera_state", MODERN_CAMERA, MODERN_CAMERA_STATE_SIZE, region="ext_vars"),
     # The horn's songs' rows and lights (horn_songs.c struct horn_state); patch_horn_songs reserves it
     VariableSpec("horn_songs_state", HORN_SONGS, HORN_SONGS_STATE_SIZE, align=0x10, region="ext_vars"),
+    # The Ultimate Move's ring's state (ring.c struct ring_state); patch_ring reserves it and the core's ultimate_state
+    VariableSpec("ultimate_ring_state", ULTIMATE_RING, ULTIMATE_RING_STATE_SIZE, region="ext_vars"),
     # The item marks' noted icons, their stars and the rare effect (item_marks.c struct marks_state); patch_item_marks
     # reserves it
     VariableSpec("item_marks_state", ITEM_MARKS, ITEM_MARKS_STATE_SIZE, align=0x10, region="ext_vars"),
@@ -1663,6 +1938,10 @@ VARIABLES = (
     # images the card's split and join read into; patch_beta_sidecar reserves them
     VariableSpec("beta_sidecar_state", BETA_SIDECAR, BETA_SIDECAR_STATE_SIZE, align=0x10, region="ext_vars"),
     VariableSpec("beta_sidecar_card", BETA_SIDECAR, BETA_SIDECAR_CARD_SIZE, align=0x10, region="ext_vars"),
+    # Layered Sets and Combined Sets: the loaded hunter's image and the save's state (layered_sets_save.c);
+    # patch_layered_sets_save reserves them
+    VariableSpec("layered_sets_image", LAYERED_SETS, LAYERED_SETS_IMAGE_SIZE, align=0x10, region="ext_vars"),
+    VariableSpec("layered_sets_state", LAYERED_SETS, LAYERED_SETS_STATE_SIZE, region="ext_vars"),
     # The Cheats group's gate on a 3DS title: the flag file's answer, the frames to the next read, the last read's
     # result and the reads (mod_options.c struct cheats_allowed); patch_mod_options reserves it with the gate
     VariableSpec("cheats_allowed", CHEATS_GATE, CHEATS_ALLOWED_SIZE, region="ext_vars"),
@@ -1693,14 +1972,39 @@ VARIABLES = (
     # Instant Gather's point and the points' counts before the game's count (instant_gather.c struct
     # instant_gather_state); patch_instant_gather reserves it
     VariableSpec("instant_gather_state", INSTANT_GATHER, INSTANT_GATHER_STATE_SIZE, region="ext_vars"),
+    # the Ultimate Move's state (ultimate.h struct ult_state): written by its core, read by its ring and moves
+    VariableSpec("ultimate_state", ULTIMATE, ULTIMATE_STATE_SIZE, region="ext_vars"),
+    # ... and its window and recharge as the Debug menu sets them (ultimate.h struct ult_tune): read by the core,
+    # written only by the menu (gameplay/ultimate/debug_menu.c), zero in every other build
+    VariableSpec("ultimate_tune", ULTIMATE, ULTIMATE_TUNE_SIZE, region="ext_vars"),
+    # ... and the Long Sword's move's state (long_sword.c struct ls_state): written and read only by long_sword.c
+    VariableSpec("long_sword_state", ULTIMATE, LONG_SWORD_STATE_SIZE, region="ext_vars"),
     # What the app shows of the top screen (mod_mailbox.h struct hud_view; B366); patch_mod_options reserves it with the
     # mailbox in an Android build
     VariableSpec("hud_view", MOD_MAILBOX, HUD_VIEW_SIZE, region="ext_vars"),
     # The app's HUD editor's requests to HUD Layout's minimap (mod_mailbox.h struct hud_request); patch_mod_options
     # reserves it with the mailbox in an Android build
     VariableSpec("hud_request", MOD_MAILBOX, HUD_REQUEST_SIZE, region="ext_vars"),
+    # Seamless co-op (seamless_coop.c struct seamless_coop_state): the next motion's destination and, by session slot,
+    # whether the member's position message carries the mark and its visibility. After the product's other variables
+    VariableSpec("seamless_coop_state", SEAMLESS_COOP, 20, region="ext_vars"),
+    # The Caravan's network part (caravan_net.c struct caravan_net_state): each session slot's bits and hunter id as
+    # its message 0x4D said, our bits, the members that lack our post, the quest list last scanned
+    VariableSpec("caravan_net_state", CARAVAN_NET, CARAVAN_NET_STATE_SIZE, region="ext_vars"),
+    # Expeditions posted as quests (expedition_post.h struct expedition_post_state): the poster's record and rare bit
+    # while this console plays another hunter's expedition; resident: the quest's reads outlive the town's pack
+    VariableSpec("expedition_post_state", EXPEDITION_POST, EXPEDITION_POST_STATE_SIZE, region="ext_vars"),
+    # Village story cutscenes played together online (story_cutscenes.c struct story_state): the notices' view first,
+    # the load's queue, the hidden monsters, the inbox of messages 0x4E and the state machine
+    VariableSpec("story_cutscenes_state", STORY_CUTSCENES, STORY_CUTSCENES_STATE_SIZE, region="ext_vars"),
+    # What players are told while a story cutscene is played together (story_notices.h struct notices_state): the
+    # banner's panes and lines, the names, and the message box's lines its resident filler reads
+    VariableSpec("story_notices_state", STORY_NOTICES, STORY_NOTICES_STATE_SIZE, region="ext_vars"),
     # The debug fog control's steps and live text (a diagnostics file's only), after every other variable
     VariableSpec("misty_fog_debug_state", MISTY_FOG_DEBUG, FOG_DEBUG_STATE_SIZE, region="ext_vars"),
+    # The Debug menu's screen and cursor (debug_menu.c struct debug_menu_state; a Debug option's build only), after the
+    # fog control's
+    VariableSpec("ultimate_debug_state", ULTIMATE_DEBUG, ULTIMATE_DEBUG_STATE_SIZE, region="ext_vars"),
     # The diagnostics rings (diagnostics/trio_diag.c struct trio_log; a diagnostics file's only), after the others
     VariableSpec("trio_diag_log", TRIO_DIAG, TRIO_DIAG_LOG_SIZE, align=0x10, region="ext_vars"),
     # The online sync log's ring (diagnostics/sync_diag.c struct sync_log), after the trio's
@@ -1722,6 +2026,8 @@ GAME_SYMBOLS = {
     "group_show_body": 0xAE53E4,  # its second instruction (face_show.s runs the first itself)
     "gui_group_order": 0xAE63C8,  # FUN_00ae63c8(group, layer, priority): bits 27-31 and 19-26 of +0x18, then marked
     "pane_redraw": 0xAE6BCC,
+    "node_children": 0xDE4030,    # FUN_00de4030(list, parent): up to 8 child nodes of a pane node, count at +0x20
+    "trade_row_dim": 0xA7CB7C,    # FUN_00a7cb7c(obj, row): a ui407 list's grey row, its icon's brightness 0.65
     "gx_frame_wait": 0xBF5FEC,    # FUN_00bf5fec(gx): the frame's wait for the GPU, then the buffers' swap
     "new_profile": 0xC25B50,        # FUN_00c25b50(save, profile), last call of the character creation
     "set_story_flag": 0xC1B0E8,     # FUN_00c1b0e8(save, id)
@@ -1783,7 +2089,7 @@ GAME_SYMBOLS = {
     "preview_touch": 0xA272B0,       # FUN_00a272b0(obj): the frame's touch buttons; Zoom adds L / R to pad + 0x340
     "camera_controls": 0xC05990,     # FUN_00c05990(sCamera, buttons, stick): zoom (L / R) and move bits
     "camera_control_set": 0xC056C4,  # FUN_00c056c4(sCamera, bits): sCamera + 0x166D, read by the preview camera
-    "text_slot": 0x5A99A8,           # FUN_005a99a8(slot, UTF-16 string, characters): kept for common message 0, 0
+    "text_slot": 0x5A99A8,           # FUN_005a99a8(slot, UTF-16 string, characters): a number node 100 shows slot 0
     "icon_colour": 0xC0E170,         # FUN_00c0e170(&colour, *0x1057534, kind 0-9)
     "text_common": 0x5A9164,         # FUN_005a9164(pane ref, common file, message)
     "text_lobby": 0x5A882C,          # FUN_005a882c(pane ref, lobby file, message)
@@ -1856,6 +2162,7 @@ GAME_SYMBOLS = {
     "smithy_panel_c": 0xA8E230,      # FUN_00a8e230(obj, shown)
     "group_sprite_ref": 0xAE5B2C,    # FUN_00ae5b2c(ref, group, key): a sprite of a group
     "group_text_ref": 0xAE5D34,      # FUN_00ae5d34(ref, group, key): a text of a group
+    "group_null_ref": 0xAE5AE4,      # FUN_00ae5ae4(ref, group, key): a null of a group
     "group_find": 0xB045A8,          # FUN_00b045a8(*(gui + 0x100), key): the index of a group by name hash
     "group_at": 0xB048F0,            # FUN_00b048f0(*(gui + 0x100), index): that group
     # The monster engine, for the Alatreon port (core/monsters/porting/sdk/enemy_4u.h)
@@ -1967,6 +2274,15 @@ GAME_SYMBOLS = {
     #                                        FUN_0068fd94 at 0x68FE20)
     # New quests (gameplay/quests/quest_unlock.s)
     "quest_cleared": 0xC21FE0,         # FUN_00c21fe0(save, quest id): non-zero if cleared
+    # The Dalamadur Heart (gameplay/ultimate/heart.py)
+    "item_box_count": 0xC21C10,        # FUN_00c21c10(save, item): how many the item box holds (at most 999)
+    "quest_result_is": 0x6B4014,       # FUN_006b4014(quest manager, kind): non-zero if the quest's result is that kind
+                                       # (1: a clear, the test the rewards' boxes make)
+    "quest_no_box_rewards": 0x69AEF8,  # FUN_0069aef8(quest manager): 1 for a quest without box rewards (+0xAD64 bit 30)
+    "town_frame_next": 0x9ECBF8,       # FUN_009ecbf8(town): the call at 0x9D9440 in the town's per-frame update
+    "result_rewards_build": 0xAB8C70,  # FUN_00ab8c70(result scene): builds the rewards pages' cells (0xACD45C calls it)
+    "pouch_room_resume": 0xC21F28,     # FUN_00c21f24 (the town pouch's room for an item), after its first instruction
+    "quest_pouch_room_resume": 0x5E59FC,   # FUN_005e59f4 (the quest pouch's room), after its second instruction
     "story_flag": 0xC1C278,            # FUN_00c1c278(save, flag): non-zero if the story flag is set (layered ranks)
     "quest_available_body": 0xA15B64,  # FUN_00a15b60's second instruction (the hook runs the first)
     # The save's cleared bits past 512 (gameplay/quests/quest_bits.s): after each hooked `add rA, rA, #0x3F4`
@@ -2015,6 +2331,18 @@ GAME_SYMBOLS |= {
     "felyne_card_record": 0xC21EE0,     # FUN_00c21ee0(save, i): the board's cat i (below its room, hired), or 0
     "felyne_second_record": 0x697028,   # FUN_00697028(): the second cat's record, or 0
     "felyne_main_active": 0xA2D8D4,     # FUN_00a2d8d4(): the main cat may go on quests
+    # A Felyne weapon's place on its back (equipment/mhgen/felyne_hang.c): FUN_00696120's four records
+    "felyne_hang_places": 0x10B5300,    # .bss, a vec4 position each (0xD1F5D8 fills it)
+    "felyne_hang_angles": 0xFB83A0,     # three u32 angles each
+    # The quest cats' loader (FUN_0069a688's; felyne_hang.c, felyne_quest_carry): +0x24 + 4 i cat i, +0x64 + 0x5c i
+    # + 4 part cat i's model of each part
+    "felyne_cat_loader": 0xFB8328,
+    # A Felyne's coat on an MH XX piece's skin patch (equipment/mhgen/felyne_coat.c)
+    "felyne_lobby_colour": 0x6973D0,    # FUN_006973d0(manager, actor, part, colour): a lobby cat's colouring
+    "felyne_quest_colour": 0x972E78,    # FUN_00972e78(cat): a quest cat's colouring
+    "material_texture": 0xCFB540,       # FUN_00cfb540(material, name): the texture object of a texture parameter
+    "material_set_texture": 0x636A5C,   # FUN_00636a5c(material, name, texture): sets it (references, GPU word)
+    "model_materials_changed": 0x1A64C0,   # FUN_001a64c0(model): drops its cached display lists
     "felyne_actor_update": 0xA3725C,    # FUN_00a3725c(obj, actor, record): a live cat takes a record's gear
     "felyne_town_actor": 0xA5E49C,      # FUN_00a5e49c(obj, 0): the main cat in the area, or 0
     "felyne_second_actor": 0x9FD784,    # FUN_009fd784(obj): the second cat in the area, or 0
@@ -2191,6 +2519,130 @@ GAME_SYMBOLS |= {
     "part_reward_4u": 0x6A8920,         # (quest, id, bit, 0, x): the quest's record of a broken part (0x8A5DA4)
     "quest_manager_4u": 0xFBEFFC,       # the variable holding the quest manager (MH Generations' *0xDA7134)
     "enemy_net_send": 0x917E84,         # (monster, 5, 2) after a reward (0x8B414C; em050/pairs.py)
+}
+# The Caravan's quests in the Hall (gameplay/caravan_hall/caravan_hall.c)
+GAME_SYMBOLS |= {
+    "quest_list_load": 0x69B250,       # FUN_0069b250(holder, kind): the counters' list (if none) and categories
+    "quest_set_load": 0x69AF48,        # FUN_0069af48(holder, set): the quest files of a set's table, if no list
+    "quest_category_add": 0x69CAA8,    # FUN_0069caa8(holder, id, stars, file): one quest into its category
+    "counter_cards": 0x9DF900,         # FUN_009df900(lobby, counter): the quest counter's rank cards, a frame
+    "counter_cards_open": 0xA19484,    # FUN_00a19484(lobby, counter, 1): which cards open (the game's hub switch)
+    "counter_cards_look": 0xA59974,    # FUN_00a59974(lobby): the cards' places, pins, stars, names and board
+    "counter_sign": 0xA1EABC,          # FUN_00a1eabc(lobby, mode, message): the counter's sign (0xB the Caravan's)
+    "counter_leave": 0x9BAFBC,         # FUN_009bafbc(lobby): the counter's last call when it is left
+    "lobby_flag": 0x9E05C0,            # FUN_009e05c0(lobby, flag): a story flag (0x2E the Caravan's High Rank)
+    "board_slot": 0x2460FC,            # FUN_002460fc(S, sheet): a Quest Board slot's record (0: no quest posted)
+    "board_quest": 0x24350C,           # FUN_0024350c(S, sheet): its quest's id
+    "ticket_draw": 0xB8D614,           # FUN_00b8d614(hunter, player): the ticket over a hunter's head, a frame
+    "ticket_records": 0x1083824,       # the players' tickets: 12 bytes each (+2 shown, +4 / +8 its shapes' refs)
+    "sheet_draw": 0xA48DA0,            # FUN_00a48da0(lobby, sheet): a Quest Board sheet, a frame
+    "archive_dti": 0x10E7370,          # rArchive's DTI (the resource manager's class of a .arc)
+    "quest00_path": 0xB7E858,          # "loc\data\quest00": the Caravan's quest archive (aVillage's string)
+    "quest01_path": 0xB7E870,          # "loc\data\quest01": the Hall's (what a village asks for with the combined list)
+    "board_hunter_free": 0x2C9054,     # FUN_002c9054(hunter): the Quest Board's opening clears the hunter's pose
+    "board_open": 0x9BCE50,            # FUN_009bce50(lobby, hunter): the Quest Board's state 0x13 of the lobby
+    "board_close": 0x9BCDAC,           # FUN_009bcdac(lobby): the Quest Board closed, the lobby's state 0
+    "counter_open": 0x9B3864,          # FUN_009b3864(lobby, hunter, npc): a counter opened (its greeting, its state 0)
+    "counter_phrase": 0x9BCB90,        # FUN_009bcb90(lobby, phrase, answer): an NPC's fixed line (0 greeting, 1 bye)
+    "village_send_off": 0xA65078,      # FUN_00a65078(lobby): a village's accept, the quest girl's send-off phrase
+    "message_wait": 0x9AF568,          # FUN_009af568(lobby): the message box's answer (1 A, 2 B, 0 still shown)
+    "talk_mode": 0x9D6AA4,             # FUN_009d6aa4(lobby): the town's talk mode (2 networked, 1 quest accepted, 0)
+    "button_machine": 0xD8E494,        # FUN_00d8e494(boxes, keys, count): a touch screen's boxes, a frame
+    "counter_rows": 0xED8B74,          # the counter's cards in its top and bottom rows, by hub (two bytes each)
+    # The Quest Gate's standby
+    "corner_prompt": 0xA67AA4,         # FUN_00a67aa4(lobby, slot, a, b, c, message): a corner's button prompt
+    "standby_exit": 0x9CA764,          # FUN_009ca764(lobby, hunter): the halls' gate exit point (kind 3): the town's
+                                       # mode 0x14, which tells the room and clears the standby
+}
+# Seamless co-op (gameplay/seamless_coop/seamless_coop.c)
+GAME_SYMBOLS |= {
+    "lobby_send": 0x244B10,            # FUN_00244b10(S, buffer, size): to the lobby (town: every member, flags 4)
+    "session_send_town": 0x2466F8,     # FUN_002466f8(S, buffer, size): to every member (town: flags 0x10)
+    "hall_motion_gate": 0x2C1134,      # FUN_002c1134(hunter): our hunter's motions are sent (hall kinds, networked)
+    "hunter_drawn": 0xB0A414,          # FUN_00b0a414(hunter): its draw byte set (the remote Felynes' owner test)
+    "seamless_cat_spawn": 0xA00708,    # FUN_00a0050c: the remote Felyne's own tests and making (r4, r5, r7 set)
+    "seamless_cat_none": 0xA0075C,     # FUN_00a0050c: the next lobby index
+    "seamless_spawn_on": 0xA00624,     # FUN_00a0050c: the spawner past its test of Sunsnug Isle (stage kind 8)
+    "seamless_cat_keep_on": 0xC3AB70,  # FUN_00c3ab04 (a Felyne's update): its tests after the owner's place
+    "seamless_cat_kill": 0xC3AC3C,     # FUN_00c3ab04: the Felyne killed (its vtable +0x40)
+}
+# The Caravan's quests unseen by players without the option (gameplay/caravan_hall/caravan_net.c)
+GAME_SYMBOLS |= {
+    "net_send": 0xBB4A44,              # FUN_00bb4a44(net, buffer, size, dest, flags, channel): the transport's send
+    "net_system": 0x10572DC,           # the variable holding the network system (+0x64 the transport)
+    "net_active": 0xFB813C,            # the variable the hall's senders test first (0: no send)
+    "station_list": 0xD0A624,          # FUN_00d0a624(system): the stations (+0x8474 our member number)
+    "station_present": 0xD082D4,       # FUN_00d082d4(stations, member): non-zero while the member is connected
+    "stream_seek": 0x3423F0,           # FUN_003423f0(stream, offset, whence): the board's message buffer rewound
+    "stream_writer": 0xBB0274,         # FUN_00bb0274(writer, stream): a writer of 40 bytes on a stream
+    "stream_write": 0xBB0130,          # FUN_00bb0130(writer, bytes, count)
+    "stream_u32": 0xBB01CC,            # FUN_00bb01cc(writer, value): 4 bytes, big-endian
+    "stream_u16": 0xBB01A4,            # FUN_00bb01a4(writer, value): 2 bytes, big-endian
+    "stream_u64": 0xBB01F4,            # FUN_00bb01f4(writer, value): 8 bytes, big-endian
+    "stream_writer_end": 0xBB02B4,     # FUN_00bb02b4(writer): the writer's end
+    "board_clock": 0x64E864,           # FUN_0064e864(u64 *now): the clock the board times a group's quest with
+    "board_update": 0x236398,          # FUN_00236398(QB): the Quest Board's frame (hellos, messages, its view)
+    "board_build": 0x2363B8,           # FUN_002363b8(QB): its view built again from the records
+    "board_counters": 0xEF3224,        # the posts' key counter, then this console's departures (a kind 4's count)
+}
+# Village story cutscenes played together online (gameplay/story_cutscenes/story_cutscenes.c; docs/gameplay/
+# quest_cutscenes_online.md, "As built")
+GAME_SYMBOLS |= {
+    "event_intro_queue": 0x1A0740,     # FUN_001a0740(ev, quest): the Hall's intro cutscenes queued (0: none)
+    "event_queue": 0x19D208,           # FUN_0019d208(ev): the quest's cutscenes queued at the load (state 2)
+    "event_start_test": 0x1A2A5C,      # FUN_001a2a5c(ev, slot entry): > 0, the slot's cutscene starts now
+    "event_start": 0x1A02F4,           # FUN_001a02f4(ev): the first queued slot that passes its test, started
+    "event_frame": 0x19DFB8,           # FUN_0019dfb8(ev): the event player's frame
+    "event_end": 0x1A0354,             # FUN_001a0354(ev): a cutscene's end (seen record, Gallery, holds released)
+    "event_playing": 0x1A1FF8,         # FUN_001a1ff8(ev): an event plays (state below 6): monsters keep still
+    "event_active": 0x19FBF0,          # FUN_0019fbf0(ev): an event is active (the Gallery, +0x20 or +0x21)
+    "sound_event_ready": 0x30978C,     # FUN_0030978c(sound): the event's sounds loaded (state 3's wait)
+    "enemy_stage": 0x68AA90,           # FUN_0068aa90(sEnemy): the staging of sEnemy + 0x137C's slot (held monsters)
+    "quest_condition": 0x6AC148,       # FUN_006ac148(quest, kind, 0, value): a condition met (kind 5: a cutscene's)
+    "player_connected": 0x240834,      # FUN_00240834(S, p): quest player p still in the session
+    "hunter_alive": 0xB3B344,          # FUN_00b3b344(hunter): HP above 0, not group 9, the quest not over
+    "hunter_exit_reset": 0xAF7EF8,     # FUN_00af7ef8(sPlayer, 1): an area exit's first step
+    "hunter_exit_stop": 0xB6D468,      # FUN_00b6d468(hunter): ... its second
+    "hunter_exit_clear": 0xB24204,     # FUN_00b24204(hunter): ... its third
+    "hunter_exit_action": 0xB6D478,    # FUN_00b6d478(hunter, 8): ... its action
+    "load_held": 0x2AF7EC,             # FUN_002af7ec(gm): an area change's load is held off
+    "area_request": 0x2B16AC,          # FUN_002b16ac(gm, area, door): an area change requested (gm + 0xCC0 bit 1)
+    "area_entry": 0x6C276C,            # FUN_006c276c(stage, area, 0, from, position, angle, door): the arrival's entry
+    "hunter_area_watched": 0xB08230,   # FUN_00b08230(hunter): his area is the watched one (the
+                                       # function hunter_in_watched_area names in parts only the full build has)
+    # the notices (gameplay/story_cutscenes/story_notices.c, story_notices_fill.c)
+    "message_queue": 0xB8C0F8,         # FUN_00b8c0f8(type, kind, message, a0..a3): a message box entry (0: full)
+    "message_append": 0xB83F20,        # FUN_00b83f20(kind, message, a0, a1, a2, a3): a line on the last entry
+    "dialog_fill": 0xB9E3CC,           # FUN_00b9e3cc(pane ref, message, a0): a box line of kind 0 (the Dialog file's)
+    "text_renderer": 0x109A220,        # the game's text renderer: + 0xA0 the width of the text laid out last (float)
+}
+# Expeditions posted as quests (gameplay/expedition_post/expedition_post.c)
+GAME_SYMBOLS |= {
+    "expedition_record_of": 0xC1E46C,  # FUN_00c1e46c(save, rank): the rank's expedition record (0x108 bytes)
+    "expedition_rare_of": 0xC22B5C,    # FUN_00c22b5c(save, rank): the rank's rare bit
+    "quest_start_clear": 0x6AA194,     # FUN_006aa194(quest manager, quest): a quest's state cleared as it starts
+    "session_view": 0x23EB60,          # FUN_0023eb60(S): the group's view of the board (S + 0x620; 0 offline)
+    "board_post": 0x23A3CC,            # FUN_0023a3cc(board, most hunters, a, b, message, length, ...): a post sent
+    "everwood_open": 0xA13CB0,         # FUN_00a13cb0(lobby, rank): the map's place 7 + rank is open
+    "lobby_beep": 0x28A724,            # FUN_0028a724(): the refusal's sound
+    "info_frame": 0xA6C234,            # FUN_00a6c234(lobby): the map's expedition window, a frame (1: Depart pressed)
+    "board_enter": 0x242F48,           # FUN_00242f48(S, quest, 0, hub): a quest posted to the Quest Board (1: done)
+    # The Quest Counter's taking of a quest, which a posted expedition's poster goes through
+    "quest_accept": 0x9BCFA0,          # FUN_009bcfa0(lobby, hunter, quest, mode): a quest taken (mode 1 the counter's:
+                                       # the host's ticket, the fee paid; 2 the board's): lobby + 0x97C4 / + 0x97C6
+    "quest_data": 0x6AE8A4,            # FUN_006ae8a4(quest manager, quest): the quest's loaded data, or 0
+    "quest_players": 0x6B9674,         # FUN_006b9674(quest manager, data, arena): the most hunters (4 unless its
+                                       # conditions say fewer)
+    "quest_fee": 0x6B9784,             # FUN_006b9784(quest manager, quest): its fee
+    "money_enough": 0xC27748,          # FUN_00c27748(save, amount): the zenny cover the amount
+    # The game's message windows (Yes / No prompts; the window table of 12-byte entries at 0xDF55C2 holds the Lobby's
+    # "Depart on the Expedition?" as id 0x66): the one the post's confirmation opens
+    "msgwin_open": 0x2A5770,           # FUN_002a5770(id): the window `id` opens (1: done)
+    "msgwin_answer": 0x288674,         # FUN_00288674(id, 0 Yes | 1 No): the open window's answer is that one
+    "msgwin_close": 0x28A49C,          # FUN_0028a49c(id): the window closes
+    "msgwin_is_open": 0x2985E8,        # FUN_002985e8(id): the window is open
+    "msgwin_text": 0x28A5CC,           # FUN_0028a5cc(): the active window's text, as its table entry says
+    "msgwin_state": 0x109A350,         # the windows' state: +0xE0 the active window's table entry, +0xED the depth
 }
 # Shells, the hit records (part 1: core/monsters/porting/effect_player/shell_object.c, shell_4u.c): the hit records'
 # constructors and destructor (em050/pairs.py SHELL_PAIRS
@@ -2495,6 +2947,29 @@ GAME_SYMBOLS |= {
     # The item box's Layered Gear line (equipment/layered/layered_box.c)
     "box_frame_setup": 0x589BF0,        # FUN_00589bf0(frame, box): the box menu's frame object
     "box_menu_update": 0xA55A20,        # FUN_00a55a20(scene, menu): the box menu's commands of the frame
+    # Layered Sets and Combined Sets (equipment/layered/layered_sets.c): the item box's Equipment Sets screens
+    "sets_record_game": 0xC1B028,       # FUN_00c1b028(save, save + SAVE_DATA, n): equipment set n's record (0x56)
+    "sets_registered_game": 0xC1E1B4,   # FUN_00c1e1b4(save, data, n): is it registered
+    "sets_status_game": 0xAA35D0,       # FUN_00aa35d0(scene, menu, s): Equip a Set's status at s + 0xA
+    "sets_register_game": 0xC1F8E0,     # FUN_00c1f8e0(save, data, n): what is worn registered there, the name kept
+    "sets_swap_game": 0xC1E1E0,         # FUN_00c1e1e0(save, data, a, b): two records swapped
+    "sets_clear_game": 0xC1CB34,        # FUN_00c1cb34(save, data, n): unregistered, the default name
+    "sets_equip_game": 0xA8C884,        # FUN_00a8c884(scene, menu, record): the set's pieces put on
+    "sets_any_game": 0xC22AB0,          # FUN_00c22ab0(save, data): any equipment set registered
+    "sets_default_name": 0xC1B7C8,      # FUN_00c1b7c8(save, name, number, size): "Set n"
+    "sets_list_open_game": 0xA55D78,    # FUN_00a55d78(scene, menu, kind, choice): the sets' list screen up
+    "sets_list_close_game": 0xA60450,   # FUN_00a60450(scene, menu): and down (Item Sets' and Equipment Sets')
+    "sets_draw_game": 0xA7DA64,         # FUN_00a7da64(scene, menu): screen id 8's commands
+    "sets_register_screen_game": 0xA86324,    # FUN_00a86324(scene, menu, s): Register a Set's frame
+    "sets_unregister_screen_game": 0xA85C94,  # FUN_00a85c94(scene, menu, s): Unregister a Set's frame
+    "sets_panel_pieces": 0x593FC0,      # FUN_00593fc0(ui031, entries): the pieces panel's seven entries
+    "sets_panel_skills": 0x595608,      # FUN_00595608(ui031, shown): the skills panel
+    "sets_panel_status": 0x595610,      # FUN_00595610(ui031, shown): the status panel
+    "sets_equip_screen_game": 0xA7D2C0,       # FUN_00a7d2c0(scene, menu, s): Equip a Set's frame
+    "sets_reorder_screen_game": 0xA869A8,     # FUN_00a869a8(scene, menu, s): Reorder Sets' frame
+    "sets_help_line": 0x589E2C,         # FUN_00589e2c(frame, kind, file, message): the box's help line
+    "sets_column_done": 0xA46AA4,       # FUN_00a46694: its end (r5 its answer)
+    "sets_column_line5": 0xA468E0,      # FUN_00a46694: A on a choice of line 5 (its switch's word at 0xA468BC)
     "box_menu_done": 0x9CA31C,          # FUN_009c9ee0: the end of a choice of the box menu (its FUN_00a99430 call)
     "box_states_done": 0x9CA580,        # FUN_009c9ee0: the end of its states (r0 2: back to the menu, rebuilt)
     "facility_menu_draw": 0xA0A708,     # FUN_00a0a708(scene): the facility menu drawn as set (the Smithy's tail's)
@@ -2618,11 +3093,11 @@ GAME_SYMBOLS |= {
     "online_mode": 0x2B1040,            # FUN_002b1040(): the session's mode, 0 none, 1 local room, 2 online
 }
 
-# The touch-panel layout B on every save (interface/single_screen/executable/single_screen_panels.c): the saved panel
-# record and the game's own write of layout A or B
+# The touch-panel layout B in every quest (interface/single_screen/executable/single_screen_panels.c): the saved panel
+# record and the quest HUD's runtime copy of it
 GAME_SYMBOLS |= {
     "panel_record": 0xC1CC9C,           # FUN_00c1cc9c(save, index): the saved touch-panel record (16 bytes each from 0)
-    "panel_layout_write": 0xC26754,     # FUN_00c26754(save, layout): record 0 as layout A (0) or B (1); r4 = layout
+    "quest_panels": 0x1287A4,           # FUN_001287a4(): the quest HUD's runtime panel object (+0x7A: the six kinds)
 }
 
 # The town minimap in a Gathering Hall (interface/single_screen/executable/single_screen_minimap_hall.c): what the hub
@@ -2804,6 +3279,8 @@ GAME_SYMBOLS |= {
     "start_pager_hide": 0x5EDCBC,       # FUN_005edcbc(): hides the pager's panes
     "text_set": 0xAE4EF0,               # FUN_00ae4ef0(pane, group, text, length, format): 0, 0 blanks a text pane
     "common_files": 0x109A080,          # the table of the common message files, by file number
+    "lobby_files": 0x109A19C,           # the scene's message files' tables (FUN_005a8d6c fills it; the lobby's in a
+                                        # town: E_makeshop at 6), as FUN_005a882c reads them
     "message_string": 0xCDFA80,         # FUN_00cdfa80(file's table, message): the string entry of its first node
     "start_pager_left": 0x5F1F00,       # FUN_005f1f00(): the pager's left arrow plays its animation
     "start_pager_right": 0x5F1F50,      # FUN_005f1f50(): the pager's right arrow plays its animation
@@ -2919,6 +3396,12 @@ GAME_SYMBOLS |= {
     "reward_taken": 0xAB8BF0,           # FUN_00ab8bf0(scene, item): the scene's note of an item sent or taken
     "rewards_empty": 0xAB4B64,          # FUN_00ab4b64(scene, 0 / 1): 1 when the hunter's page 1 / 2 has no reward left
     "item_table_word": 0xACD904,        # a literal of FUN_00accd24 holding the item table's address (repointed with it)
+}
+
+# The cheat Eat and Drink Faster (cheats/eat_fast/eat_fast.c): the speed an item's action starts
+# with, which the drink's last branch goes to (has_skill and hunter_is_local are named above)
+GAME_SYMBOLS |= {
+    "item_speed": 0xB3CF18,             # FUN_00b3cf18(hunter, kind): the motion speed (+0x39C) an item starts with
 }
 
 # Select and Start follow the game's option START (gameplay/select_kick/select_kick.c): the SDK's Select-to-Start step,
@@ -3043,6 +3526,13 @@ GAME_SYMBOLS |= {
     "camera_zoom": 0xC00038,            # FUN_00c00038(camera, &zooming, &zoom): the scope's zoom, 0 to 1 (the widest)
     "aim_pitch_view": 0xB1EA04,         # FUN_00b1ea04(hunter, pitch, up, down): the aim's pitch angle (weapon work +
     #                                     0x50E) from its pitch steps; up, down (s0, s1) the degrees of 100 steps
+}
+
+# Scene skip (gameplay/scene_skip/scene_skip.c): the two scheduler classes' update, which
+# plays an event scene's clock (frame += delta x speed)
+GAME_SYMBOLS |= {
+    "scheduler_update": 0x1D7B14,       # FUN_001d7b14(unit): uScheduler's update (vtable slot 9)
+    "mh_scheduler_update": 0x2D2CD8,    # FUN_002d2cd8(unit): uMhScheduler's update
 }
 
 # START does what the touch screen's Skip does (gameplay/intro_skip/intro_skip.c): the
@@ -3429,6 +3919,13 @@ GAME_SYMBOLS |= {
     "save_blowfish": 0x2AB9B0,          # FUN_002ab9b0(task, file, size): Blowfish on (FUN_002abe04's last step)
 }
 
+# Layered Sets and Combined Sets' save (equipment/layered/layered_sets_save.c, layered_sets_save.s): the card's builder
+# its store stub calls in the game's place, and the equipment sets' records its tag is made of
+GAME_SYMBOLS |= {
+    "card_build": 0x2ADEDC,             # FUN_002adedc(file task): the card file built into the task's buffer
+    "equipment_set": 0xC1B028,          # FUN_00c1b028(save, save data, index): set `index`'s record (0x56), 0 past 39
+}
+
 # XX's gimmick motions (equipment/mhgen/xx_gimmick.c, xx_gimmick.s): FUN_003518e8's calls, the gimmick's update and
 # destructor, rMotionList's type
 GAME_SYMBOLS |= {
@@ -3456,4 +3953,69 @@ GAME_SYMBOLS |= {
     "quest_header": 0x69DCC4,       # FUN_0069dcc4(qm): the loaded quest's header (+0x22 stars, +0x24 map), 0 for none
     "quest_is_guild": 0x6A2664,     # FUN_006a2664(qm, id): 1 for the Guild Quest ids (45100-45109, 45200-45215)
     "quest_scene_copy": 0x6A92D0,   # FUN_006a92d0(qm): the quest scene's setup copies the loaded quest's words
+}
+
+# The Long Sword's Ultimate Move (gameplay/ultimate/long_sword/long_sword.c, long_sword_stub.s; docs/gameplay/
+# ultimate_moves.md, "The Long Sword"): the helpers of the class's own action handlers (FUN_00caa434, the Spirit Blades)
+# and the places its stubs go back to
+GAME_SYMBOLS |= {
+    "hunter_motion_ended": 0xB08FDC,    # FUN_00b08fdc(hunter): non-zero once the motion has played to its end
+    "hunter_frame_crossed": 0xB0A448,   # FUN_00b0a448(hunter, mode, 0; s0, s1): mode 0, the clip crossed s0 this update
+    "hunter_attack_begin": 0xB22734,    # FUN_00b22734(hunter, 0, 1, 0): an attack action's start (p + 0x370, pw + 0xF0)
+    "hunter_attack_arm": 0xB327F4,      # FUN_00b327f4(hunter, record, kind, slot, flags): arms pw + 0x164's record
+    "hunter_set_1b0": 0xB4239C,         # FUN_00b4239c(hunter; s0): pw + 0x1B0 = s0
+    "hunter_list_install": 0xB6B01C,    # FUN_00b6b01c(hunter, list, delay): the action's transition list
+    "ls_spirit_change": 0xB34564,       # FUN_00b34564(hunter, delta): the Spirit gauge, clamped to 0-100
+    "ls_spirit_flash": 0xCA9C78,        # FUN_00ca9c78(hunter, 0): the Spirit Blades' red flash as they start
+    "ls_playing": 0xCAB97C,             # FUN_00cab97c(hunter; s0 -1.0): the Long Sword's update while an attack plays
+    "hunter_camera_shake": 0xB3265C,    # FUN_00b3265c(hunter, kind, force): the camera shake at the hunter (sMhCamera's
+                                        # request FUN_00bfe9dc), for the console's own hunter in the camera's area
+    "ls_dispatch_default": 0xCA9B6C,    # FUN_00ca9444's generic case: mov r0, r4; pop; b FUN_00b1680c
+    "guard_test_refused": 0xB6C520,     # FUN_00b6c210's `mov r0, #0` and return: not guarded
+    "guard_test_return": 0xB6C4C4,      # FUN_00b6c210's epilogue `ldmia sp!, {r4-r10, pc}`: returns r0
+    "hunter_stick_in": 0xB2B21C,        # FUN_00b2b21c(hunter, stick, from, to, relative): the stick tilted (length 0x32
+                                        # up) with its angle, as the hunter faces (relative 1), in [from, to]
+    "condition_false": 0xB250F0,        # FUN_00b249f4's `mov r0, #0` and return: a transition condition not met
+    "condition_true": 0xB250F8,         # ... its `mov r0, #1` and return: met
+    "bounce_spirit": 0xCABA64,          # FUN_00cab97c's case of the Spirit Blades: a deflected hit bounces only when
+                                        # FUN_00b4440c says a live hit must (`cpy r0, r8; bl FUN_00b4440c`)
+    "bounce_default": 0xCABA78,         # ... its default case `mov r5, #0`: a deflected hit bounces (act 4:15)
+    # The stance clears the interrupted motion's effects (long_sword.c clear_interrupted): an event id's effect path
+    # as the MEF's play FUN_00391b50 (mef_play_4u) finds it, through its own literals (the ports retarget some)
+    "mef_element_4u": 0x390C70,         # FUN_00390c70(component, kind, sub, element, u16 *out): the list's element
+    "mef_range_4u": 0x390F20,           # FUN_00390f20(component, n, ranges, u16 *out): 1 when n names a range
+    "mef_play_kind_lists": 0x392310,    # FUN_00391b50's literal: the u16 effect list of each record kind
+    "mef_play_ranges_b": 0x392314,      # ... kind 0xB's list ranges
+    "mef_play_ranges_c": 0x392318,      # ... kind 0xC's
+    "mef_play_ranges_monster": 0x39231C,    # ... kind 5's (a monster's lists: effect_list.MONSTER_LISTS)
+    "effect_fetch_paths": 0xC0A320,     # FUN_00c0a2f8's literal: the path table (effect_list.PATH_TABLE)
+}
+# Thunderlord Zinogre's MH4U engine calls (phase G2s; each read side by side with the MH XX function the comment names)
+GAME_SYMBOLS |= {
+    "enemy_create_property": 0x927A10,      # 0x891B04 (a `b` to uEnemy's slot 4, 0x89A834): the base's property list
+    "enemy_em4c0_set_1": 0x934508,          # 0x8BD174: em+0x538 = 1 (XX em+0x4F8)
+    "enemy_em58c8_set": 0x92213C,           # 0x8AEB4C: em+0x7A1A = 1 and the u16 em+0x7A18 = n (XX em+0x58B2 / 0x58B0)
+    "enemy_homing_point_approach": 0x936AC0,   # 0x8BF430: a point toward homing point 0, its yaw
+    "enemy_is_charged": 0x90F90C,           # 0x8A04D8: the byte em+0x7E6B (XX em+0x5997)
+    "enemy_level_record": 0x92C81C,         # 0x8B5098: the 32-byte level record of byte em+0x414+kind (XX em+0x38C)
+    "enemy_pop_remove_id": 0x926014,        # 0x8BEAF0's body: removes the gathering point of an id (sxth id)
+    "enemy_rage_multipliers": 0x922D1C,     # 0x8AF138: the rage multipliers em+0x3FC / 0x400 (= rage_recompute)
+    "enemy_rage_speed_factor": 0x9472A4,    # 0x8D1064: the speed factor em+0x404 from the tuning's rage table
+    "enemy_set_em59ec_clear40": 0x94C5C4,   # 0x8D94E0: em+0x7EAC = v, then enemy_flags_clear(this, 0x40)
+    "enemy_set_tuning_entry": 0x9162F8,     # 0x8A4990: em+0x78BD = n, then its load
+    "enemy_status_rec08_bit6": 0x9306D0,    # 0x8B85E0: bit 6 of the ground record's flags (XX this+0xD08, em+0x5F8)
+    "festachar_update_transform": 0xB05934,   # 0x1E36F0 (B1's adapter): the unit's transform, then slots 0x4C / 0x50
+    "joint_set_vector": 0x960270,           # 0x94E808: a joint's vector (the same code as joint_set_scale)
+    "model_update_matrix": 0x95BB38,        # 0x949A70
+    "mt_property_new": 0x3428AC,            # 0x412990: a 0x38-byte MtProperty node from the pool
+    "pop_find_by_id": 0x5B90C0,             # 0xAC73F8: (sPop, id) -> the gathering point or 0
+    "s_pop_ptr": 0xFB8A1C,                  # 0xD2F810: the variable holding sPop
+}
+# ... and phase G2's: the fast sine's table base 18 reads (the
+# same literal pool as XX's 0xDA5CE8: 2 pi, 4096 / 2 pi, 1.5 x 2^23, then the table; 0x314AA8), and the gathering point
+# MH4U's own Zinogre makes in the reactions where XX's 0x8C113C makes his (uEm048's slot 47, 0x857908)
+GAME_SYMBOLS |= {
+    "mt_sin_table": 0x10DE258,              # 0xDA5CE8 (.bss): the fast sine's table, 4096 floats a turn
+    "pop_create_at": 0x9357EC,              # (this, point record, position, area, 1) -> the gathering point's id
+    "zinogre_gather_point": 0xFEC644,       # the point record uEm048 passes it (its literal 0x8579C4)
 }

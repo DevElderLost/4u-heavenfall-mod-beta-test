@@ -16,6 +16,10 @@ gets a sixth row, Remove Layered Gear (layered_box.c, layered_menu.c): a copy of
 frame one row taller, and the list's nulls one row higher so that its bottom stays where the game's was (a six-row
 list of the box, subwaku02's, sits so). It is shown with the list: only its text is the code's (the list's own texts
 are the game's).
+
+The Equipment Sets line's choices (line 5, the group subwaku00, four rows) show three rows while they are the type
+column of Layered Sets and Combined Sets (layered_sets.c): a copy of its frame one row shorter, its top where the
+game's is, drawn in place of the game's then, and the fourth row hidden.
 """
 
 import struct
@@ -48,6 +52,37 @@ CHOICES_PLATES, CHOICES_TEXTS = "ui406_list04", "ui406_mozi04"
 CHOICES_LAST = ("ui406_list04_08", "ui406_list04_09", "ui406_m_04_04")
 CHOICES_BEFORE_LAST = ("ui406_list04_06", "ui406_list04_07", "ui406_m_04_03")
 REMOVE_ROW = ("ui406_lg_rm_list0", "ui406_lg_rm_list1", "ui406_lg_rm_m")
+# Line 5's choices: its group, its frame's pieces (the null holding them), its fourth row and its rows' texts
+SETS_COLUMN = "ui406_subwaku00"
+SETS_FRAME = ("ui406_waku01", ("ui406_waku01_00", "ui406_waku01_01", "ui406_naka01"))
+SETS_LAST_ROW = ("ui406_list01_06", "ui406_list01_07", "ui406_m_01_03")
+SETS_TEXTS = ("ui406_m_01_00", "ui406_m_01_01", "ui406_m_01_02")
+SETS_PITCH_ROWS = (("ui406_list01_00", "ui406_list01_02"), ("ui406_m_01_00", "ui406_m_01_01"))
+# The sets list's pieces panel (lyt\\common\\ui031): its rows' group and its titles' group, its rows' names (weapon,
+# head, body, arms, waist, legs, talisman) and its title, where our lists write their type (layered_sets.c): the title
+# bar's sprites under it (ui031_title_shita), and the set's name tab that covers both in the game's lists
+# (ui031_set_title: its sprites, then its text), which gives way while ours is up
+SETS_PIECES = ("ui031_soubi00", "ui031_shitawaku00")
+SETS_PIECE_TEXTS = tuple(f"ui031_m_{row:02}" for row in range(3, 10))
+SETS_TITLE = "ui031_m_title00"
+SETS_TITLE_BAR = ("ui031_shita01_00", "ui031_shita01_01", "ui031_shita01_02")
+SETS_NAME_TAB = ("ui031_shita01_007", "ui031_shita01_008", "ui031_shita01_009", "ui031_moyo00", "ui031_moyo01")
+SETS_NAME_TEXT = "ui031_m_title03_00"
+# The title's box across the panel (layout units): ui031_naka00's width (186) less the title's place in it (3) and a
+# margin as wide on the other side, instead of the file's 85 (a type's name such as "Sets superpuestos" is wider; the
+# tests check it against the RomFS's ui031)
+SETS_TITLE_WIDTH = 180.0
+SETS_PREVIEW_FRAME = "ui034_model_waku"     # the preview's frame (lyt\common\ui034), hidden with the preview
+# The sets list on the touch screen (lyt\\lobby\\ui417), which Layered Sets and Combined Sets draw larger in a
+# two-screen build (layered_sets_list.c): the groups of the equipment sets' list (its shadow, its five page tabs, its
+# eight rows, the cursor) and of their touch boxes (rows, tabs). The Item Sets' groups (shadow00, myset_tab00-02, tab10,
+# boundary01) keep the game's places.
+SETS_LIST_GROUPS = ("ui417_shadow01", *(f"ui417_myset_tab2{tab}" for tab in range(5)), "ui417_m_panel",
+                    "ui417_p_cursor", "ui417_boundary00", "ui417_boundary02")
+# What the drawn groups of SETS_LIST_GROUPS show as the layout loads, in the touch screen's pixels (left, top, right,
+# bottom: the reference box of core/interface/game_gui/geometry.py, which the tests check against the RomFS's ui417)
+SETS_LIST_BOX = (2, 33, 208, 186)
+TOUCH_CENTRE = (160, 120)       # layout points grow to the left and up from the touch screen's centre (geometry.py)
 
 
 class BoxRowError(ValueError):
@@ -62,6 +97,30 @@ def row_panes(line: int) -> tuple[str, str, str]:
 def frame_panes(kind: int) -> tuple[str, ...]:
     """Our taller copy of the frame of `kind` (0 waku00, 1 waku10): its sides and middle."""
     return tuple(name.replace("ui406_", "ui406_lg_", 1) for name in FRAMES[kind][1])
+
+
+def sets_frame_panes() -> tuple[str, ...]:
+    """Our three-row copy of line 5's frame: its sides and middle."""
+    return tuple(name.replace("ui406_", "ui406_lg_", 1) for name in SETS_FRAME[1])
+
+
+def _add_sets_frame(layout: Layout) -> None:
+    """Line 5's frame one row shorter, its top where the game's is, hidden (the type column shows it)."""
+    pitches = {layout.find(a).position[1] - layout.find(b).position[1] for a, b in SETS_PITCH_ROWS}
+    if len(pitches) != 1 or next(iter(pitches)) <= 0:
+        raise BoxRowError(f"{LAYOUT}: line 5's plates and texts are not one pitch apart ({pitches})")
+    step = next(iter(pitches))
+    null, pieces = SETS_FRAME
+    behind = layout.find(pieces[-1])
+    for name, source in zip(sets_frame_panes(), pieces):
+        pane = layout.find(source)
+        (x, y), (width, height) = pane.position, pane.size
+        if height <= step:
+            raise BoxRowError(f"{LAYOUT}: {source} is no taller than a row")
+        copy = layout.insert_sprite(layout.find(null), pane, name, (x, y + _lower(pane, step)), behind=behind)
+        copy.size = (width, height - step)
+        copy.visible = False
+        behind = copy
 
 
 def _step(layout: Layout) -> float:
@@ -122,6 +181,7 @@ def add_box_row_panes(data: bytes, room: int, remove_room: int | None = None) ->
     if any(pane.name == row_panes(LINES[0][0])[0] for pane in layout.panes):
         return bytes(data)
     _add_remove_row(layout, room if remove_room is None else remove_room)
+    _add_sets_frame(layout)
     step = _step(layout)
     template = GAME_ROWS[TEMPLATE_ROW]
     for name in template[:2]:
@@ -169,6 +229,43 @@ BOX_ROW = struct.Struct(f"<{len(GROUPS)}I{2 * 2 * 3}I{len(GAME_ROWS) * 3}I{len(L
 
 def _hashes(names) -> Iterator[int]:
     return (name_hash(name) for name in names)
+
+
+SETS = struct.Struct(f"<I6I3I3I4i2I7III2H3f{len(SETS_LIST_GROUPS)}I3I5IIf4if")
+NO_FIT = (0.0, 0.0, 0.0)        # the game's list as it is: a scale of 0 (layered_sets_list.c)
+
+
+def sets_list_fit(box: tuple[float, float, float, float] | None) -> tuple[float, float, float]:
+    """The map that draws the sets list (SETS_LIST_BOX) as large as fits in `box` (pixels of the touch screen: left,
+    top, right, bottom), its proportions kept, centred in it: (scale, x, y), a layout point p going to (x, y) + scale *
+    p. NO_FIT without a box."""
+    if box is None:
+        return NO_FIT
+    x0, y0, x1, y1 = SETS_LIST_BOX
+    left, top, right, bottom = box
+    if not (left < right and top < bottom):
+        raise BoxRowError(f"the sets list's box {box} is empty")
+    scale = min((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))
+    corner = (left + (right - left - scale * (x1 - x0)) / 2, top + (bottom - top - scale * (y1 - y0)) / 2)
+    # a pixel p goes to corner + scale * (p - (x0, y0)); a layout point is centre - pixel
+    return (scale, *(centre - at - scale * (centre - start)
+                     for centre, at, start in zip(TOUCH_CENTRE, corner, (x0, y0))))
+
+
+def sets_data(msg_first: int, camera: tuple[int, int, int, int], fit: tuple[float, float, float] = NO_FIT,
+              wide: tuple[tuple[int, int, int, int], float] | None = None) -> bytes:
+    """struct fg_sets: line 5's group, its frame (the game's pieces, then ours), its fourth row, its first three rows'
+    texts, the preview's rectangle (`camera`), the list's pieces panel (groups, rows' names, title), the first of
+    texts.py SETS_KEYS (E_makeshop), the larger list's map (`fit`: sets_list_fit) and groups, the panel's title bar,
+    name tab and title width, and the preview's rectangle on a wider picture with the aspect_side_way where it applies
+    whole (`wide`: single-screen mode's wide frames B458; none: `camera` and 0)."""
+    camera_wide, wide_way = wide if wide is not None else (camera, 0.0)
+    return SETS.pack(name_hash(SETS_COLUMN), *_hashes((*SETS_FRAME[1], *sets_frame_panes())),
+                     *_hashes(SETS_LAST_ROW), *_hashes(SETS_TEXTS), *camera, *_hashes(SETS_PIECES),
+                     *_hashes(SETS_PIECE_TEXTS),
+                     name_hash(SETS_TITLE), name_hash(SETS_PREVIEW_FRAME), msg_first, 0, *fit,
+                     *_hashes(SETS_LIST_GROUPS), *_hashes(SETS_TITLE_BAR), *_hashes(SETS_NAME_TAB),
+                     name_hash(SETS_NAME_TEXT), SETS_TITLE_WIDTH, *camera_wide, wide_way)
 
 
 def box_row_data(msg_entry: int, msg_remove: int) -> bytes:

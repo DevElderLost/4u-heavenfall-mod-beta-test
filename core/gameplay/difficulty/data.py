@@ -3,10 +3,12 @@ curated/difficulty.json, checked, and the floor table of generated/difficulty_fl
 engine reads at run time (`difficulty_data`; its C twin holds the same layout and none of the numbers).
 
 Block (little endian, DATA_SIZE bytes): magic u32 | mode u8 | option u8 | exception_count u8 | floor_count u8 |
-guild_low_max u8 | guild_high_max u8 | reserved[2] | star_rank[12] u8 | off_ranges[4][2] u16 | k[3] f32 |
+guild_low_max u8 | guild_high_max u8 | village_kinds u16 (bit k: town kind k is a village) | star_rank[12] u8 |
+off_ranges[4][2] u16 | k[3] f32 |
 exceptions[EXCEPTIONS_MAX] (species[2] u16, NO_SPECIES: unused; map u8; 3 bytes of padding; k f32) |
-health[3][4] f32 | parts[3][4] f32 | damage[3][4] f32 | floor[FLOOR_MAX] (quest u16, species u16, factor f32), sorted
-by (quest, species).
+health[3][4] f32 | parts[3][4] f32 | damage[3][4] f32 | caravan (the Caravan quests played from the Hall: max_quest u16,
+low_max_stars u8, kind_count u8, town_kinds[4] u8, factor f32) | floor[FLOOR_MAX] (quest u16, species u16, factor f32),
+sorted by (quest, species).
 """
 
 import json
@@ -28,13 +30,17 @@ EXCEPTIONS_MAX = 4          # entries of `species_k` in the block (raise it here
 EXCEPTION_SPECIES = 2       # species one entry lists: a monster's head and tail (raise it here and in the C together)
 EXCEPTION_FORMAT = f"<{EXCEPTION_SPECIES}HB3xf"         # species[] u16, map u8 and 3 bytes of padding, k f32
 NO_SPECIES = 0xFFFF         # an unused species of an entry (the quest files' ids are bytes)
-HEADER_SIZE = 244
+VILLAGE_KINDS_MAX = 8      # the villages' town kinds (bits 1-15 of the block's u16: kinds below 16)
+CARAVAN_KINDS_MAX = 4       # town kinds of the Caravan quests in the Hall (raise it here and in the C together)
+CARAVAN_FORMAT = f"<HBB{CARAVAN_KINDS_MAX}Bf"       # max_quest, low_max_stars, kind_count, town_kinds[], factor
+HEADER_SIZE = 256
 DATA_SIZE = HEADER_SIZE + 8 * FLOOR_MAX
 
 # Offsets inside the block
 OFF_MAGIC, OFF_MODE, OFF_OPTION, OFF_EXCEPTION_COUNT, OFF_FLOOR_COUNT = 0, 4, 5, 6, 7
-OFF_GUILD_LOW_MAX, OFF_GUILD_HIGH_MAX, OFF_RESERVED, OFF_STAR_RANK = 8, 9, 10, 12
-OFF_OFF_RANGES, OFF_K, OFF_EXCEPTIONS, OFF_HEALTH, OFF_PARTS, OFF_DAMAGE, OFF_FLOOR = 24, 40, 52, 100, 148, 196, 244
+OFF_GUILD_LOW_MAX, OFF_GUILD_HIGH_MAX, OFF_VILLAGES, OFF_STAR_RANK = 8, 9, 10, 12
+OFF_OFF_RANGES, OFF_K, OFF_EXCEPTIONS, OFF_HEALTH, OFF_PARTS, OFF_DAMAGE = 24, 40, 52, 100, 148, 196
+OFF_CARAVAN, OFF_FLOOR = 244, 256
 
 TUNING_FILE = CURATED_DIR / "difficulty.json"
 FLOOR_FILE = GENERATED_DIR / "difficulty_floor.json"
@@ -77,13 +83,37 @@ def _exceptions(entries) -> None:
         _fail("species_k", what)
 
 
+def _caravan_hall(rule) -> None:
+    """`caravan_hall`: the Caravan quests played from a Gathering Hall (rule 9)."""
+    def factor(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v <= 10
+
+    what = (f"max_quest (1 to 65535), town_kinds (1 to {CARAVAN_KINDS_MAX} different bytes from 1), village_kinds "
+            f"(1 to {VILLAGE_KINDS_MAX} different town kinds from 1 to 15, none of town_kinds) and factor_hunters, "
+            "factor_solo (above 0, up to 10)")
+    kinds = rule.get("town_kinds") if isinstance(rule, dict) else None
+    villages = rule.get("village_kinds") if isinstance(rule, dict) else None
+    keys = {"max_quest", "town_kinds", "village_kinds", "factor_hunters", "factor_solo"}
+    if not (isinstance(rule, dict) and set(rule) == keys
+            and isinstance(villages, list) and 1 <= len(villages) <= VILLAGE_KINDS_MAX
+            and len(set(villages)) == len(villages) and not set(villages) & set(kinds or ())
+            and all(isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 15 for k in villages)
+            and isinstance(rule["max_quest"], int) and not isinstance(rule["max_quest"], bool)
+            and 1 <= rule["max_quest"] <= 0xFFFF and isinstance(kinds, list)
+            and 1 <= len(kinds) <= CARAVAN_KINDS_MAX and len(set(kinds)) == len(kinds)
+            and all(isinstance(k, int) and not isinstance(k, bool) and 1 <= k <= 0xFF for k in kinds)
+            and factor(rule["factor_hunters"]) and factor(rule["factor_solo"])):
+        _fail("caravan_hall", what)
+
+
 def load_tuning() -> dict:
     """curated/difficulty.json as {key: value}, checked (a ValueError names the key): `caravan_windows` comes with
     integer keys and (first, last) tuples, `star_ranks` and `left_out_quests` as tuples."""
     raw = json.loads(TUNING_FILE.read_text(encoding="utf-8"))
     tuning = {key: entry["value"] for key, entry in raw.items() if key != "description"}
     for key in ("k", "species_k", "floor", "caravan_windows", "caravan_health", "addition", "hunters_factor",
-                "damage_one", "damage_group", "parts_share", "guild_bands", "star_ranks", "left_out_quests"):
+                "damage_one", "damage_group", "parts_share", "guild_bands", "star_ranks", "left_out_quests",
+                "caravan_hall"):
         if key not in tuning:
             _fail(key, "missing")
     _numbers(tuning, "k", RANKS, 0, 2)
@@ -95,6 +125,7 @@ def load_tuning() -> dict:
     if not (isinstance(share, (int, float)) and 0 <= share <= 1):
         _fail("parts_share", "a number from 0 to 1")
     _exceptions(tuning["species_k"])
+    _caravan_hall(tuning["caravan_hall"])
     floor = tuning["floor"]
     if not (set(floor) == {"factor", "slack"} and floor["factor"] >= 1 and isinstance(floor["slack"], int)
             and floor["slack"] >= 0):
@@ -109,6 +140,8 @@ def load_tuning() -> dict:
     if not (set(health) == {"low_max_stars", "low", "high"} and health["low_max_stars"] >= 1
             and 0 < health["low"] <= 1 and 0 < health["high"] <= 1):
         _fail("caravan_health", "low_max_stars, low and high (factors above 0, up to 1)")
+    if not 0 <= health["low_max_stars"] <= 0x7F:
+        _fail("caravan_health", "low_max_stars below 128 (the quest's stars are a signed byte)")
     bands = tuning["guild_bands"]
     if not (set(bands) == {"low_max", "high_max"} and 1 <= bands["low_max"] < bands["high_max"] <= 0xFF):
         _fail("guild_bands", "low_max below high_max, both bytes")
@@ -173,7 +206,7 @@ def pack_data(mode: int, option: int | None = None) -> bytes:
     floor = floor_entries()
     if len(floor) > FLOOR_MAX:
         raise ValueError(f"the floor table has {len(floor)} entries, the block holds {FLOOR_MAX} (data.FLOOR_MAX)")
-    exceptions, bands = tuning["species_k"], tuning["guild_bands"]
+    exceptions, bands, caravan = tuning["species_k"], tuning["guild_bands"], tuning["caravan_hall"]
     ranges = list(tuning["left_out_quests"]) + [(0xFFFF, 0)] * (OFF_RANGES - len(tuning["left_out_quests"]))
     out = bytearray(DATA_SIZE)
     struct.pack_into("<IBBBBBB", out, 0, MAGIC, mode, NO_OPTION if option is None else option, len(exceptions),
@@ -189,6 +222,11 @@ def pack_data(mode: int, option: int | None = None) -> bytes:
     for offset, table in ((OFF_HEALTH, health_multipliers(tuning)), (OFF_PARTS, parts_multipliers(tuning)),
                           (OFF_DAMAGE, damage_multipliers(tuning))):
         struct.pack_into(f"<{RANKS * HUNTERS}f", out, offset, *(v for row in table for v in row))
+    struct.pack_into("<H", out, OFF_VILLAGES, sum(1 << k for k in caravan["village_kinds"]))
+    kinds = caravan["town_kinds"] + [0] * (CARAVAN_KINDS_MAX - len(caravan["town_kinds"]))
+    struct.pack_into(CARAVAN_FORMAT, out, OFF_CARAVAN, caravan["max_quest"], tuning["caravan_health"]["low_max_stars"],
+                     len(caravan["town_kinds"]), *kinds,
+                     caravan["factor_solo"] if mode == MODE_SOLO_CHEAT else caravan["factor_hunters"])
     for i, (quest, species, factor) in enumerate(floor):
         struct.pack_into("<HHf", out, OFF_FLOOR + 8 * i, quest, species, factor)
     return bytes(out)

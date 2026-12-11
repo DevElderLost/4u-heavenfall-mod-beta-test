@@ -1,5 +1,5 @@
-/* Item marks (interface/item_marks/item_marks.py): the upgrade stars on item icons and
- * the rare materials' highlight on the quest rewards screen. Three halves:
+/* Item marks (interface/item_marks/item_marks.py): the upgrade stars on item icons, the
+ * rare materials' highlight on the quest rewards screen and the keepsake's glow on its icon everywhere. Three halves:
  *
  *   - item_marks_icon(data + 0x10, item), from the stubs after every write of an item's icon into a sprite (the item
  *     setters FUN_00c0de18 / FUN_00c0e268 and the 13 inline sites of FUN_00c118f4): an upgrade's level goes into the
@@ -19,6 +19,11 @@
  *       * on the quest rewards screen (pages 1 and 2), each cell of the 8 x 6 grid holding a rare item gets a halo,
  *         a top-level sprite of the group linked just before the grid's null (so under every icon), its opacity
  *         pulsing, and three small stars twinkling in turn over the icon (the null's last children).
+ *       * a keepsake (an item of the table's level KEEPSAKE: the Dalamadur Heart), whatever the options say, keeps a
+ *         glow on its icon wherever it is shown: a halo pulsing over it and three twinkles around it, the rare
+ *         effect's art at a lower opacity (the halo cannot go under the icon outside the rewards grid: a sprite before
+ *         the icon would be taken for a row), linked as the icon's stars are; on the rewards grid, whose cells
+ *         get the rare effect under their icons, the keepsake gets that one instead;
  *     The new sprites are taken from the GUI manager's pools by hand, as FUN_00ae3f14 takes a text's glyphs: a pane
  *     and a sprite (whose primitive, bits 8-31 of + 0x58, is its own slot and is kept), only with `reserve` free places
  *     left in each pool (the game takes from them without checking); then FUN_00ae65b0 has the group's draw lists
@@ -37,6 +42,8 @@ typedef unsigned char u8;
 #define STAR_COLOURS 2          /* Star Colour's values: Yellow, White (data.py STAR_COLOURS) */
 #define TWINKLES 3
 #define PHASES 64               /* the rare effect's tables: one cycle */
+#define KEEPSAKE 3              /* the level of a keepsake in the upgrade table (item_marks.py KEEPSAKE_LEVEL) */
+#define KEEP_SPRITES 4          /* a keepsake's glow: its halo and its three twinkles */
 #define MAX_UPGRADES 64
 #define MAX_RARE 128
 #define SEEN 64                 /* marked sprites noted in one render */
@@ -67,18 +74,20 @@ struct marks_data {
     u16 upgrades, rares;                /* counts */
     u8 halo_alpha[PHASES];              /* the halo's alpha by phase */
     u8 twinkle_cell[PHASES];            /* a twinkle's cell by phase (index in star_uv), 0xFF hidden */
+    u8 keepsake_alpha[PHASES];          /* the keepsake's halo's alpha by phase */
     u16 upgrade_id[MAX_UPGRADES];       /* sorted */
     u8 upgrade_level[MAX_UPGRADES];
     u16 rare_id[MAX_RARE];              /* sorted */
     char texture[TEXTURE_PATH];         /* the marks' texture's path (art.py TEXTURE), NUL ended */
 };
 
-_Static_assert(sizeof(struct marks_data) == 828, "blocks.py ITEM_MARKS_DATA_SIZE, item_marks.py data_block");
+_Static_assert(sizeof(struct marks_data) == 892, "blocks.py ITEM_MARKS_DATA_SIZE, item_marks.py data_block");
 
 struct tracked {
     u32 group, hash;
     u32 icon;                           /* the marked icon's pane */
     u32 star[2];                        /* its stars' panes, 0 unknown */
+    u32 glow[KEEP_SPRITES];             /* a keepsake's halo and twinkles, 0 unknown */
 };
 
 struct cell_marks {
@@ -100,7 +109,7 @@ struct marks_state {                    /* item_marks_state (blocks.py ITEM_MARK
     u32 texture;                        /* the marks' texture last bound: only compared, never read */
 };
 
-_Static_assert(sizeof(struct marks_state) == 3428, "blocks.py ITEM_MARKS_STATE_SIZE");
+_Static_assert(sizeof(struct marks_state) == 4964, "blocks.py ITEM_MARKS_STATE_SIZE");
 
 extern const struct marks_data item_marks_data;
 extern struct marks_state item_marks_state;
@@ -251,14 +260,14 @@ void item_marks_icon(u32 data10, u32 item)
     W(data10, S_U - 0x10) = (u == 0 ? ZERO_U : u & ~LOW_BITS) | MARK | (u32)level;
 }
 
-/* The level a sprite's u carries: the signature, a level of 1 or 2, and the rest an exact cell of the sheet (a
+/* The level a sprite's u carries: the signature, a level of 1 to KEEPSAKE, and the rest an exact cell of the sheet (a
  * multiple of 1/32, or the marked 0), so that a game sprite whose u has those bits by chance is never taken. */
 static int mark_level(u32 data)
 {
     u32 u = W(data, S_U), base = u & ~LOW_BITS;
     int level = (int)(u & LEVEL_BITS), exponent;
 
-    if ((u & MARK_MASK) != MARK || level < 1 || level > 2)
+    if ((u & MARK_MASK) != MARK || level < 1 || level > KEEPSAKE)
         return 0;
     if (base == ZERO_U)
         return level;
@@ -502,9 +511,10 @@ static void icon_box(u32 data, struct box *box)
     box->ky = h / box->cell;
 }
 
-/* A star's sprite at (dx, dy) texels from the icon's top-left corner (right, down), `side` texels across in cell
- * `cell` of star_uv, coloured `rgb` with the icon's alpha times `alpha` / 255; shown or not. Returns a change. */
-static int place(u32 icon_data, u32 data, const struct box *box, float dx, float dy, float side, u32 cell, u32 rgb,
+/* A star's sprite at (dx, dy) texels from the icon's top-left corner (right, down), `side` texels across, drawn from
+ * the cell `uv` (u, v, width, height), coloured `rgb` with the icon's alpha times `alpha` / 255; shown or not. Returns a
+ * change. */
+static int place(u32 icon_data, u32 data, const struct box *box, float dx, float dy, float side, const u32 *uv, u32 rgb,
                  u32 alpha, int shown)
 {
     u32 colour = rgb | scale255(W(icon_data, S_COLOURS) >> 24, alpha) << 24;
@@ -522,7 +532,7 @@ static int place(u32 icon_data, u32 data, const struct box *box, float dx, float
     changed |= put(data, S_SX, bits(box->kx));
     changed |= put(data, S_SY, bits(box->ky));
     for (i = 0; i < 4; i++) {
-        changed |= put(data, S_U + 4 * i, D->star_uv[cell][i]);
+        changed |= put(data, S_U + 4 * i, uv[i]);
         changed |= put(data, S_COLOURS + 4 * i, colour);
     }
     return changed;
@@ -545,6 +555,14 @@ static void forget(struct tracked *t)
         data = W(star, P_DATA);
         if (W(data, S_OWNER) == (t->icon | (u32)k) && put(data, S_FLAGS, W(data, S_FLAGS) & ~SHOWN))
             touch(t->group, star);
+    }
+    for (k = 0; k < KEEP_SPRITES; k++) {
+        u32 sprite = t->glow[k], data;
+        if (sprite == 0 || W(sprite, P_HASH) != (k == 0 ? D->halo_hash : D->twinkle_hash))
+            continue;
+        data = W(sprite, P_DATA);
+        if (W(data, S_OWNER) == (t->icon | (u32)k) && put(data, S_FLAGS, W(data, S_FLAGS) & ~SHOWN))
+            touch(t->group, sprite);
     }
 }
 
@@ -588,6 +606,8 @@ static void note_seen(void)
         st->tracked[j].icon = pane;
         st->tracked[j].star[0] = 0;
         st->tracked[j].star[1] = 0;
+        for (u32 k = 0; k < KEEP_SPRITES; k++)
+            st->tracked[j].glow[k] = 0;
     }
     st->seen_count = 0;
 }
@@ -621,13 +641,59 @@ static u32 star_colour(void)
     return D->star_rgb[value >= 0 && value < STAR_COLOURS ? value : 0];
 }
 
+static u32 phase_index(float phase);
+
+/* A keepsake icon's glow: a halo over the icon (about twice its side, pulsing) and three twinkles in turn, the rare
+ * effect's art and tables at the keepsake's opacity, made, placed or hidden (`on` 0: hidden). Never on the rewards
+ * grid, where the rare effect has the icon (the grid null is the icon's parent there). Cells and places are those of a
+ * 16-px icon, scaled by the icon's cell. */
+static void keep_glow(struct tracked *t, int on, u32 icon_data, const struct box *box, u32 parent, int *changed_group)
+{
+    u32 icon = t->icon;
+    float unit = box->cell / 16.0f;
+    int shown = on && (W(icon_data, S_FLAGS) & SHOWN) != 0 && !(parent != TOP_LEVEL && W(parent, P_HASH) == D->rewards_null);
+    int k;
+
+    for (k = 0; k < KEEP_SPRITES; k++) {
+        u32 owner = icon | (u32)k, hash = k == 0 ? D->halo_hash : D->twinkle_hash, sprite, cell = 0;
+        int changed;
+
+        sprite = find_ours(first_child(t->group, parent), t->glow[k], parent, hash, owner);
+        if (sprite == 0 && shown) {
+            sprite = make_sprite(t->group, icon, hash, owner);
+            if (sprite != 0) {
+                link_last(t->group, parent, sprite);
+                *changed_group = 1;
+            }
+        }
+        t->glow[k] = sprite;
+        if (sprite == 0)
+            continue;
+        if (k == 0) {
+            changed = place(icon_data, W(sprite, P_DATA), box, 0.5f * box->cell, 0.5f * box->cell, D->halo_side * unit,
+                            D->halo_uv, D->glow, D->keepsake_alpha[phase_index(ST->phase)], shown);
+        } else {
+            float phase = ST->phase - (float)(k - 1) / (float)TWINKLES;
+
+            if (phase < 0.0f)
+                phase += 1.0f;
+            cell = D->twinkle_cell[phase_index(phase)];
+            changed = place(icon_data, W(sprite, P_DATA), box, D->twinkle_x[k - 1] * unit, D->twinkle_y[k - 1] * unit,
+                            cell < SIZES ? (5.0f + 2.0f * (float)cell) * unit : 0.0f, D->star_uv[cell < SIZES ? cell : 0],
+                            D->gold, 255u, shown && cell < SIZES);
+        }
+        if (changed)
+            touch(t->group, sprite);
+    }
+}
+
 /* One icon's stars: made, placed, hidden, inside the icon's square: one star at its top-left corner (`inset` in);
  * two, the back one `shift` to the right at the top and the front one `lift` lower. Returns 0 when the entry is to be
  * dropped (gone, or nothing left shown). */
 static int keep_stars(struct tracked *t, int on, int *changed_group)
 {
     u32 icon = t->icon, parent, icon_data, rgb = star_colour();
-    int level, k;
+    int level, mark, k;
     struct box box;
 
     if (!group_alive(t->group, t->hash))
@@ -636,7 +702,8 @@ static int keep_stars(struct tracked *t, int on, int *changed_group)
     if (parent == NO_PARENT)
         return 0;
     icon_data = W(icon, P_DATA);
-    level = on ? mark_level(icon_data) : 0;
+    mark = mark_level(icon_data);
+    level = on && mark < KEEPSAKE ? mark : 0;
     icon_box(icon_data, &box);
     for (k = 1; k >= 0; k--) {          /* the back star first: it is drawn under the front one */
         u32 owner = icon | (u32)k, star, data;
@@ -662,10 +729,12 @@ static int keep_stars(struct tracked *t, int on, int *changed_group)
         shown = level > k && (W(icon_data, S_FLAGS) & SHOWN) != 0;
         dx = D->inset + 0.5f * D->side[big] + (k == 1 ? D->shift[big] : 0.0f);
         dy = D->inset + 0.5f * D->side[big] + (k == 0 && level > 1 ? D->lift : 0.0f);
-        if (place(icon_data, data, &box, dx, dy, D->side[big], D->side_cell[big], rgb, 255u, shown))
+        if (place(icon_data, data, &box, dx, dy, D->side[big], D->star_uv[D->side_cell[big]], rgb, 255u, shown))
             touch(t->group, star);
     }
-    return level > 0;
+    if (mark == KEEPSAKE || t->glow[0] != 0)
+        keep_glow(t, mark == KEEPSAKE, icon_data, &box, parent, changed_group);
+    return level > 0 || mark == KEEPSAKE;
 }
 
 static void upgrade_stars(int on)
@@ -792,7 +861,7 @@ static int rare_cell(u32 group, u32 grid, u32 icon, struct cell_marks *c, int ra
         }
         c->twinkle[k] = twinkle;
         if (twinkle != 0 && place(icon_data, W(twinkle, P_DATA), &box, D->twinkle_x[k], D->twinkle_y[k],
-                                  cell < SIZES ? 5.0f + 2.0f * (float)cell : 0.0f, cell < SIZES ? cell : 0,
+                                  cell < SIZES ? 5.0f + 2.0f * (float)cell : 0.0f, D->star_uv[cell < SIZES ? cell : 0],
                                   D->gold, 255u, shown && cell < SIZES))
             touch(group, twinkle);
     }
@@ -813,7 +882,7 @@ static void rare_rewards(int on)
         st->rewards_group = 0;
         for (i = 0; i < CELLS; i++)
             st->cell[i].icon = 0;
-        if (on && (page == 1 || page == 2)) {
+        if (page == 1 || page == 2) {
             group = find_group(D->rewards_group);
             st->rewards_group = group;
             st->rewards_hash = D->rewards_group;
@@ -832,7 +901,8 @@ static void rare_rewards(int on)
         if (B(icon, P_KIND) != KIND_SPRITE || W(icon, P_HASH) == D->twinkle_hash || W(icon, P_HASH) == D->star_hash[0] ||
                 W(icon, P_HASH) == D->star_hash[1])
             break;
-        rare = on && cells != 0 && (W(group, G_FLAGS) & G_SHOWN) != 0 && is_rare(H(cells, i * 4));
+        rare = cells != 0 && (W(group, G_FLAGS) & G_SHOWN) != 0 &&
+               ((on && is_rare(H(cells, i * 4))) || upgrade_level(H(cells, i * 4)) == KEEPSAKE);
         if (!rare && st->cell[i].icon != icon)
             continue;                                   /* nothing made for it yet */
         changed |= rare_cell(group, grid, icon, &st->cell[i], rare);

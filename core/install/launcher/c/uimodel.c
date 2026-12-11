@@ -27,7 +27,8 @@ static int unknown_version(const char *v) {
     return !v || hf_version_parse(v, parts, &count) != 0;
 }
 
-void hf_home(const HfHomeIn *in, HfHome *out) {
+/* The state line and the big button (hf_home without the online offer). */
+static void home_state(const HfHomeIn *in, HfHome *out) {
     memset(out, 0, sizeof *out);
     out->detail = -1;
     if (!in->title_installed) {
@@ -73,6 +74,11 @@ void hf_home(const HfHomeIn *in, HfHome *out) {
     case HF_CHECK_NO_RELEASE: home(out, HT_HOME_CHECK_FAILED, HT_NO_RELEASE, HF_TONE_MUTED, HF_DO_PLAY, 1); break;
     default: home(out, HT_HOME_CHECKING, -1, HF_TONE_MUTED, HF_DO_PLAY, 1); break;
     }
+}
+
+void hf_home(const HfHomeIn *in, HfHome *out) {
+    home_state(in, out);
+    out->online_offer = in->title_installed && out->can_play && in->online == HF_ONLINE_MISSING;
 }
 
 /* ---- the first-run guide ---- */

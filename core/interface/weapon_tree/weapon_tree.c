@@ -8,8 +8,9 @@
  *   weapon_tree_entry          0x9ADCCC  "b 0x9ADC1C" of FUN_009ad59c's state 2, A on a weapon class (the class stored at
  *                                        obj + 0xB70F): the tree is built (weapon_tree_enter) and, when it has a row, the
  *                                        state byte becomes 7; the forge's own entry (0x9ADC1C) runs on in every case
- *   weapon_tree_smithy_update  0x9AD684  word 7 of the Smithy's state jump table (0x9AD668), which the game never sets:
- *                                        weapon_tree_update every frame of state 7, then the switch's end (0x9AE280)
+ *   weapon_tree_smithy_update  0x9AD684  word 7 of the Smithy's state jump table (0x9AD668), which the game never sets,
+ *                                        through its resident stub (B398): weapon_tree_update every frame of state 7,
+ *                                        then the switch's end (0x9AE280)
  *   weapon_tree_smithy_frame   0x9AE280  "ldr r0, [r7]", the first instruction of FUN_009ad59c's state switch's end, every
  *                                        frame: the preload's slice in the Smithy's menus (preload_frame), then that
  *                                        load

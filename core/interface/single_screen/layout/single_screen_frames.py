@@ -18,7 +18,16 @@ The curated `frames` of single_screen.json:
   description panel shares ui006 with the prompt, whose question and buttons must stay together;
 * `scenes`, in order: `all` (every one of these groups shown), `any` (one of them shown; empty: no condition), `none`
   (none of them shown), and `frames`: set -> `scale` and `at`, a point of the screen moves from (x, y) to
-  (scale * x + at[0], scale * y + at[1]), top-screen pixels.
+  (scale * x + at[0], scale * y + at[1]), top-screen pixels; and `way` (optional, -2 to 2, default 0): on a wider
+  picture the set moves that many times the aspect code's way to a side (200 (w - 1)
+  pixels) to the right, for a set the frame places on another side than the aspect table gives its groups (the table
+  reads a group's translate, not the frame's null B450); and `wide` (optional): a list of `width`,
+  `scale` and `at`, in ascending widths, the frame on a picture `width` times the game's frame wide, before the way's
+  move. The block goes in a straight line from the frame (at 5:3) to the first one, from one to the next, and keeps the
+  last on a wider picture, so a panel uses the room a wider picture leaves (the quality goal that every screen looks
+  good at every ratio). The mod's ratios are a few fixed widths, so two points at neighbouring ones
+  change a scene's arrangement between them with nothing in between. A scene's lists may name `PROMPT_RULE`
+  ("yes/no prompt"), true while a yes / no prompt of ui006 is open (the block's own test, as for `prompt_off`).
 """
 
 import json
@@ -30,25 +39,45 @@ from core.game.files.gui.lyt import Layout, Pane
 
 SETTINGS_FILE = CURATED_DIR / "single_screen.json"
 FRAME_SUFFIX = "_frame"      # the null each framed root group holds everything in
-MAX_SCENES = 17              # the block's tables (interface/single_screen/executable/single_screen_frames.py)
-MAX_SETS = 16
+MAX_SCENES = 19              # the block's tables (interface/single_screen/executable/single_screen_frames.py)
+MAX_SETS = 18
 MAX_RULES = 64               # distinct group names the scenes read: one bit each, in two words
 MAX_NAMES = 160              # distinct group names in the block's table (the scenes' and the sets')
-SCALE_RANGE = (0.3, 1.0)     # a frame never grows a panel past the game's size
+MAX_WIDE = 32                # wide points of every frame, in the block's table
+SCALE_RANGE = (0.3, 1.1)     # a frame grows a panel at most a tenth past the game's size
 AT_LIMIT = 400               # pixels, one way or the other
+WAY_LIMIT = 2                # a frame's way: from the left side to the right one at most (format: the aspect's sides)
+WIDE_RANGE = (1.0, 2.5)      # a wide point's width: wider than the game's frame, within the aspect ratios' (format)
+PROMPT_RULE = "yes/no prompt"     # a scene's condition that is no group: a yes / no prompt of ui006 is open
 
 Box = tuple[float, float, float, float]
 
 
 @dataclass(frozen=True)
 class Frame:
-    """A point (x, y) of the top screen goes to (scale * x + at[0], scale * y + at[1])."""
+    """A point (x, y) of the top screen goes to (scale * x + at[0], scale * y + at[1]); on a wider picture the set
+    moves `way` times the aspect code's way to a side further right (on top of its groups' own side). `wide`: the
+    points (width, scale, at), in ascending widths, the frame goes through as the picture widens."""
     scale: float
     at: tuple[float, float]
+    way: int = 0
+    wide: tuple[tuple[float, float, tuple[float, float]], ...] = ()
 
-    def box(self, box: Box) -> Box:
-        """`box` (left, top, right, bottom) moved by the frame."""
-        s, (ax, ay) = self.scale, self.at
+    def at_width(self, width: float = 1.0) -> tuple[float, tuple[float, float]]:
+        """(scale, at) on a picture `width` times the game's frame wide: the frame's own at 5:3, a straight line from
+        one point to the next (the block's in aspect_side_way, 200 (w - 1): the same line), the last one wider."""
+        prev = (1.0, self.scale, self.at)
+        for point in self.wide:
+            if width <= point[0]:
+                f = (width - prev[0]) / (point[0] - prev[0]) if width > prev[0] else 0.0
+                return (prev[1] + f * (point[1] - prev[1]),
+                        (prev[2][0] + f * (point[2][0] - prev[2][0]), prev[2][1] + f * (point[2][1] - prev[2][1])))
+            prev = point
+        return prev[1], prev[2]
+
+    def box(self, box: Box, width: float = 1.0) -> Box:
+        """`box` (left, top, right, bottom) moved by the frame on a picture `width` wide (before the way's move)."""
+        s, (ax, ay) = self.at_width(width)
         return (s * box[0] + ax, s * box[1] + ay, s * box[2] + ax, s * box[3] + ay)
 
 
@@ -80,7 +109,8 @@ class Frames:
     prompt_off: tuple[str, ...] = ()
 
     def scene(self, shown) -> FrameScene | None:
-        """The first scene that fits the groups `shown` (the block's choice), or None."""
+        """The first scene that fits the groups `shown` (the block's choice; `PROMPT_RULE` among them while a yes / no
+        prompt is open), or None."""
         return next((scene for scene in self.scenes if scene.fits(shown)), None)
 
     def set_of(self, group: str) -> str | None:
@@ -117,16 +147,34 @@ def _names(value: object, where: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _frame(value: object, where: str) -> Frame:
-    if not isinstance(value, dict) or set(value) != {"scale", "at"}:
-        raise ValueError(f"{where}: scale and at, nothing else")
+def _place(value: dict, where: str) -> tuple[float, tuple[float, float]]:
     scale, at = value["scale"], value["at"]
     if isinstance(scale, bool) or not isinstance(scale, int | float) or not SCALE_RANGE[0] <= scale <= SCALE_RANGE[1]:
         raise ValueError(f"{where}, scale: {SCALE_RANGE[0]} to {SCALE_RANGE[1]}")
     if (not isinstance(at, list) or len(at) != 2
             or any(isinstance(n, bool) or not isinstance(n, int | float) or abs(n) > AT_LIMIT for n in at)):
         raise ValueError(f"{where}, at: [x, y] pixels (at most {AT_LIMIT})")
-    return Frame(float(scale), (float(at[0]), float(at[1])))
+    return float(scale), (float(at[0]), float(at[1]))
+
+
+def _frame(value: object, where: str) -> Frame:
+    if not isinstance(value, dict) or not {"scale", "at"} <= set(value) <= {"scale", "at", "way", "wide"}:
+        raise ValueError(f"{where}: scale and at (and way, wide), nothing else")
+    scale, at = _place(value, where)
+    way = value.get("way", 0)
+    if isinstance(way, bool) or not isinstance(way, int) or abs(way) > WAY_LIMIT:
+        raise ValueError(f"{where}, way: a whole number, -{WAY_LIMIT} to {WAY_LIMIT}")
+    wide = value.get("wide", [])
+    if not isinstance(wide, list) or not all(isinstance(p, dict) and set(p) == {"width", "scale", "at"} for p in wide):
+        raise ValueError(f"{where}, wide: a list of width, scale and at, nothing else")
+    points, last = [], WIDE_RANGE[0]
+    for n, point in enumerate(wide):
+        width = point["width"]
+        if (isinstance(width, bool) or not isinstance(width, int | float) or not last < width <= WIDE_RANGE[1]):
+            raise ValueError(f"{where}, wide {n}, width: above {last} (the point before), at most {WIDE_RANGE[1]}")
+        last = float(width)
+        points.append((last, *_place(point, f"{where}, wide {n}")))
+    return Frame(scale, at, way, tuple(points))
 
 
 def frame_settings(path: Path = SETTINGS_FILE) -> Frames:
@@ -143,8 +191,8 @@ def frame_settings(path: Path = SETTINGS_FILE) -> Frames:
         raise ValueError(f"{where}, sets: 1 to {MAX_SETS} names -> root groups")
     for name, groups in record["sets"].items():
         groups = _names(groups, f"{where}, sets, {name}")
-        if not groups or seen & set(groups):
-            raise ValueError(f"{where}, sets, {name}: at least one group, none in another set")
+        if not groups or seen & set(groups) or PROMPT_RULE in groups:
+            raise ValueError(f"{where}, sets, {name}: at least one group, none in another set (nor {PROMPT_RULE!r})")
         seen |= set(groups)
         sets.append((name, groups))
     only_in = record.get("only_in", {})
@@ -170,9 +218,12 @@ def frame_settings(path: Path = SETTINGS_FILE) -> Frames:
     if any(name not in names for name in prompt_off):
         raise ValueError(f"{where}, prompt_off: set names (the sets: {', '.join(names)})")
     frames = Frames(tuple(sets), tuple(scenes), only, prompt_off)
+    wides = sum(len(frame.wide) for scene in frames.scenes for _name, frame in scene.frames)
+    if wides > MAX_WIDE:
+        raise ValueError(f"{where}: {wides} wide points, the block's table holds {MAX_WIDE}")
     if len(frames.rules()) > MAX_RULES:
         raise ValueError(f"{where}: {len(frames.rules())} group names in the scenes, the block reads {MAX_RULES}")
-    if len(set(frames.rules()) | set(frames.groups())) > MAX_NAMES:
+    if len((set(frames.rules()) - {PROMPT_RULE}) | set(frames.groups())) > MAX_NAMES:
         raise ValueError(f"{where}: more than {MAX_NAMES} group names, the block's table holds {MAX_NAMES}")
     return frames
 

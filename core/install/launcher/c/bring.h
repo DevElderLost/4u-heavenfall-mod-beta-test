@@ -4,7 +4,8 @@
  *
  * * a slot: MH4U's `userN` (the original game's save archive) and `cardN` (MH4U's extdata) become Heavenfall's, byte
  *   for byte; when MH4U's extdata holds Heavenfall Beta's sidecars of the slot (hf_save_files.h's names) the files
- *   are decrypted, joined with them (bring_join.c, over core/save/c/extras.c) and encrypted again;
+ *   are decrypted, joined with them (bring_join.c, over core/save/c/extras.c) and encrypted again; the slot's Layered
+ *   Sets files of that hunter come with him (hf_bring_set_changes);
  * * the shared files (`system`, `cardbox`, `quest1-5`, `otomo1`) only when asked.
  *
  * Heavenfall's extdata is never made here (the game makes it at its first start); MH4U's files are never written; a
@@ -118,7 +119,7 @@ int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int source, int
 
 /* MH4U's hunter of `slot` into Heavenfall's extdata (bring.py bring_slot, without making the world): its `userN` from
  * `source` (HF_BRING_MH4U_SAVE, or HF_BRING_EARLIER: Heavenfall Beta's earlier save), MH4U's `cardN` and the slot's
- * sidecars. `flags`: HF_BRING_REPLACE. A joined file is encrypted again with the seed it was read with (bring.py
+ * sidecars, and the slot's Layered Sets files of that hunter in MH4U's extdata (hf_bring_set_changes). `flags`: HF_BRING_REPLACE. A joined file is encrypted again with the seed it was read with (bring.py
  * join_slot), so a slot joined with nothing comes back byte for byte. */
 int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, unsigned flags, HfBringResult *out);
 
@@ -136,8 +137,10 @@ typedef struct {
     uint8_t *bytes;
     uint32_t size;
     int existed;                 /* Heavenfall's extdata held the file before: it is in the backup */
+    int remove;                  /* the file deleted instead (a Layered Sets file the hunter's source lacks) */
 } HfBringChange;
-#define HF_BRING_MAX_CHANGES 16  /* the move: three hunters' two files, the eight shared ones, the cheats file */
+/* the move: three hunters' two files and two Layered Sets files, the eight shared ones, the cheats file */
+#define HF_BRING_MAX_CHANGES 24
 /* The changes into Heavenfall's extdata, backed up, journaled and rolled back as a Bring's; their buffers freed. */
 int hf_bring_apply(const HfSaveIo *io, HfBringChange *changes, int n, HfBringResult *out);
 
@@ -203,5 +206,31 @@ int hf_bring_join(uint8_t *user, uint32_t user_size, uint8_t *card, uint32_t car
 void hf_bring_user_extras(int slot, int generation, char out[HF_BRING_NAME]);
 void hf_bring_card_extras(int slot, int generation, char out[HF_BRING_NAME]);
 void hf_bring_heav_extras(int slot, char out[HF_BRING_NAME]);
+
+/* ---- the Layered Sets' files (bring.py set_changes): a pair per slot, `hfsetNa` / `hfsetNb`, in the extdata the game
+plays on; their header names the
+ * hunter (his identity, the slot) ---- */
+
+#define HF_BRING_IDENTITY 8      /* a hunter's identity bytes */
+
+/* One Layered Sets file a Bring or an export carries: written (`bytes`, `size`), or deleted (`remove`). */
+typedef struct {
+    char name[HF_BRING_NAME];
+    uint8_t *bytes;
+    uint32_t size;
+    int remove;
+} HfBringSet;
+
+/* The Layered Sets file of `slot`, generation 0 (a) or 1 (b) (core/save/files.py layered_sets). */
+void hf_bring_set_name(int slot, int generation, char out[HF_BRING_NAME]);
+/* The hunter's identity in an encrypted `userN` (bring.py hunter_identity: the plain file's, where the hunter's own
+ * Guild Card keeps it): 0, or -1 when it does not decrypt or is too short. */
+int hf_bring_identity(const HfBlowfish *bf, const uint8_t *user, uint32_t size, uint8_t identity[HF_BRING_IDENTITY]);
+/* What carries the hunter `identity`'s Layered Sets files of `slot` from container `from` into `to` (bring.py
+ * set_changes): each generation `from` holds of him (its header's identity and slot; a torn one too) written, a
+ * generation it lacks deleted where `to` has it; nothing when `from` holds none of his (`to`'s stay). `out` (two
+ * entries, *n of them used) gets buffers of its own. 0, or HF_BRING_E_READ / HF_BRING_E_MEMORY (`failed` the file). */
+int hf_bring_set_changes(const HfSaveIo *io, int from, int to, int slot, const uint8_t identity[HF_BRING_IDENTITY],
+                         HfBringSet out[2], int *n, char failed[HF_BRING_NAME]);
 
 #endif

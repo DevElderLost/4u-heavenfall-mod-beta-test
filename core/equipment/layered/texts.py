@@ -40,7 +40,9 @@ MESSAGE_BASE = 147       # the game's own messages in E_makeshop
 FORGE_KEYS = ("rank_low", "rank_high", "rank_g", "game_mh4u", "game_gen", "game_all", "armor", "help_weapons",
               "help_armor", "help_felyne", "help_row", "help_filter")
 # help_row_weapons: the weapons' key bar, which has no Y (layered_equipment.py gives its message to struct data);
-# dye_keys, select_key: the colour window's key bar and the word on SELECT's key (menu_layout.py, struct fg_dye);
+# dye_keys: the colour window's key bar (menu_layout.py, struct fg_dye);
+# search_line, search_none: the key bar while a search lists (its query in the string slot), the notice of a search that
+# found nothing (search_index.py gives their messages to the index);
 # relics, help_relics: the entry's Relics line and its help (layered_rules.py gives their messages to the screens'
 # code);
 # owned_only, zl_key: the word of the "owned only" plate and the ZL key's (menu_layout.py, struct fg_owned);
@@ -50,9 +52,23 @@ FORGE_KEYS = ("rank_low", "rank_high", "rank_g", "game_mh4u", "game_gen", "game_
 # box_row_data gives the first; layered.h REMOVE_*)
 REMOVE_KEYS = ("remove", "remove_help", "remove_felynes", "remove_weapons", "remove_armor", "remove_done",
                "remove_none")
+# sets_*: the item box's Layered Sets and Combined Sets (layered_sets.c SM_*, in this order; box_row.py sets_data
+# gives the first): the type column's two rows (also the lists' titles) and their helps, the help while a Combined
+# Set's sets are picked (its equipment set, its layered set, a layered set of another weapon type), Unregister's second
+# question, what is missing to combine (both, the equipment set, the layered set: B452), the word once a Combined Set
+# is registered, a Combined Set's two sets on its list (the preview up, the skills up), the four actions' helps of each
+# type, the actions' help with none of the type registered, and the box's line 5 while it opens the type column
+# ("Sets": its first type is the game's Equipment Sets). '{slot}' is a number node: the text renderer's next
+# string slot (a set's name, the count of the second question).
+SETS_KEYS = ("sets_layered", "sets_combined", "sets_help_layered", "sets_help_combined", "sets_pick_equipment",
+             "sets_pick_layered", "sets_pick_other", "sets_second", "sets_none_both", "sets_none_equipment",
+             "sets_none_layered", "sets_registered", "sets_names_preview", "sets_names_skills",
+             "sets_act_layered_equip", "sets_act_layered_register", "sets_act_layered_reorder",
+             "sets_act_layered_unregister", "sets_act_combined_equip", "sets_act_combined_register",
+             "sets_act_combined_reorder", "sets_act_combined_unregister", "sets_act_empty", "sets_line")
 UI_KEYS = ("entry", "entry_help", "weapons", "blank", "felynes", "felyne_none", "felyne_choose", *FORGE_KEYS,
-           "help_row_weapons", "counter", "dye_keys", "select_key", "relics", "help_relics",
-           "owned_only", "zl_key", "none_armor", "none_weapons", "none_felyne", *REMOVE_KEYS)
+           "help_row_weapons", "counter", "dye_keys", "search_line", "search_none", "relics", "help_relics",
+           "owned_only", "zl_key", "none_armor", "none_weapons", "none_felyne", *REMOVE_KEYS, *SETS_KEYS)
 COUNTER = None  # the "counter" message: only the text renderer's string slot 0 (Lmd.add_number_message), no text
 SET_BASE = MESSAGE_BASE + len(UI_KEYS)  # the name of armor look i is message SET_BASE + i
 NAME_FILES = {"head": "HeadName", "body": "BodyName", "arms": "ArmName", "waist": "WaistName", "legs": "LegName"}

@@ -73,7 +73,7 @@
    "318-318": {"rule": "monster", "monster": "Seltas", "materials": [[468, 4], [466, 5]]},
    "321-321": {"rule": "monster", "monster": "Deviljho", "materials": [[625, 1]]},
    "567-567": {"rule": "monster", "monster": "Teostra", "materials": [[649, 1]]},
-   "568-568": {"rule": "monster", "monster": "Rajang", "materials": [[1329, 1]]},
+   "568-568": {"rule": "monster", "monster": "Rajang", "materials": [[1329, 2], [1328, 3]]},
    "566-566": {"rule": "monster", "monster": "Shrouded Nerscylla", "materials": [[1407, 4], [1409, 5]]}
   },
   "weapons": {
@@ -102,7 +102,7 @@
    "dual_blades-83": {"rule": "monster", "monster": "Brachydios", "materials": [[553, 1]]},
    "dual_blades-81": {"rule": "monster", "monster": "Savage Deviljho", "materials": [[625, 1]]},
    "dual_blades-82": {"rule": "monster", "monster": "Kushala Daora", "materials": [[640, 1]]},
-   "dual_blades-118": {"rule": "monster", "monster": "Diablos", "materials": [[1539, 1]]},
+   "dual_blades-118": {"rule": "monster", "monster": "Diablos", "materials": [[1541, 1]]},
    "hunting_horn-64": {"rule": "recipe", "materials": [[220, 3], [247, 1]]},
    "hunting_horn-65": {"rule": "monster", "monster": "Red Khezu", "materials": [[484, 1]]},
    "insect_glaive-13": {"rule": "monster", "monster": "Lagombi", "materials": [[365, 3], [363, 4]]},

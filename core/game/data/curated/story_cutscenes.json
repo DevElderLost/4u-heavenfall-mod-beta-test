@@ -1,0 +1,5 @@
+{
+  "description": "Village story cutscenes played together online (core/gameplay/story_cutscenes/story_cutscenes.py). The patcher turns the seconds into 60ths of a second, which the game counts by its frame time, so a wait lasts its seconds at 30 or 60 frames a second.",
+  "stage_wait_seconds": {"value": 10, "description": "How long the staging of a story cutscene's monster waits at the quest's start for every member's answer (SEEN: whether that member's save has seen the cutscene). Past it, a member whose answer has not arrived does not count in the decision."},
+  "safety_wait_seconds": {"value": 30, "description": "How long the gathering waits for a member to be ready (moved to the cutscene's area, the cutscene loaded) before the cutscene starts without that member, who then watches it alone once ready."}
+}

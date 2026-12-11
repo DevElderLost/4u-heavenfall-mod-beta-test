@@ -43,7 +43,7 @@ pip install -r requirements.txt -r requirements-build.txt
 python tools/release/build_exe.py
 ```
 
-makes `work/exe/dist/HeavenfallBeta/` (`HeavenfallBeta.exe`, `heavenfall-beta-cli.exe`, `HeavenfallBeta-update.exe` and their files) and `work/exe/dist/HeavenfallBeta-windows.zip`,
+makes `work/exe/dist/HeavenfallBeta/` (`HeavenfallBeta.exe`, `heavenfall-beta-cli.exe`, `HeavenfallBeta-update.exe` and their files) and `work/exe/dist/HeavenfallBeta-Installer-windows.zip`,
 then checks the finished folder. `--work DIR` builds elsewhere; `--no-zip` skips the zip.
 
 ## Publishing a release
@@ -51,11 +51,11 @@ then checks the finished folder. `--work DIR` builds elsewhere; `--no-zip` skips
 Push a tag that starts with `v`:
 
 ```
-git tag v0.3.3
-git push origin v0.3.3
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
-The workflow in `.github/workflows/release.yml` lints the code, builds `HeavenfallBeta-windows.zip` on Windows and the 3DS
+The workflow in `.github/workflows/release.yml` lints the code, builds `HeavenfallBeta-Installer-windows.zip` on Windows and the 3DS
 launcher, checks and packs the sets for Android, and, once all three jobs succeed, attaches their files to the release
 of that tag. The release is made as a draft
 and published, as the latest, only once every file is attached, so the program and the launcher never meet a release
@@ -73,8 +73,10 @@ makes `HeavenfallBeta-3ds-shared.hfpack` from the checkout's files: the files ev
 each set copies instead of carrying them. The launcher downloads it once and keeps it on the SD card until its bytes
 change; the workflow attaches it with the sets.
 
-The Heavenfall app for Android installs the mod from the sets in `android/` (`HeavenfallBeta-android-USA.hfpatch` and
-`-USA-XX.hfpatch`: the American game, its 1.3.0 update's code, with and without MH XX). The job `android` checks them
+The Heavenfall app for Android and the PC port install the mod from the sets in `android/` (`HeavenfallBeta-android-USA.hfpatch`
+and `-USA-XX.hfpatch`: the American game and its 1.3.0 update's code; `-EUR.hfpatch` and `-EUR-XX.hfpatch`: the European
+game and its 1.1.0 update's code; with and without MH XX; each also with a set per variant, `-USA-HUD90.hfpatch`,
+`-EUR-XX-TwoScreens.hfpatch`, and so on). The job `android` checks them
 as the console's are checked (`tools/release/console_sets.py --kind android`: the version, the source stamp, the update
 and the shared file; a console set there is refused, and an Android set in `console/`), and writes
 `HeavenfallBeta-android-release.json`, the release's own copy of its API answer, listing them with the shared file.

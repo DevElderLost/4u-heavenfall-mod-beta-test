@@ -27,6 +27,7 @@
 enum { HF_FRIENDS_NOT_NEEDED = 0, HF_FRIENDS_INSTALLED = 1, HF_FRIENDS_INSTALLABLE = 2, HF_FRIENDS_UNSUPPORTED = 3,
        HF_FRIENDS_DAMAGED = 4 };   /* the .ips is one Luma3DS refuses: Remove gives back a good one */
 int hf_friends_status(char *msg, size_t n);
+int hf_friends_missing(void);   /* installable with Nimbus there: the home screen's online offer */
 int hf_friends_install(char *msg, size_t n);
 int hf_friends_remove(char *msg, size_t n);
 int hf_friends_dump(const char *dir, char *msg, size_t n);
@@ -70,6 +71,7 @@ typedef struct {
     int luma;                     /* Luma3DS present */
     char luma_version[24];
     uint64_t free_bytes;
+    int online_missing;           /* the title installed, Nimbus there and the online patch not (hf_friends_missing) */
 } Status;
 
 /* The last XX set header read (the status line's "another version"). */

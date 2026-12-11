@@ -43,6 +43,7 @@ from core.interface.game_gui import strings as S
 from core.interface.game_gui.config import ARRANGEMENT_DIR, MODES, Arrangement, Placement
 from core.interface.game_gui.recorded import RecordedScreen, recorded_screens
 from core.interface.game_gui.snapshot import SnapshotFormatError, load
+from core.gameplay.caravan_hall.village_lists import stage_layouts as village_layouts
 from core.interface.mod_settings.box_appearance import stage_layouts
 
 CHECK_SETTINGS = ARRANGEMENT_DIR / "check.json"
@@ -486,7 +487,8 @@ def game_pools(code: bytes, romfs: Path, language: str) -> tuple[dict[str, bytes
     common = _path_list(code, COMMON_LIST) + _path_list(code, LOBBY_LIST)
     for kind in range(STAGE_KINDS):
         pointer = struct.unpack_from("<I", code, STAGE_LISTS + 8 * kind - BASE_ADDRESS)[0]
-        added = list(stage_layouts(kind))   # the mod's own: Change Appearance's layout (box_appearance.py)
+        # the mod's own: Change Appearance's layout (box_appearance.py), the villages' Quest Board (village_lists.py)
+        added = [*stage_layouts(kind), *village_layouts(kind)]
         if pointer or added:
             scenes[S.tr(S.SCENE, kind=kind)] = common + (_path_list(code, pointer) if pointer else []) + added
     patched = single_screen_pools.patch_pools(code, single_screen_pools.gui_pool_nulls())

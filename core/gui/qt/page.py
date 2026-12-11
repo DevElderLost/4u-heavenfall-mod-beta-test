@@ -16,6 +16,7 @@ class Page(QWidget):
         super().__init__(parent)
         self.setObjectName("page")
         self.console = False   # the 3DS platform is selected (False: emulator)
+        self.platform = "emulator"      # the platform selected: "emulator", "console" or "pc_port"
 
     def on_shown(self) -> None:
         """The page became the visible one (each time)."""
@@ -26,6 +27,11 @@ class Page(QWidget):
     def set_platform(self, console: bool) -> None:
         """The platform changed (also called once after construction). Override to hide emulator-only parts."""
         self.console = console
+
+    def set_target(self, platform: str) -> None:
+        """The platform changed, by name (right after `set_platform`, which only tells the 3DS from the rest). Override
+        for what an edition's other platforms (the PC port) change."""
+        self.platform = platform
 
     def retranslate(self) -> None:
         """Called after a language change, for texts not bound with `translator.bind`."""

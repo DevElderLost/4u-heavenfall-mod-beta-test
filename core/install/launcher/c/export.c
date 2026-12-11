@@ -23,7 +23,8 @@
 #define CHEAT_FLAG "hfcheat"               /* launcher.h HF_CHEAT_FLAG_NAME: the cheats' switch moves with the save */
 #define RECORD_MAGIC "HFE1"
 #define RECORD_MAX 2048u
-#define MAX_EXPORT (HF_SAVE_SLOTS * (2 + HF_EXPORT_SIDES))   /* the move: three slots' user, card and sidecars */
+/* the move: three slots' user, card, sidecars and Layered Sets files */
+#define MAX_EXPORT (HF_SAVE_SLOTS * (4 + HF_EXPORT_SIDES))
 #define MOVE_MAX 48                        /* the move's record: the oldest lines are forgotten past this */
 
 enum { IN_SAVE = 's', IN_EXTDATA = 'e' };
@@ -421,12 +422,18 @@ int hf_export_writable(int container, const char *name) {
     if (container != HF_BRING_MH4U_EXTDATA) return 0;
     for (i = 0; i < 10; i++)
         if (!strcmp(name, in_extdata[i])) return 1;
-    for (slot = 1; slot <= HF_SAVE_SLOTS; slot++)
+    for (slot = 1; slot <= HF_SAVE_SLOTS; slot++) {
         for (k = 0; k < HF_EXPORT_SIDES; k++) {
             char side[HF_BRING_NAME];
             hf_export_side_name(slot, k, side);
             if (!strcmp(name, side)) return 1;
         }
+        for (k = 0; k < 2; k++) {   /* the slot's Layered Sets files */
+            char sets[HF_BRING_NAME];
+            hf_bring_set_name(slot, k, sets);
+            if (!strcmp(name, sets)) return 1;
+        }
+    }
     return 0;
 }
 
@@ -599,15 +606,16 @@ static void free_sides(HfExportSide in[HF_EXPORT_SIDES]) {
     for (k = 0; k < HF_EXPORT_SIDES; k++) free(in[k].bytes);
 }
 
-/* The own hunter of `slot` exported, its changes added to `c` (card, sidecars, then the user file). 0, or
- * HF_EXPORT_E_*. */
+/* The own hunter of `slot` exported, its changes added to `c` (card, sidecars, his Layered Sets files, then `userN`).
+ * 0, or HF_EXPORT_E_*. */
 static int slot_changes(const HfSaveIo *io, const HfBlowfish *bf, int slot, Change *c, int *n, HfExportResult *out) {
     HfExportSide in[HF_EXPORT_SIDES];
     HfExported ex;
+    HfBringSet sets[2];
     char user_name[HF_BRING_NAME], card_name[HF_BRING_NAME];
-    uint8_t *user = NULL, *card = NULL;
+    uint8_t *user = NULL, *card = NULL, identity[HF_BRING_IDENTITY];
     uint32_t user_size = 0, card_size = 0;
-    int rc, k;
+    int rc, k, count = 0;
     name_of(user_name, "user", slot);
     name_of(card_name, "card", slot);
     rc = hf_save_load(io, HF_BRING_HEAVENFALL, user_name, &user, &user_size);
@@ -628,6 +636,12 @@ static int slot_changes(const HfSaveIo *io, const HfBlowfish *bf, int slot, Chan
         return rc;
     }
     rc = hf_export_files(bf, user, user_size, card, card_size, slot, in, &ex);
+    /* the hunter's Layered Sets files go with him into MH4U's extdata (export.py set_changes) */
+    if (!rc && !hf_bring_identity(bf, user, user_size, identity) &&
+        hf_bring_set_changes(io, HF_BRING_HEAVENFALL, HF_BRING_MH4U_EXTDATA, slot, identity, sets, &count, out->failed)) {
+        hf_export_free(&ex);
+        rc = HF_EXPORT_E_READ;
+    }
     free(user);
     free(card);
     free_sides(in);
@@ -647,6 +661,12 @@ static int slot_changes(const HfSaveIo *io, const HfBlowfish *bf, int slot, Chan
         c[*n].bytes = ex.side[k].change == HF_EXPORT_WRITE ? ex.side[k].bytes : NULL;
         c[(*n)++].size = ex.side[k].size;
         ex.side[k].bytes = NULL;
+    }
+    for (k = 0; k < count; k++) {
+        c[*n].container = HF_BRING_MH4U_EXTDATA;
+        copy_name(c[*n].name, sets[k].name);
+        c[*n].bytes = sets[k].remove ? NULL : sets[k].bytes;
+        c[(*n)++].size = sets[k].size;
     }
     c[*n].container = HF_BRING_MH4U_SAVE;   /* the user file last: a cut before it leaves MH4U's hunter as it was */
     copy_name(c[*n].name, user_name);
@@ -679,7 +699,7 @@ static int own_hunter(const HfSaveIo *io, const HfBlowfish *bf, int slot, uint8_
 }
 
 int hf_export_slot(const HfSaveIo *io, const HfBlowfish *bf, int slot, unsigned flags, HfExportResult *out) {
-    Change c[2 + HF_EXPORT_SIDES];
+    Change c[4 + HF_EXPORT_SIDES];
     uint8_t *mine = NULL;
     int rc, n = 0, i, damaged;
     if (!out) return HF_EXPORT_E_ARG;
@@ -901,7 +921,7 @@ int hf_move_bring(const HfSaveIo *io, const HfBlowfish *bf, HfMove *out) {
     uint64_t hashes[HF_SAVE_SLOTS], wrote[HF_BRING_MAX_CHANGES];
     uint32_t sizes[HF_BRING_MAX_CHANGES];
     char names[HF_BRING_MAX_CHANGES][HF_BRING_NAME];
-    int found[HF_SAVE_SLOTS], slot, n = 0, i, rc = 0;
+    int found[HF_SAVE_SLOTS], removed[HF_BRING_MAX_CHANGES], slot, n = 0, i, rc = 0;
     if (!out) return HF_EXPORT_E_ARG;
     memset(out, 0, sizeof *out);
     if (!io || !bf) return out->code = HF_EXPORT_E_ARG;
@@ -921,11 +941,18 @@ int hf_move_bring(const HfSaveIo *io, const HfBlowfish *bf, HfMove *out) {
     memset(changes, 0, sizeof changes);
     memset(&r, 0, sizeof r);
     for (slot = 1; slot <= HF_SAVE_SLOTS && !rc; slot++) {
-        uint8_t *user, *card;
+        uint8_t *user, *card, identity[HF_BRING_IDENTITY];
         uint32_t user_size, card_size;
-        int got;
+        HfBringSet sets[2];
+        int got, k, count = 0;
         if (!found[slot - 1]) continue;
         got = hf_bring_prepare(io, bf, HF_BRING_EARLIER, slot, &user, &user_size, &card, &card_size, &r);
+        if (!got && !hf_bring_identity(bf, user, user_size, identity) &&   /* his Layered Sets files, as Bring */
+            (got = hf_bring_set_changes(io, HF_BRING_MH4U_EXTDATA, HF_BRING_HEAVENFALL, slot, identity, sets, &count,
+                                        r.failed))) {
+            free(user);
+            free(card);
+        }
         if (got == HF_BRING_E_MEMORY || got == HF_BRING_E_READ) {
             rc = got == HF_BRING_E_MEMORY ? HF_EXPORT_E_MEMORY : HF_EXPORT_E_READ;   /* tried again next time */
             copy_name(out->failed, r.failed);
@@ -940,6 +967,12 @@ int hf_move_bring(const HfSaveIo *io, const HfBlowfish *bf, HfMove *out) {
             name_of(changes[n].name, "card", slot);
             changes[n].bytes = card;
             changes[n++].size = card_size;
+        }
+        for (k = 0; k < count; k++) {   /* then the sets, as hf_bring_slot */
+            copy_name(changes[n].name, sets[k].name);
+            changes[n].bytes = sets[k].bytes;
+            changes[n].size = sets[k].size;
+            changes[n++].remove = sets[k].remove;
         }
         name_of(changes[n].name, "user", slot);
         changes[n].bytes = user;
@@ -974,6 +1007,7 @@ int hf_move_bring(const HfSaveIo *io, const HfBlowfish *bf, HfMove *out) {
     for (i = 0; i < n; i++) {   /* what each file must hold after the Bring, read back below */
         wrote[i] = fnv64(changes[i].bytes, changes[i].size);
         sizes[i] = changes[i].size;
+        removed[i] = changes[i].remove;
         copy_name(names[i], changes[i].name);
     }
     if (n && hf_bring_apply(io, changes, n, &r)) {   /* nothing moved: the earlier save is tried again next time */
@@ -985,8 +1019,8 @@ int hf_move_bring(const HfSaveIo *io, const HfBlowfish *bf, HfMove *out) {
     for (i = 0; i < n; i++) {   /* read back (move_in.py _verify): a file not as brought is never exported */
         uint8_t *now = NULL;
         uint32_t size = 0;
-        int same = hf_save_load(io, HF_BRING_HEAVENFALL, names[i], &now, &size) == 0 && size == sizes[i] &&
-                   fnv64(now, size) == wrote[i];
+        int got = hf_save_load(io, HF_BRING_HEAVENFALL, names[i], &now, &size);
+        int same = removed[i] ? got == 1 : got == 0 && size == sizes[i] && fnv64(now, size) == wrote[i];
         free(now);
         if (!same) {
             copy_name(out->failed, names[i]);

@@ -64,14 +64,17 @@ from dataclasses import dataclass, field
 
 from core.equipment.layered.felyne_looks import GAME_MH4U, NO_LOOKS, FelyneLooks, FelyneRow, felyne_rows
 from core.equipment.layered.forge_rule import ALWAYS, ALWAYS_WORD, ForgeRules, condition_word
-from core.equipment.layered.look_order import ORDER_POSITION, ORDER_RELIC, list_facts, run_orders
+from core.equipment.layered.look_order import ORDER_POSITION, ORDER_RELIC, list_facts, run_monsters, run_orders
 from core.equipment.layered.looks import NOTHING_KEY, STATE_WEAPONS, Looks, load_curated, load_looks
 from core.equipment.layered.prices import load_prices, shown_ranks
+from core.equipment.layered.search_index import (
+    clear_hold_frames, monster_entries, read_search, run_terms, search_block, shown_chars, typo_table,
+)
 from core.equipment.layered.relic_prices import (
     load_relic_table, no_monster_cost, relic_keys, relic_price, relic_rarity,
 )
 from core.equipment.layered.texts import FORGE_KEYS, felyne_row_base, message_id
-from core.equipment.layered.xx_prices import equivalent_forge, relic_offers
+from core.equipment.layered.xx_prices import equivalent_forge, load_xx_monsters, relic_offers
 from core.equipment.layered.zenny import RANKS, ZENNY_KINDS, ZennyScale, scaled_zenny
 from core.equipment.mhgen.felyne_pack import FELYNE_IDS
 from core.equipment.tables.layout import ARMOR_PARTS, WEAPON_CLASSES
@@ -102,7 +105,7 @@ HEADER = struct.Struct(f"<I{CATALOGS}I{CATALOGS * CLASSES}I{CATALOGS}I{CATALOGS 
                        f"{CATALOGS}I{CATALOGS * CLASSES}II"
                        f"I{CLASSES}II"
                        f"{CATALOGS}I2H2H"
-                       "3Hxx")
+                       "3HxxI")
 RELIC_KEYS = ("relics", "help_relics")
 NONE_KEYS = ("none_armor", "none_weapons", "none_felyne")   # layered.h M_ARMOR, M_WEAPON, M_FELYNE
 ROW = struct.Struct("<2H3Bx")         # a Felyne row: number, message, parts mask (LOOK_PARTS order), rank, game
@@ -184,6 +187,7 @@ class Rules:
     zone_format: tuple[int, int] = (0, 0)                      # (ZONE_FORMAT_AT, ZONE_FORMAT)
     relic_messages: tuple[int, int] = (0, 0)                   # RELIC_KEYS -> E_makeshop message
     none_messages: tuple[int, ...] = ()                        # NONE_KEYS -> E_makeshop message
+    search: dict = field(default_factory=dict)                 # the search index (search_index.read_search)
 
 
 def rank_unlock_words(unlocks: Mapping, by_rank: bool = True) -> list[int]:
@@ -581,6 +585,7 @@ def layered_rules(looks: Looks | None = None, gen=None, felynes: FelyneLooks = N
         from core.game.data.lookups import item_names
         names = item_names()
     items = Items(names, item_ids, ported)
+    ported_keys = ported                  # `ported` is the looks' ported pieces further down
     rows = felyne_rows(felynes)
     check_zones(looks, gen, rows)
     relics = relics or relic_trim(looks, gen, prices)
@@ -768,8 +773,9 @@ def layered_rules(looks: Looks | None = None, gen=None, felynes: FelyneLooks = N
         raise LayeredRulesError("too many recipes")
     # the screens' order of every list (look_order.py)
     sections = {"armor": KIND_ARMOR, "weapons": KIND_WEAPON, "felyne": KIND_FELYNE}
-    orders = run_orders(list_facts(looks, gen, rows, prices, shown_ranks(prices),
-                                   lambda section, *at: originals.get((sections[section], *at), 0)), curated)
+    facts = list_facts(looks, gen, rows, prices, shown_ranks(prices),
+                       lambda section, *at: originals.get((sections[section], *at), 0))
+    orders = run_orders(facts, curated)
     orders.armor = _relic_entries(orders.armor, looks.armor, relics_kept)
     orders.weapons = [_relic_entries(entries, looks.weapons[key], relics_kept)
                       for entries, key in zip(orders.weapons, STATE_WEAPONS)]
@@ -809,6 +815,14 @@ def layered_rules(looks: Looks | None = None, gen=None, felynes: FelyneLooks = N
     conds_at = put(u16s(lists.words))
     recipes_at = put(b"".join(RECIPE.pack(*(v for pair in (materials + ((0, 0),) * RECIPE_SLOTS)[:RECIPE_SLOTS]
                                             for v in pair)) for materials in recipes))
+    search_at = put(b"")
+    body.extend(search_block(
+        run_terms(looks, gen, rows, monsters=run_monsters(facts, curated),
+                  materials={where: materials for where, (materials, _) in cost.items()}, tables=tables,
+                  xx_recipes=load_xx_monsters().get("recipes", {}), resolve=items.resolve,
+                  entries=monster_entries(ported_keys), classes=STATE_WEAPONS),
+        typo_table(curated), clear_hold_frames(curated), search_at,
+        (message_id("search_line"), message_id("search_none")), shown_chars(curated)))
     counts = [len(r) for r in armor_rules] + [len(r) for catalog in weapon_rules for r in catalog]
     header = HEADER.pack(RULES_MAGIC, *armor_at, *weapon_at, *armor_cost_at, *weapon_cost_at, rows_at, felyne_at,
                          felyne_cost_at, conds_at, recipes_at,
@@ -819,7 +833,7 @@ def layered_rules(looks: Looks | None = None, gen=None, felynes: FelyneLooks = N
                          *armor_zenny_at, *weapon_zenny_at, felyne_zenny_at,
                          armor_order_at, *weapon_order_at, felyne_order_at,
                          *armor_bits_at, ZONE_FORMAT_AT, ZONE_FORMAT, *(message_id(key) for key in RELIC_KEYS),
-                         *(message_id(key) for key in NONE_KEYS))
+                         *(message_id(key) for key in NONE_KEYS), search_at)
     return header + bytes(body) + bytes(-(len(header) + len(body)) % 4)
 
 
@@ -850,6 +864,7 @@ def read_rules(data: bytes) -> Rules:
     zone_format = (next(at), next(at))
     relic_messages = (next(at), next(at))
     none_messages = tuple(next(at) for _ in NONE_KEYS)
+    search_at = next(at)
     conds =struct.unpack_from(f"<{words_n}H", data, conds_at)
 
     def listed(rule: int) -> tuple[int, ...]:
@@ -885,4 +900,5 @@ def read_rules(data: bytes) -> Rules:
                       for k in range(CLASSES)],
         felyne_order=list(struct.unpack_from(f"<{rows_n}H", data, felyne_order_at)),
         armor_bits=[list(struct.unpack_from(f"<{armor_n[c]}H", data, armor_bits_at[c])) for c in range(CATALOGS)],
-        zone_format=zone_format, relic_messages=relic_messages, none_messages=none_messages)
+        zone_format=zone_format, relic_messages=relic_messages, none_messages=none_messages,
+        search=read_search(data, search_at))

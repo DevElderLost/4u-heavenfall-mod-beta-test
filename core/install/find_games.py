@@ -52,11 +52,12 @@ class Limits(NamedTuple):
     max_files: int
     max_entries: int
     max_seconds: float
+    update_min_bytes: int = 0       # the floor of a search that also looks for the update (`find(updates=True)`)
 
     @classmethod
     def load(cls, path: Path = LIMITS_PATH) -> "Limits":
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
-        values = {name: raw[name]["value"] for name in cls._fields}
+        values = {name: raw[name]["value"] for name in cls._fields if name in raw}
         values["user_folders"] = tuple(values["user_folders"])
         return cls(**values)
 
@@ -75,6 +76,7 @@ class Found:
     mh4u: list[Candidate] = field(default_factory=list)
     xx: list[Candidate] = field(default_factory=list)
     checked: int = 0
+    updates: list[Candidate] = field(default_factory=list)   # the European and American updates (`updates=True` only)
 
 
 # ---- the places ----------------------------------------------------------------------------------------------------
@@ -111,6 +113,23 @@ def installed_programs(base: Path) -> list[Path]:
                 program = second / "title" / titles.MH4U_EUR[:8] / low / "content" / PROGRAM_CONTENT
                 if program.is_file():
                     found.append(program)
+    return found
+
+
+def installed_updates(base: Path) -> list[Path]:
+    """The contents of each MH4U update installed in the emulator's virtual SD card (the program is the biggest, and
+    the name of its file varies: the caller reads each one's header)."""
+    from core.install.targets import sd_folder
+    lows = sorted({title[8:] for title in titles.MH4U_UPDATES})
+    found = []
+    for first in _listing(sd_folder(base) / "Nintendo 3DS"):
+        for second in _listing(first):
+            for low in lows:
+                content = second / "title" / titles.MH4U_EUR_UPDATE[:8] / low / "content"
+                try:
+                    found += sorted(content.glob("*.app"))
+                except OSError:
+                    continue
     return found
 
 
@@ -195,9 +214,13 @@ def user_folders(limits: Limits | None = None, home: Path | None = None,
 class _Search:
     """One search: the budget (files, entries, time) is shared by every place."""
 
-    def __init__(self, limits: Limits, stop: threading.Event | None = None):
+    def __init__(self, limits: Limits, stop: threading.Event | None = None, updates: bool = False):
         self.limits = limits
         self.stop = stop
+        self.updates = updates          # also keep the European and American updates, smaller than a game
+        self.update_candidates: list[tuple[tuple, Candidate]] = []
+        self.floor = min(limits.min_bytes, limits.update_min_bytes) if updates and limits.update_min_bytes \
+            else limits.min_bytes
         self.deadline = time.monotonic() + limits.max_seconds
         self.entries = 0
         self.checked = 0
@@ -230,14 +253,17 @@ class _Search:
                         if level < depth and not entry.name.startswith("."):
                             queue.append((Path(entry.path), level + 1))
                     elif os.path.splitext(entry.name)[1].lower() in _EXTENSIONS and entry.is_file():
-                        if entry.stat().st_size < self.limits.min_bytes:
+                        size = entry.stat().st_size
+                        if size < self.floor:
                             continue
-                        self.file(Path(entry.path), source, place)
+                        self.file(Path(entry.path), source, place, small=size < self.limits.min_bytes)
                 except OSError:
                     continue
 
-    def file(self, path: Path, source: str, place: str) -> None:
-        """Read `path`'s header and keep it when it is a decrypted base MH4U or MH XX."""
+    def file(self, path: Path, source: str, place: str, small: bool = False) -> None:
+        """Read `path`'s header and keep it when it is a decrypted base MH4U or MH XX (`small`: read only to look
+        for an update, so a game this small is no game), or, in a search for the update, the European or American
+        update."""
         key = os.path.normcase(os.path.abspath(path))
         if key in self.seen:
             return
@@ -248,7 +274,12 @@ class _Search:
         except Exception:   # a damaged, cut or foreign file is just not a game: the search goes on
             return
         kind = titles.identify(title)
-        if not decrypted or kind is None or kind[0] not in (titles.MH4U, titles.MHXX):
+        if self.updates and decrypted and kind in ((titles.MH4U_UPDATE, titles.USA), (titles.MH4U_UPDATE, titles.EUR)):
+            self.order += 1
+            self.update_candidates.append(((_TIER[source], self.order),
+                                           Candidate(path, kind[0], kind[1], source, place)))
+            return
+        if small or not decrypted or kind is None or kind[0] not in (titles.MH4U, titles.MHXX):
             return
         self.order += 1
         rank = (_TIER[source], 0 if kind[1] == titles.EUR else 1, self.order)
@@ -256,16 +287,19 @@ class _Search:
 
 
 def find(emulators: Iterable | None = None, folders: Iterable[Path] | None = None,
-         limits: Limits | None = None, stop: threading.Event | None = None) -> Found:
+         limits: Limits | None = None, stop: threading.Event | None = None, updates: bool = False) -> Found:
     """The games found in the emulators (`Target`s: default `targets.emulator_targets()`) and in the player's folders
     (default `user_folders()`), each list best first: where the emulator knows it before a plain folder, then the
     European game before the American one, then the order found. `stop`: an event that ends the search early (the
-    window closing). A disk problem never raises: what cannot be read is skipped."""
+    window closing). `updates`: also look for the European and American updates (decrypted, title 0004000E00126100 or
+    0004000E00126300; the PC port's installer) in the same places and the emulators'
+    installed titles, into `Found.updates`, and read files down to the limits' `update_min_bytes`. A disk problem never
+    raises: what cannot be read is skipped."""
     limits = limits or Limits.load()
     if emulators is None:
         from core.install.targets import emulator_targets
         emulators = emulator_targets()
-    search = _Search(limits, stop)
+    search = _Search(limits, stop, updates)
     for target in emulators:
         base, name = Path(target.base), target.name
         for folder, deep in config_folders(base):
@@ -273,8 +307,11 @@ def find(emulators: Iterable | None = None, folders: Iterable[Path] | None = Non
         for program in installed_programs(base):
             if not search.spent:
                 search.file(program, EMULATOR_INSTALLED, name)
+        for content in installed_updates(base) if updates else []:
+            if not search.spent:
+                search.file(content, EMULATOR_INSTALLED, name)
     for folder in user_folders(limits) if folders is None else folders:
         search.folder(Path(folder), limits.user_depth, USER_FOLDER, Path(folder).name)
     ranked = sorted(search.candidates, key=lambda item: item[0])
     return Found([c for _, c in ranked if c.game == titles.MH4U], [c for _, c in ranked if c.game == titles.MHXX],
-                 search.checked)
+                 search.checked, [c for _, c in sorted(search.update_candidates, key=lambda item: item[0])])

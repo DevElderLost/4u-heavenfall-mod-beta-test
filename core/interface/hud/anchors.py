@@ -253,15 +253,15 @@ def corner_code(anchor: Anchor) -> int:
     return hud_code(anchor) - HUD_CODES + CORNER_CODES
 
 
-def hud_entries(layouts: Mapping[str, Layout]) -> dict[str, tuple[int, int]]:
+def hud_entries(layouts: Mapping[str, Layout], hud_layouts: Mapping | None = None) -> dict[str, tuple[int, int]]:
     """Root group -> what the table says of each group of the HUD. Its files are at the sides of the installer's ratio
     (scale.py), and so are the target face, which the code places beside the item selector (code_patch.face_params),
-    and the Hunting Horn's songs under the minimap (horn_songs/layout.py); the executable takes them from there to the
-    ratio chosen in the game. What stays in place is left out."""
+    the Hunting Horn's songs under the minimap (horn_songs/layout.py) and a run's `hud_layouts` (short name -> anchor);
+    the executable takes them from there to the ratio chosen in the game. What stays in place is left out."""
     specs = [(name, spec) for by_arc in (HUD_LAYOUTS, CODE_PATCH_LAYOUTS) for by_layout in by_arc.values()
              for name, spec in by_layout.items()]
     out: dict[str, tuple[int, int]] = {}
-    for name, spec in [*specs, (FACE_LAYOUT, FACE_ANCHOR), (HORN_LAYOUT, HORN_ANCHOR)]:
+    for name, spec in [*specs, (FACE_LAYOUT, FACE_ANCHOR), (HORN_LAYOUT, HORN_ANCHOR), *(hud_layouts or {}).items()]:
         if name in layouts:
             anchors = spec if isinstance(spec, Mapping) else anchor_all(layouts[name], spec)
             out.update((group, (hud_code(anchor),) * 2) for group, anchor in anchors.items()
@@ -436,9 +436,9 @@ def backdrop_files(rom: GameFiles, files: Mapping[str, bytes], edge: tuple[float
 # ---- in a run -----------------------------------------------------------------------------------------------------
 
 def run_anchor_table(rom: GameFiles, files: Mapping[str, bytes], rules: AnchorRules,
-                     skip_groups: Collection[str] = ()) -> bytes:
+                     skip_groups: Collection[str] = (), hud_layouts: Mapping | None = None) -> bytes:
     """The block `aspect_anchors` of a run: `files`, the run's copies, taken first, so a layout single-screen mode
-    placed in its file is read where it placed it."""
+    placed in its file is read where it placed it; `hud_layouts`: hud_entries'."""
     layouts: dict[str, Layout] = {}
     for path in rom.walk():
         parts = path.split("/")
@@ -448,17 +448,18 @@ def run_anchor_table(rom: GameFiles, files: Mapping[str, bytes], rules: AnchorRu
         for entry in parse_arc(files.get(path) or rom.read(path)).entries:
             if entry.type_hash == LYT_TYPE_HASH:
                 layouts.setdefault(short_name(entry.name), parse_lyt(entry.data))
-    return anchor_table({**anchor_entries(layouts, rules, skip_groups), **hud_entries(layouts)})
+    return anchor_table({**anchor_entries(layouts, rules, skip_groups), **hud_entries(layouts, hud_layouts)})
 
 
 def interface_anchors(rom: GameFiles, files: Mapping[str, bytes], edge: tuple[float, float],
-                      skip_groups: Collection[str] = ()) -> tuple[dict[str, bytes], bytes | None]:
+                      skip_groups: Collection[str] = (),
+                      hud_layouts: Mapping | None = None) -> tuple[dict[str, bytes], bytes | None]:
     """What a run's interface takes from a picture of another shape: (RomFS path -> ARC with its backdrops grown, over
     `files`, the run's copies so far; the block `aspect_anchors`). At the game's own shape only the block: the list in
-    the game can choose another. `skip_groups`: the root groups the game GUI engine places."""
+    the game can choose another. `skip_groups`: the game GUI engine's root groups; `hud_layouts`: hud_entries'."""
     rules = load_anchor_rules()
     grown = dict(backdrop_files(rom, files, edge, rules))
-    return grown, run_anchor_table(rom, {**files, **grown}, rules, skip_groups)
+    return grown, run_anchor_table(rom, {**files, **grown}, rules, skip_groups, hud_layouts)
 
 
 def blocks_side(groups: Iterable[str], low: float, high: float, rules: AnchorRules) -> int:

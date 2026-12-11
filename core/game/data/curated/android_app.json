@@ -1,0 +1,6 @@
+{
+  "description": "Heavenfall for Android, the app itself (core/app/edition.py AndroidApp): the GitHub repository its releases are published in, the APK's release file and the release's own copy of its releases/latest answer. The editions the app lists are the edition files' android_release; this file is the full mod's only. The repository was popzol/heavenfall-recomp-android: apps up to 1.1.x read Heavenfall-android-release.json, which every release still carries with URLs under that old name; later apps and the PC program read release_file. The installer's PC port target downloads the PC program (its Windows zip) from this repository's latest release into the folder the player chooses (core/install/pc_port.py).",
+  "repository": "popzol/Heavenfall-Ports-recomp",
+  "apk": "Heavenfall-android.apk",
+  "release_file": "Heavenfall-release.json"
+}

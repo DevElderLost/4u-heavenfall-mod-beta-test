@@ -90,7 +90,13 @@ enum {
     OPT_SOLO_HP = 52,               /* a bit option (Solo HP (beta)); read by gameplay/difficulty/difficulty.c through mod_option_value */
     OPT_INSTANT_GATHER = 53,        /* the card zone's: read by cheats/instant_gather/ through mod_option_value */
     OPT_SEND_ALL_BOX = 54,          /* read by cheats/send_all_box/ through mod_option_value */
-    OPT_URGENT_COOP = 55            /* read by mod_options_stub.s gate_urgent_coop (card_values[2]) */
+    OPT_URGENT_COOP = 55,           /* read by mod_options_stub.s gate_urgent_coop (card_values[2]) */
+    OPT_ULTIMATE_MOVE = 56,         /* read by gameplay/ultimate/ultimate.c through mod_option_value */
+    OPT_CARAVAN_QUESTS = 57,        /* the card zone's: read by gameplay/caravan_hall/ through mod_option_value */
+    OPT_SCENE_SKIP = 58,            /* read by gameplay/scene_skip/scene_skip.c through mod_option_value */
+    OPT_EAT_FAST = 59,              /* read by cheats/eat_fast/ through mod_option_value and mod_option_payload */
+    OPT_SEAMLESS_COOP = 60,         /* the card zone's: read by gameplay/seamless_coop/ through mod_option_value */
+    OPT_MAP_ALWAYS_ON = 61          /* the card zone's: read by cheats/map_skills/ through mod_option_value */
 };
 #define LOCK_ON_YES 1               /* Lock-On's values: 0 No, 1 Yes (L + D-pad up, the face, the hint), 2 Icon Only */
 
@@ -144,7 +150,9 @@ struct mod_options_data {
     u32 magic;                  /* what marks it written */
     u16 version;                /* the zone's: an older one holds no choice */
     u16 row, marked;            /* the value list's texts: a row, the row in use (its description is the row's) */
-    u16 pad;
+    u8 hide_by;                 /* the option whose On takes off the page the rows with ENTRY_HIDDEN (NO_HIDE: none) */
+    u8 hidden_on;               /* the option that reads On while hide_by is On (curated hidden_on: the START row while
+                                   Seamless Co-op is On; its choice stays in the zone); NO_HIDE: none */
     struct mod_option options[MOD_OPTIONS];
     u16 names[MOD_POOL];        /* the pool: the message of each value's name */
     u32 payload[MOD_POOL][2];   /* and what each value writes or hands to a hook */
@@ -309,6 +317,7 @@ int mod_cheats_allowed(void)
  * theirs then (mod_settings.c entry_shown) */
 int mod_launcher_off(unsigned int bits)
 {
+    bits &= ~ENTRY_HIDDEN;      /* the Caravan's bit is no launcher option any more */
     return mod_options_data.gate.launcher && bits &&
            (!launcher_options.answered || (launcher_options.off & bits) == bits);
 }
@@ -384,18 +393,21 @@ static int choice_of(const u8 *zone, int id)
     return chosen;
 }
 
-/* The value of an option: the character's choice, else the default; the forced value while there is one (the choice
- * stays in the zone). `zone`, `card`: this frame's zones, each 0 when it holds no choice */
+/* The value of an option: the character's choice, else the default; the forced value while there is one, then On for
+ * the option hidden_on while hide_by is On (the choice stays in the zone). `zone`, `card`: this frame's zones, each 0
+ * when it holds no choice */
 static int value_of(int id, const u8 *zone, const u8 *card)
 {
     const struct mod_option *option = &mod_options_data.options[id];
     const u8 *mine = in_card(id) ? card : zone;
-    int forced = forced_value(id);
+    int forced = forced_value(id), by = mod_options_data.hide_by;
 
     if (option->count == 0)
         return 0;
     if (forced >= 0)
         return forced;
+    if (id == mod_options_data.hidden_on && by < MOD_OPTIONS && by != id && value_of(by, zone, card) != 0)
+        return 1;
     if (mine != 0) {
         int chosen = choice_of(mine, id);
 
@@ -413,6 +425,15 @@ int mod_option_value(int id)
 int mod_option_count(int id)
 {
     return mod_options_data.options[id].count;
+}
+
+/* A row with ENTRY_HIDDEN in its launcher byte is off the page while the option hide_by is On (Seamless Co-op's row
+ * takes the Caravan's off: the Caravan in the Hall is part of it then; mod_settings.c entry_shown) */
+int mod_row_hidden(unsigned int bits)
+{
+    u32 id = mod_options_data.hide_by;
+
+    return (bits & ENTRY_HIDDEN) && id < MOD_OPTIONS && mod_options_data.options[id].count != 0 && mod_option_value((int)id) != 0;
 }
 
 /* What the option's value in use writes or hands to a hook (two words; Damage Numbers reads its floats); zeros for an

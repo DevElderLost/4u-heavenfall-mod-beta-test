@@ -1,0 +1,11 @@
+{
+ "description": "The PC port's install target (core/install/pc_port.py). Each entry is {\"value\": ..., \"description\": ...}; edit the values by hand, the code reads them.",
+ "options": {
+  "value": ["hud_scale", "single_screen", "layered_equipment", "layered_by_rank", "rare_exchange", "jukebox", "jukebox_xx", "skip_intro", "quality_of_life", "scene_skip", "cheats_enabled"],
+  "description": "The installer options (fields of Settings) the PC port has: its Heavenfall options file (the program's heavenfall_options.h) is written from them and the Options page shows only them for this target. HUD size and Single Screen choose the mod's variant; the others are read by the game at its start. Anything not listed (Aspect Ratio, the frame rate cheats, the 3D mode...) is the emulator's, or the port has its own."
+ },
+ "space_margin_mb": {
+  "value": 256,
+  "description": "Free megabytes a disk must keep beyond the copies the installer makes (the game and update on another disk than the port, the HD pack): the program also writes its mod and its code library there."
+ }
+}

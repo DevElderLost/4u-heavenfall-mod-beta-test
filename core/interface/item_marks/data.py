@@ -1,5 +1,5 @@
 """Item marks' lists and look (curated/item_marks.json): which items are rare, which are
-upgrades and of what level, and the numbers the stars and the halo are drawn with.
+upgrades and of what level, which are keepsakes (always glowing) and the numbers the stars and the halo are drawn with.
 
 Items are named in English; a name stands for every id that bears it: the game's own (generated/items.json), the
 ported monsters' new items (ids from 0x791, interface of `equipment/ported_gear/curated.py`) and XX's rare materials
@@ -20,9 +20,11 @@ from core.game.data.paths import CURATED_DIR
 
 TUNING_FILE = CURATED_DIR / "item_marks.json"
 LEVELS = (1, 2)
+KEEPSAKE_LEVEL = 3          # a keepsake's level in the table the C reads (item_marks.c KEEPSAKE)
 ICON_SIZES = ("16", "24")
-ENTRIES = ("rare", "upgrades", "star_size", "star_inset", "back_shift", "back_lift", "gold", "white", "glow",
-           "halo_size", "halo_alpha", "cycle_seconds", "twinkle_places", "twinkle_sizes", "twinkle_life", "reserve")
+ENTRIES = ("rare", "upgrades", "keepsakes", "keepsake_alpha", "star_size", "star_inset", "back_shift", "back_lift",
+           "gold", "white", "glow", "halo_size", "halo_alpha", "cycle_seconds", "twinkle_places", "twinkle_sizes",
+           "twinkle_life", "reserve")
 STAR_COLOURS = ("gold", "white")    # the entries a value of Mod Settings' Star Colour may name (its `setting`)
 
 
@@ -41,6 +43,7 @@ class Upgrade:
 class Marks:
     rare: tuple[str, ...]
     upgrades: tuple[Upgrade, ...]
+    keepsakes: tuple[str, ...]
     look: dict
 
 
@@ -66,6 +69,10 @@ def _check_look(look: dict) -> None:
         if look["star_inset"] + max(width, height) > int(cell):
             raise ItemMarksError(f"item_marks.json: two stars of {side} px (star_inset, back_shift, back_lift) "
                                  f"leave a {cell}-px icon's square")
+    keepsake = look["keepsake_alpha"]
+    if not (isinstance(keepsake, list) and len(keepsake) == 2 and all(_number(a, 0, 1) for a in keepsake)
+            and keepsake[0] <= keepsake[1]):
+        raise ItemMarksError("item_marks.json: keepsake_alpha is [low, high] in [0, 1]")
     for key in ("gold", "white", "glow"):
         if not _rgb(look[key]):
             raise ItemMarksError(f"item_marks.json: {key} is an RGB colour")
@@ -115,13 +122,19 @@ def load_marks(path: Path = TUNING_FILE) -> Marks:
     both = sorted(set(rare) & set(level))
     if both:
         raise ItemMarksError(f"item_marks.json: rare and an upgrade: {', '.join(both)}")
+    keepsakes = values.pop("keepsakes")
+    if not isinstance(keepsakes, list) or not all(isinstance(name, str) and name for name in keepsakes):
+        raise ItemMarksError("item_marks.json: keepsakes is a list of item names")
+    both = sorted(set(keepsakes) & set(level))
+    if both:
+        raise ItemMarksError(f"item_marks.json: a keepsake and an upgrade: {', '.join(both)}")
     _check_look(values)
-    return Marks(tuple(rare), tuple(upgrades), values)
+    return Marks(tuple(rare), tuple(upgrades), tuple(keepsakes), values)
 
 
 def item_ids_by_name(ported: bool = True) -> dict[str, tuple[int, ...]]:
-    """Every item name -> its ids, sorted: the game's items, XX's rare materials and, with `ported`, the ported
-    monsters' items."""
+    """Every item name -> its ids, sorted: the game's items, XX's rare materials and, with `ported` (the full mod's own
+    items), the ported monsters' items and the Dalamadur Heart."""
     ids: dict[str, set[int]] = defaultdict(set)
     for item_id, name in item_names().items():
         ids[name].add(item_id)
@@ -132,6 +145,8 @@ def item_ids_by_name(ported: bool = True) -> dict[str, tuple[int, ...]]:
     for name, item_id in materials.scrap_ids().items():
         ids[name].add(item_id)
     if ported:
+        from core.gameplay.ultimate.heart import HEART_ID, heart_name
+        ids[heart_name()].add(HEART_ID)
         from core.equipment.ported_gear.curated import item_ids, load_curated
         for record in load_curated().values():
             record_ids = item_ids(record)
@@ -147,9 +162,10 @@ def rare_ids(marks: Marks, ported: bool = True) -> tuple[int, ...]:
 
 
 def upgrade_levels(marks: Marks, ported: bool = True) -> dict[int, int]:
-    """Each upgrade's id -> its number of stars, by id."""
+    """Each upgrade's id -> its number of stars, and each keepsake's -> KEEPSAKE_LEVEL, by id."""
     ids = item_ids_by_name(ported)
     levels = {i: u.level for u in marks.upgrades for i in ids.get(u.item, ())}
+    levels.update({i: KEEPSAKE_LEVEL for name in marks.keepsakes for i in ids.get(name, ())})
     return dict(sorted(levels.items()))
 
 
@@ -174,5 +190,6 @@ def star_colours(marks: Marks, settings: list[str]) -> list[list[int]]:
     return [marks.look[s] for s in settings]
 
 
-__all__ = ["ENTRIES", "ICON_SIZES", "ItemMarksError", "LEVELS", "Marks", "STAR_COLOURS", "TUNING_FILE", "Upgrade",
-           "back_shift", "item_ids_by_name", "load_marks", "rare_ids", "star_colours", "stars_box", "upgrade_levels"]
+__all__ = ["ENTRIES", "ICON_SIZES", "ItemMarksError", "KEEPSAKE_LEVEL", "LEVELS", "Marks", "STAR_COLOURS",
+           "TUNING_FILE", "Upgrade", "back_shift", "item_ids_by_name", "load_marks", "rare_ids", "star_colours",
+           "stars_box", "upgrade_levels"]

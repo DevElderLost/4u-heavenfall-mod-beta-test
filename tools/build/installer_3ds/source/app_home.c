@@ -1,6 +1,7 @@
 /* The home screen: the edition, one state line in its colour (hf_home), what to
  * do next, the installed and the latest versions, the first lines of the release's notes, and the buttons: the big one
- * (Install, Update to X, Set up or Play), Play, the original MH4U and More. More's menu has Information (the old
+ * (Install, Update to X, Set up or Play), Play, the original MH4U, Online patch (with a line saying why, only while the
+ * console's online patch is missing: hf_home's online_offer) and More. More's menu has Information (the old
  * status table), the save copy, Reinstall (the installed title again from the latest version), Cheats (the game's
  * on or off), online play, the language and Exit. The start's check (app_check.c) runs meanwhile and
  * fills the page in when it answers. START exits; L and R change the edition when there are several; SELECT the
@@ -103,6 +104,7 @@ static void home_view(void) {
     in.game = s->game_state;
     in.xx_came = xx_came();
     in.app_newer = app.check == HF_CHECK_DONE && app.latest_app_newer;
+    in.online = s->online_missing ? HF_ONLINE_MISSING : HF_ONLINE_NONE;
     hf_home(&in, &h);
     if (h.detail == HT_HOME_INSTALL_HINT) {   /* the time an install takes, from the last one's rates or the guesses */
         uint64_t bytes[HF_STAGES] = {app.latest_set_bytes, app.latest_set_bytes * HF_TUNE_MOD_TITLE_PER_SET, 0};
@@ -125,6 +127,7 @@ static void home_view(void) {
     put(v->detail, sizeof v->detail, detail);
     row(v, HT_HOME_INSTALLED_LABEL, s->title_installed ? (s->installed[0] ? s->installed : T(HT_UNKNOWN)) : T(HT_NONE));
     row(v, HT_HOME_LATEST_LABEL, s->latest[0] ? s->latest : app.check == HF_CHECK_RUNNING ? "..." : T(HT_UNKNOWN));
+    if (h.online_offer) row_text(v, T(HT_HOME_ONLINE_HINT));   /* why online play fails, and the button below */
     if (app.notes[0] && s->latest[0]) {
         snprintf(v->notes_title, sizeof v->notes_title, "%s %s", T(HT_NOTES_TITLE), s->latest);
         put(v->notes, sizeof v->notes, app.notes);
@@ -132,6 +135,7 @@ static void home_view(void) {
     ui_button(v, label, h.primary, 1, 1);
     if (h.primary != HF_DO_PLAY) ui_button(v, play, HF_DO_PLAY, 0, h.can_play);
     ui_button(v, T(HT_BTN_PLAY_ORIGINAL), HF_DO_ORIGINAL, 0, 1);
+    if (h.online_offer) ui_button(v, T(HT_BTN_ONLINE_PATCH), HF_DO_ONLINE, 0, 1);
     ui_button(v, T(HT_BTN_MORE), HF_DO_MORE, 0, 1);
     sel = keep >= 0 && keep < v->button_count && v->buttons[keep].enabled ? keep : 0;
     for (i = 0; i < v->button_count && !v->buttons[sel].enabled; i++) sel = (sel + 1) % v->button_count;
@@ -164,6 +168,12 @@ static void edition_switch(int step) {
     status_gather();
     check_start();
     home_view();
+}
+
+/* The Online play page (install or remove the patch), then the home's offer read again: gone once it is installed. */
+static void online_page(void) {
+    online_run();
+    app.status.online_missing = app.status.title_installed && app.status.luma && hf_friends_missing();
 }
 
 /* ---- More: the menu and the information page ---- */
@@ -294,7 +304,7 @@ static int more_run(void) {
             ui_message(T(cheat_flag_set(on) ? (on ? HT_CHEATS_DONE_ON : HT_CHEATS_DONE_OFF) : HT_CHEATS_FAILED));
             break;
         }
-        case ID_ONLINE: online_run(); break;
+        case ID_ONLINE: online_page(); break;
         case ID_LANGUAGE:
             language_switch();
             more_view(selected_now(), 1);
@@ -320,6 +330,7 @@ static int home_act(int id) {
     case HF_DO_PLAY: return start_edition() == 0;
     case HF_DO_ORIGINAL: return start_original() == 0;
     case HF_DO_MORE: return more_run();
+    case HF_DO_ONLINE: online_page(); return 0;
     default: return 0;
     }
 }

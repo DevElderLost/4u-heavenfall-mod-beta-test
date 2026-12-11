@@ -480,7 +480,8 @@
   "133": {"en": "Soulseer Mizutsune", "fr": "Mizutsune Perce-âme", "es": "Tengen Mizutsune", "de": "Karmaseher-Mizutsune", "it": "Arcanum Mizutsune", "verified": true},
   "134": {"en": "Nargacuga", "fr": "Nargacuga", "es": "Nargacuga", "de": "Nargacuga", "it": "Nargacuga", "verified": true},
   "135": {"en": "Silverwind Nargacuga", "fr": "Nargacuga Vent-acier", "es": "Nargacuga Argénteo", "de": "Silberwind-Nargacuga", "it": "Ventus Nargacuga", "verified": true},
-  "136": {"en": "Lagiacrus", "fr": "Lagiacrus", "es": "Lagiacrus", "de": "Lagiacrus", "it": "Lagiacrus", "verified": true}
+  "136": {"en": "Lagiacrus", "fr": "Lagiacrus", "es": "Lagiacrus", "de": "Lagiacrus", "it": "Lagiacrus", "verified": true},
+  "139": {"en": "Thunderlord Zinogre", "fr": "Zinogre Feu-du-ciel", "es": "Zinogre Tormenta", "de": "Donnerschlag-Zinogre", "it": "Fulgur Zinogre", "verified": true}
  },
  "ecology": {
   "124": {
@@ -566,6 +567,13 @@
    "es": "Leviatanes que están en la cima\r\nde la cadena alimenticia acuática.\r\nTemidos por los marineros, y\r\nconocidos como \"Señores de los\r\nmares\", los Lagiacrus almacenan\r\nsuficiente electricidad como para\r\nsobrecargar los océanos. A veces\r\nlos verás descansando en tierra.",
    "de": "Ein Leviathan, der das Ende der\r\naquatischen Nahrungskette bildet\r\nund von Matrosen als \"Herr der\r\nWeltmeere\" gefürchtet wird.\r\nEr speichert genug Elektrizität\r\nin seinen spinalen Organen, um\r\ndie Ozeane aufbrausen zu lassen.\r\nManchmal ruht er auch an Land.",
    "it": "Leviathan che trionfa in cima alla\r\ncatena alimentare acquatica. Noto\r\nai marinai come \"Signore dei mari\",\r\nil Lagiacrus ha così tanta elettricità\r\nnegli organi vertebrali da smuovere\r\ngli oceani. Talvolta si riposa a terra."
+  },
+  "139": {
+   "en": "A Zinogre robed in lightning: the King\r\nof Thunder Wolves is a legend.\r\n\"With one howl, the heavens loose a\r\nthousand flashes, and ten thousand\r\npeals of thunder. Approach it not,\r\nanger it not -- for the wrath of the\r\n'Thunderlord' shows no mercy.\"",
+   "fr": "Zinogre enveloppé d'éclairs. La légende\r\ndu Roi des Loups du Tonnerre raconte\r\nceci : \"D'un seul hurlement, les cieux\r\nlibèrent mille éclairs et dix mille coups\r\nde tonnerre. Ne l'approchez pas, ne le\r\nprovoquez pas. La colère du\r\nFeu-du-ciel ne connaît aucune pitié.\"",
+   "es": "Zinogre con un manto de relámpagos:\r\nel Rey de los Lobos del Trueno es una\r\nleyenda. Con un aullido, mil rayos y\r\ndiez mil truenos se desprenden del\r\ncielo. No te acerques, no lo toques,\r\nporque la ira del Zinogre Tormenta\r\nno tiene piedad.",
+   "de": "Ein in Blitze gehüllter Zinogre: Der\r\nKönig der Donnerwölfe ist Legende.\r\n\"Mit einem Heulen schlagen tausend\r\nBlitze und grollen zehntausend Donner.\r\nNähert Euch nicht, verärgert ihn nicht -\r\ndenn der Zorn des \"Donnerschlags\"\r\nkennt keine Gnade.\"",
+   "it": "Uno Zinogre ammantato di lampi: il re\r\ndei lupi tonanti è una leggenda. Il suo\r\nululato inonda i cieli di mille lampi, e\r\ndiecimila tuoni. Non avvicinarti... non\r\nirarlo: la collera del \"Fulgur\" non\r\nmostra pietà."
   }
  }
 }

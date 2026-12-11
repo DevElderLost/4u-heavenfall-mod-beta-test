@@ -64,7 +64,15 @@ static inline u8 *enemy_em(uEnemy *self) { return FIELD(u8 *, self, ENEMY_EM); }
 #define EM_PROG_TYPE       0x7982  /* u8 prog_type */
 #define EM_BITS            0x7E80  /* u8: enemy_bits_test tests it */
 
+#ifdef ENEMY_VARS_IN_OBJECT
+/* A port whose variables do not fit in the species' bytes keeps them in his object past the species class's
+ * ENEMY_SIZE bytes, as his source game's class does: his spec's `object_size` makes his host family's factory case
+ * allocate that much (porting/class_patch.py grow_case; Thunderlord's em057_4u.h) */
+_Static_assert(ENEMY_VARS_IN_OBJECT >= ENEMY_SIZE, "his variables overlap the species class");
+static inline u8 *enemy_vars(uEnemy *self) { return (u8 *)self + ENEMY_VARS_IN_OBJECT; }
+#else
 static inline u8 *enemy_vars(uEnemy *self) { return enemy_em(self) + EM_OWN_VARS; }
+#endif
 
 /* The variant of a ported monster's class (XX's byte this+0xA305: 0 the base, 4 a Deviant). MH4U keeps no such byte:
  * the answer comes from the monster's id (em+EM_ID), looked up in the base's variants block.

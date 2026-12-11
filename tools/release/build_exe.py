@@ -65,6 +65,7 @@ ASSET_FOLDERS = (
     "interface/hud/art",            # the target hint's HD glyph
     "interface/weapon_tree/art",    # the weapon tree's HD marks
     "interface/item_marks/art",     # the item marks' HD stars and halo
+    "gameplay/ultimate/art",        # the Ultimate Move's ring and its HD picture
 )
 # What the program reads at run time, relative to core/ (a folder: every file in it that is not code).
 RESOURCES = ASSET_FOLDERS + (
@@ -92,6 +93,7 @@ RESOURCES = ASSET_FOLDERS + (
     "monsters/hellblade/recordings_em080_04.json",
     "monsters/soulseer/recordings_em082_04.json",
     "monsters/silverwind/recordings_em037_04.json",
+    "monsters/thunderlord/recordings_em057_04.json",
     # read for the sizes of the shells' point tables (monsters/porting/proof_blocks.py)
     "monsters/alatreon/em050/statics.c",
     "monsters/glavenus/em080/statics.c",
@@ -102,6 +104,7 @@ RESOURCES = ASSET_FOLDERS + (
     "monsters/astalos/em081/static.c",
     "monsters/nargacuga/em037/static.c",
     "monsters/lagiacrus/em046/static.c",
+    "monsters/thunderlord/em057/static.c",    # his base is not ported: his own, which his module data also reads
     "native/lib",                   # the native kernels' library
     "interface/mh4g_english",       # MH4G's English translation: its index and data (interface/mh4g_english/)
 )

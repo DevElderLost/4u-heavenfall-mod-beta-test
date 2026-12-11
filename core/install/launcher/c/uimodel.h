@@ -52,8 +52,16 @@ enum {
     HF_GAME_MISSING    /* the split title without its game data: it cannot start */
 };
 
+/* The online patch (the friends module's, for Pretendo: ctr_friends.c) as the home screen needs it. */
+enum {
+    HF_ONLINE_NONE = 0,   /* nothing to offer: installed, not needed (an emulator), not possible, or no Nimbus */
+    HF_ONLINE_MISSING     /* Nimbus is there and ours is not (never installed, or a Nimbus update dropped it) */
+};
+
 /* What a button does; the big one (`primary`) is one of the first four. */
-typedef enum { HF_DO_NONE = 0, HF_DO_PLAY, HF_DO_UPDATE, HF_DO_INSTALL, HF_DO_SETUP, HF_DO_ORIGINAL, HF_DO_MORE } HfDo;
+typedef enum {
+    HF_DO_NONE = 0, HF_DO_PLAY, HF_DO_UPDATE, HF_DO_INSTALL, HF_DO_SETUP, HF_DO_ORIGINAL, HF_DO_MORE, HF_DO_ONLINE
+} HfDo;
 
 typedef struct {
     int title_installed;      /* the edition's title is on the card */
@@ -65,6 +73,7 @@ typedef struct {
     int game;                 /* HF_GAME_*: the game data title's state */
     int xx_came;              /* MH XX can be built into the installed version, the latest (hf_xx_came) */
     int app_newer;            /* the latest release carries this form's launcher (CIA or .3dsx), newer than this one */
+    int online;               /* HF_ONLINE_*: the online patch on this console */
 } HfHomeIn;
 
 typedef struct {
@@ -74,6 +83,8 @@ typedef struct {
     int tone;                 /* HF_TONE_* (uiview.h): the state line's colour */
     HfDo primary;             /* the big button; HF_DO_UPDATE's label takes the latest version (HT_BTN_UPDATE_TO) */
     int can_play;             /* the edition's title is installed: Play is offered */
+    int online_offer;         /* the online patch is missing on a title that plays: a line says why online play
+                                 fails, and a button (HF_DO_ONLINE) installs it */
 } HfHome;
 
 /* The home screen's state line and big button:
@@ -85,7 +96,8 @@ typedef struct {
  * - installed, the latest, the release's launcher newer than this one: "a new launcher is out", Update;
  * - installed, the latest: "up to date", Play;
  * - installed, the check running or failed or no release: that, Play.
- * An installed title whose update needs a dump the card lacks still offers Update: its failure explains. */
+ * An installed title whose update needs a dump the card lacks still offers Update: its failure explains.
+ * Beside any of them, a title that plays on a console whose online patch is missing gets the online offer. */
 void hf_home(const HfHomeIn *in, HfHome *out);
 
 /* ---- the first-run guide ---- */

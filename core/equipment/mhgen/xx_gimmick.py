@@ -215,6 +215,7 @@ def _carry(out: bytearray, data: bytes, at: int) -> int:
     events_at = len(out)
     out.extend(lmt_merge.mh4u_events(entry[lmt_merge.ENTRY_FRAMES], events_at))
     entry[lmt_merge.ENTRY_TRACKS], entry[lmt_merge.ENTRY_EVENTS] = table_at, events_at
+    entry[lmt_merge.ENTRY_FLAGS] = lmt_merge.own_flags(entry[lmt_merge.ENTRY_FLAGS])    # its own copies (B396)
     struct.pack_into(f"<{lmt_merge.ENTRY_WORDS}I", out, entry_at, *entry)
     return entry_at
 

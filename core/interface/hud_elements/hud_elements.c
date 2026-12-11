@@ -7,8 +7,9 @@
  *   - hud_card_load(card), from the card file's reader FUN_002adc98 (0x2ADDEC, once its copies are done: the file's
  *     sum and hunter checked): the card's hunter becomes the owner and the choices the installed ones, then the file's
  *     block when its magic, version and sum are right.
- *   - hud_check_owner, before every read of the choices: a load whose card was missing, had a bad sum or another
- *     hunter's id never reaches hud_card_load, so a copy of another hunter is reset there (the jukebox's rule).
+ *   - hud_check_owner, before every use of the choices, in a quest only: a load whose card was missing, had a bad sum
+ *     or another hunter's id never reaches hud_card_load, so a copy of another hunter is reset there (the jukebox's
+ *     rule). Never in the load's frames, where the loaded slot's byte still names the slot before (B562).
  *   - hud_minimap_frame, a frame-only entry of the quest's shared hooks (interface/quest_layouts/): in a quest, each
  *     group of the GUI's layout manager whose first pane is a wrapper null of the minimap (hud_elements.py wraps the
  *     children of every root group of the map layouts and of ui250, the map's icons, each null named for its root
@@ -306,7 +307,9 @@ static void app_request(void)
     int ours = element < HUD_ELEMENTS && D->element[element].shown;
     int shown = ours && hud_in_quest();
 
-    if (ours)
+    /* In a quest only: this runs every frame of every scene, and the load's frames still name the slot loaded before
+       (FUN_005dd674 writes it a frame after the card's read): there the check reset the choice just read (B562) */
+    if (shown)
         hud_check_owner();
     if (r->serial != 0 && r->serial != r->applied) {
         if (shown && hud_editing() != element) {

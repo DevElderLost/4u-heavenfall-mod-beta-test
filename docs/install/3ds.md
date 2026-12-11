@@ -35,4 +35,12 @@ Open the launcher: when a new version is out, its big button says **Update to** 
 - The launcher also updates itself, then carries on by itself.
 - SELECT switches it between English and Spanish. If the screens stay blank, hold SELECT while the launcher starts for a simpler display; hold R to bring the full one back.
 
+## Playing online
+
+Online play goes through Pretendo Network, set up on the console with its **Nimbus** app. Since Heavenfall Beta is a game of its own, it also needs the launcher's **online patch**, which lets Pretendo see it as Monster Hunter 4 Ultimate:
+
+- When the patch is missing, the launcher's home screen says so and shows an **Online patch** button: press it, say yes, then restart the console.
+- **More** > **Online play** shows whether it is installed, and can remove it.
+- Updating Nimbus can remove the patch: the launcher then offers it again.
+
 Problems? See [questions and problems](../faq.md).

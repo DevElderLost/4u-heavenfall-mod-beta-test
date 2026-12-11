@@ -149,7 +149,9 @@ def check_folder(folder: Path, edition: dict, version: str, stamp: bytes, shared
                  kind: str = "console") -> list[str]:
     """Every problem of the `kind` patch sets of `folder`."""
     problems = []
-    update_title = edition.get("android_release", {}).get("update_title")
+    section = edition.get("android_release", {})
+    # the update each region's Android sets are made from (the American one's key is the one the first apps read)
+    update_titles = {REGIONS["usa"]: section.get("update_title"), REGIONS["eur"]: section.get("eur_update_title")}
     for name, want in sorted(expected_sets(edition, kind).items()):
         path = folder / name
         if not path.is_file():
@@ -164,7 +166,7 @@ def check_folder(folder: Path, edition: dict, version: str, stamp: bytes, shared
                 problems.append(f"{name}: its base {base_name} is missing")
                 continue
         problems += check_set(name, path.read_bytes(), want, edition["app_name"], version, stamp, shared, kind,
-                              update_title, base)
+                              update_titles[want[0]], base)
     return problems
 
 

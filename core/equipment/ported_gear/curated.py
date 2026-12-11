@@ -133,6 +133,10 @@ class WeaponRules:
     substitutes: Mapping[str, str | None]
     overrides: tuple[Mapping, ...]            # {"class", "line", "level", <stat>: value} replacing a number
     shape: WeaponShape | None = None          # the steps of each line that are made (None: every step)
+    # rank -> {weapon class key or "default" -> "<quantity> <item name>"}: one material more in the forge recipe of a
+    # rank's first weapon (the one that replaces the levels the original game climbs to it): what those levels asked
+    # that the create recipe does not (`weapons.with_extra`)
+    forge_extra: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -195,6 +199,9 @@ class MonsterRecord:
     # quest reward items the host's quests pay in every rank, replaced by rank: host item name -> {rank: (his item key,
     # weight)} (`rewards.ranked`; Zinogre's Fulgurbug, AH-2)
     reward_ranked: Mapping[str, Mapping[str, tuple[tuple[str, int], ...]]] = field(default_factory=dict)
+    # rank -> {part -> "<quantity> <item name>"}: one material more in the create recipe of that rank's piece, what the
+    # original game's upgrade levels ask that its create recipe does not (`armor.recipe`; `armor.extra` of the file)
+    armor_extra: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
     # The small monsters his own call brings (curated/monster_rules.json `called_small`): their id -> {rank: (his item
     # key, percent)} of the carve list of each rank, adding up to 100
     carve_called: Mapping[int, Mapping[str, tuple[tuple[str, int], ...]]] = field(default_factory=dict)
@@ -270,7 +277,8 @@ def _monster(key: str, m: dict) -> MonsterRecord:
                         dict(w.get("substitutes", {})), tuple(w.get("overrides", ())),
                         WeaponShape(dict(shape.get("reference", {})),
                                     {cls: tuple(labels) for cls, labels in shape["keep"].items()},
-                                    bool(shape.get("drop", False)), dict(shape.get("price", {}))) if shape else None)
+                                    bool(shape.get("drop", False)), dict(shape.get("price", {}))) if shape else None,
+                        {rank: dict(by_class) for rank, by_class in w.get("forge_extra", {}).items()})
     f = m.get("felyne")
     felyne = FelyneSpec(f["rarities"], tuple(f.get("armor", ())), tuple(f.get("weapons", ())), f.get("model"),
                         tuple(f.get("pieces", ()))) if f else None
@@ -290,7 +298,8 @@ def _monster(key: str, m: dict) -> MonsterRecord:
         carve_low=dict(carves.get("low", {})), source=m.get("source", "gen"),
         reward_ranked={name: _weights(by_rank) for name, by_rank in rewards.get("ranked", {}).items()},
         carve_called={int(monster): {rank: tuple((k, int(p)) for k, p in rows) for rank, rows in by_rank.items()}
-                      for monster, by_rank in carves.get("called", {}).items()})
+                      for monster, by_rank in carves.get("called", {}).items()},
+        armor_extra={rank: dict(by_part) for rank, by_part in armor.get("extra", {}).items()})
     check(record)
     return record
 
@@ -387,6 +396,7 @@ def check(record: MonsterRecord) -> None:
     for rank in record.armor_recipes:
         if rank not in RANKS:
             raise CuratedError(f"{record.key}: recipes of rank {rank!r}")
+    check_extras(record)
     ranks = {s.rank for s in record.armor_sets}
     for rank in ranks:
         if rank not in record.armor_names and rank not in record.armor_recipes:
@@ -394,6 +404,23 @@ def check(record: MonsterRecord) -> None:
 
 
 RARITY_RANGE = {"low": (1, 3), "high": (4, 7), "G": (8, 10)}     # the rarities of each rank (catalog.rank_of)
+
+
+def check_extras(record: MonsterRecord) -> None:
+    """Raise CuratedError for an extra material (`weapons.forge_extra`, `armor.extra`) the plan could not use: a known
+    rank, a weapon class key (or "default") or an armor part, and exactly one "<quantity> <item name>" term."""
+    from core.equipment.tables.layout import WEAPON_CLASSES
+    classes = {wc.key for wc in WEAPON_CLASSES} | {"default"}
+    for label, table, places in (("weapons.forge_extra", record.weapons.forge_extra, classes),
+                                 ("armor.extra", record.armor_extra, set(PARTS))):
+        for rank, by_place in table.items():
+            if rank not in RANKS or set(by_place) - places:
+                raise CuratedError(f"{record.key}: {label} of rank {rank!r}: {sorted(set(by_place) - places)}")
+            for place, text in by_place.items():
+                terms = parse_recipe(text)
+                if len(terms) != 1 or terms[0][2] or not 1 <= terms[0][1] <= 99:
+                    raise CuratedError(f"{record.key}: {label} {rank} {place}: one \"<quantity> <item>\" term, "
+                                       f"not {text!r}")
 
 
 def check_weapons(record: MonsterRecord) -> None:

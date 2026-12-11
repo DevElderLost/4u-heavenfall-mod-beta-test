@@ -1,7 +1,8 @@
 """The single description of the save files: the 14 files of
 MH4U's save, the three containers that hold them (MH4U's save archive, MH4U's extdata, Heavenfall's own extdata), the
-names of the sidecar files the single-screen edition keeps in MH4U's extdata, the cheats' flag and the launcher's
-options beside them, and the legacy names read only to migrate. The program (both editions) and the 3DS launcher
+names of the sidecar files the single-screen edition keeps in MH4U's extdata, the Layered Sets' files (both editions,
+in the extdata the game plays on), the cheats' flag and the launcher's options beside them, and the legacy names read
+only to migrate. The program (both editions) and the 3DS launcher
 (`c_defines`, `c_header`) read nothing else.
 
 Format constants only: the sizes and kinds are the game's (`FUN_002ace98`, the names at 0xF31FC8); the tuning of
@@ -60,7 +61,7 @@ CONTAINERS = (MH4U_SAVE, MH4U_EXTDATA, HEAVENFALL_EXTDATA)
 # the PC program never opens.
 USER, CARD, NONE = "user", "card", "none"
 
-MAIN, SIDECAR, LEGACY = "main", "sidecar", "legacy"
+MAIN, SIDECAR, LEGACY, SETS = "main", "sidecar", "legacy", "sets"
 
 
 @dataclass(frozen=True)
@@ -146,6 +147,27 @@ def heav_extras(slot: int) -> str:
     return f"hfheav{slot}"
 
 
+# The Layered Sets and Combined Sets (the format: core/save/layered_sets_file.py, core/save/c/layered_sets_file.h): a
+# pair of alternating files
+# per hunter slot in the extdata the game plays on (the main edition's own, Heavenfall Beta's MH4U's), the game writing
+# the one not loaded at each card save. Their size is chosen once and for good, as the sidecars'.
+LAYERED_SETS_SIZE = 0x2000
+
+
+def layered_sets(slot: int, generation: int) -> str:
+    """The slot's Layered Sets file, generation 0 (`a`) or 1 (`b`)."""
+    return f"hfset{slot}{GENERATIONS[generation]}"
+
+
+def set_names() -> tuple[str, ...]:
+    """Every slot's two Layered Sets files."""
+    return tuple(layered_sets(slot, generation) for slot in SLOTS for generation in (0, 1))
+
+
+def set_files() -> tuple[SaveFile, ...]:
+    return tuple(SaveFile(None, name, LAYERED_SETS_SIZE, int(name[-2]), NONE, SETS) for name in set_names())
+
+
 # The cheats' flag: a file of the extdata the game mounts (the edition's
 # own) that the 3DS launcher writes (More > Cheats) and the installed title reads once a launch (save/launcher_files.c
 # launcher_cheats_flag). Little-endian: the magic, the version, `allowed` (1: the title shows and runs its Cheats
@@ -187,6 +209,8 @@ LAUNCHER_OFF_BY_RANK = 0x04     # Layered Gear's looks and XX's trades open by r
 LAUNCHER_OFF_EXCHANGE = 0x08    # the Rare Materials Exchange (off with Layered Gear too)
 LAUNCHER_OFF_XX_SONGS = 0x10    # MH XX's songs in the Jukebox (a set with MH XX's only)
 LAUNCHER_OFF_QOL = 0x20         # the quality-of-life module (with it the Jukebox and the intro skip)
+LAUNCHER_OFF_CARAVAN = 0x40     # reserved, ignored: it was the Caravan's quests in the Hall (an old app's)
+LAUNCHER_OFF_SCENE_SKIP = 0x80  # Scene Skip (hold A to speed an event scene, START to skip it)
 LAUNCHER_OFF_READ = 0xFF        # the bits the title keeps (launcher_options.h: a byte)
 LAUNCHER_ON_SKIP_INTRO = 0x01   # the intro skip (never with the quality-of-life module off)
 LAUNCHER_ON_READ = 0xFF         # the bits the title keeps of the last word (a byte); the rest must be 0
@@ -243,9 +267,9 @@ def legacy_names() -> tuple[str, ...]:
 
 
 def sidecar_size(name: str) -> int:
-    """The fixed size of a sidecar file, by its name."""
+    """The fixed size of a sidecar file (or a Layered Sets file), by its name."""
     for prefix, size in (("hfxu", USER_EXTRAS_SIZE), ("hfxc", CARD_EXTRAS_SIZE), ("hfold", ORIGINAL_USER_SIZE),
-                         ("hfkeep", KEPT_EXTRAS_SIZE), ("hfheav", HEAV_SIZE)):
+                         ("hfkeep", KEPT_EXTRAS_SIZE), ("hfheav", HEAV_SIZE), ("hfset", LAYERED_SETS_SIZE)):
         if name.startswith(prefix):
             return size
     raise ValueError(f"not a sidecar: {name!r}")
@@ -262,9 +286,11 @@ def legacy_files() -> tuple[SaveFile, ...]:
 
 def hunter_names(container: str) -> tuple[str, ...]:
     """Every name of a hunter's data worth a backup in `container`: the 14 in each; MH4U's extdata also holds the
-    sidecars and the legacy files."""
+    sidecars and the legacy files; both extdata hold the Layered Sets' files (the edition's game writes them where it
+    plays, and Bring and Take copy them between the two)."""
     extra = sidecar_names() + legacy_names() if container == MH4U_EXTDATA else ()
-    return NAMES + extra
+    sets = set_names() if container in (MH4U_EXTDATA, HEAVENFALL_EXTDATA) else ()
+    return NAMES + extra + sets
 
 
 # ---- ids and paths per region ----------------------------------------------------------------------------------------
@@ -333,6 +359,8 @@ def c_defines() -> dict[str, str]:
     defines["HF_SIDECAR_ORIGINAL_USER_SIZE"] = hex(ORIGINAL_USER_SIZE)
     defines["HF_SIDECAR_KEPT_EXTRAS_SIZE"] = hex(KEPT_EXTRAS_SIZE)
     defines["HF_SIDECAR_HEAV_SIZE"] = hex(HEAV_SIZE)
+    defines["HF_LAYERED_SETS_FMT"] = '"hfset%d%c"'             # slot, generation letter
+    defines["HF_LAYERED_SETS_SIZE"] = hex(LAYERED_SETS_SIZE)
     return defines
 
 

@@ -10,18 +10,33 @@ emulator only).
  *     order, a binary search B230); a shown group (bit 0x400 of group + 0x44) sets its rule bit (one of
  *     64, in two words), a group of a frame set is noted (up to MAX_NAMES);
  *  2. the scene is the first of the table's scenes whose `all` bits are all set, whose `any` bits (0: no condition)
- *     have one set and whose `none` bits have none (each mask two words, the low one first); no scene fits: none;
+ *     have one set and whose `none` bits have none (each mask two words, the low one first); no scene fits: none. The
+ *     table's prompt rule (1 + a bit; 0: none) is a condition that is no group: its bit is set while a yes / no prompt
+ *     is open (`prompt_open`), so a scene can arrange a prompt's groups apart;
  *  3. each noted group whose first pane record (group + 8) is its frame null (record + 0 is the null's hash; another
  *     copy of the layout, unwrapped, has another first pane and is left alone) gets, hidden or shown (a page the game
  *     shows later is in place already), the null object's (record + 8) position (+0, +4) cx + k * tx, cy + k * ty
  *     (tx, ty: the group's translate, group + 0x28 / + 0x2C, which the code may write) and scale (+0x10, +0x14) s, from
  *     the table's parameters of its set in that scene (the patcher's: cx = 200 (1 - s) - at x, cy = 120 (1 - s) - at y,
- *     k = s - 1, so every point of the group goes from (x, y) to (s x + at x, s y + at y) on the screen); no scene, or
+ *     k = s - 1, so every point of the group goes from (x, y) to (s x + at x, s y + at y) on the screen), less the set's
+ *     way times aspect_side_way (cheats/aspect_ratio.c: 200 (w - 1), what it moves a group to a side of a wider
+ *     picture; 0 at 5:3 and without it): a set framed on another side than the aspect table gives its groups keeps to
+ *     the side the frame chose (the table reads the group's translate, never this null B450); a frame
+ *     with wide points goes in straight lines from its (cx, cy, s) through each point's as aspect_side_way grows to the
+ *     points' ways, and keeps the last one beyond (`widen`: a wider picture's room used, B458); no scene, or
  *     a set the scene leaves out: (0, 0), scale 1; also a set marked PROMPT_OFF while a yes / no prompt is open (ui006's
  *     owner: the buttons' kinds "Yes" and "No" in its slots 0 and 1, the same test as single_screen_prompt.s: the
  *     description panel's question and the buttons stay together at the game's place). Only a value that differs is
  *     written, and then the pane is redrawn: byte 3 at +0x12 of its draw node (record + 0xC), or FUN_00ae6bcc(group,
  *     record) without one.
+ *
+ * The pass runs late too (B462): the game writes some groups' translates in the frame's logic, after the pad update
+ * (a list's cursor, FUN_0059bdcc), and a null framed by the translate the group had at the pad update is drawn that
+ * frame (1 - s) times the move away. With the game GUI engine (a single-screen run's arrangement) the load before the
+ * render (sMhMain::frame, 0xAF555C, after every system's move) calls
+ * `frames_frame_hook`, which runs the pass (`frames_frame`) and goes on to the engine's entry, which makes the load.
+ * The late pass sets `frames_late`, and the next pad update's pass is then skipped (it clears it): one pass a frame, at
+ * the render's translates. A run without the engine never sets it: the pad update's pass runs every frame.
  *
  * After the frames' pass the entry runs the players' box (single_screen_players.c, a unit of this block: it keeps the
  * hall's member list up while the hunter walks) and the minimap's place
@@ -54,33 +69,43 @@ typedef unsigned char u8;
 #define SHOWN 0x400u                /* group + 0x44: the group is shown */
 #define NULL_KIND 1                 /* pane record + 0x10: a null */
 #define NAME_LIMIT 64               /* bytes of a name compared (the layouts' names are shorter) */
-#define MAX_SCENES 17               /* the table's room (interface/single_screen/executable/single_screen_frames.py) */
-#define MAX_SETS 16
+#define MAX_SCENES 19               /* the table's room (interface/single_screen/executable/single_screen_frames.py) */
+#define MAX_SETS 18
 #define MAX_NAMES 160
-#define RULE_WORDS 2                /* the scenes read up to 64 group names (MAX_RULES): a bit each, the low word first */
+#define MAX_WIDE 32                 /* wide points of every frame */
+#define RULE_WORDS 2               /* the scenes read up to 64 group names (MAX_RULES): a bit each, the low word first */
 #define PROMPT_OFF 0x100            /* in a name's set field: the set is left alone while a yes / no prompt is open */
 #define SET_MASK 0xFF
 #define KIND_YES 3                  /* ui006's button kinds of a yes / no prompt (single_screen_prompt.s) */
 #define KIND_NO 6
 
 struct scene { u32 all[RULE_WORDS], any[RULE_WORDS], none[RULE_WORDS]; };
-struct param { float cx, cy, scale, k; };
+struct param { float cx, cy, scale, way; };      /* way: ways to the right on a wider picture (k is scale - 1) */
 /* rule: 1 + the number of the name's bit in the scenes' masks, 0 for a frame set's name only; set: 1 + the frame set's
  * index, 0 for a rule name only */
 struct name { u32 hash, rule, set, wrapper; };
+/* a wide point: key the set's index << 16 | the scene's; way the aspect_side_way where the frame is this one */
+struct wide { u32 key; float way, cx, cy, scale; };
 struct table {
     u32 count;                                      /* scenes */
     struct scene scenes[MAX_SCENES];
     struct param params[MAX_SETS * MAX_SCENES];     /* [set * MAX_SCENES + scene] */
     struct name names[MAX_NAMES + 1];               /* in ascending hash order, a 0 hash after the last */
+    u32 wides;
+    struct wide wide[MAX_WIDE];                     /* by key, then ascending way */
+    u32 prompt_rule;                                /* 1 + the rule bit set while a yes / no prompt is open; 0: none */
 };
 
 extern const struct table single_screen_frame_table;  /* the block single_screen_frame_table, the patcher's */
 extern u8 *gui_control;                                /* the game's GUI (its variable) */
 extern u8 prompt_owner[];                              /* ui006's owner: button kinds at +0x1F8 + 2 * slot, bound at +0x21F */
+extern float aspect_side_way;                          /* .bss, cheats/aspect_ratio.c: 200 (w - 1); 0 without it */
+extern u32 frames_late;                                /* .bss: the late pass ran since the last pad update */
 void pane_redraw(u8 *group, u8 *record);               /* FUN_00ae6bcc */
 void minimap_pad(u32 pad);                             /* the next block of the pad update's chain */
+void gui_engine_frame_hook(void);                      /* the game GUI engine's entry at the render's load */
 void frames_update(void);
+void frames_frame(void);
 void players_update(void);                             /* single_screen_players.c, linked into this block */
 void label_update(void);                               /* single_screen_label.c, linked into this block */
 
@@ -100,6 +125,17 @@ __attribute__((naked, section(".text.entry"))) void frames_pad(void)
         "bl     label_update\n\t"
         "vpop   {d0-d7}\n\t"
         "pop    {r4, pc}\n\t");
+}
+
+/* 0xAF555C, in front of the game GUI engine: the late pass, then the engine's entry (it makes the frame's load and
+ * returns to the frame). r4 (sMhMain) is kept for that load; r0-r3, ip and d0-d7 are dead there (a `blx` before). */
+__attribute__((naked)) void frames_frame_hook(void)
+{
+    __asm__ volatile(
+        "push   {r4, lr}\n\t"
+        "bl     frames_frame\n\t"
+        "pop    {r4, lr}\n\t"
+        "b      gui_engine_frame_hook\n\t");
 }
 
 /* The table's names before its 0 hash. */
@@ -217,6 +253,32 @@ static u32 prompt_open(void)
     return prompt_owner[0x21F] && prompt_owner[0x1F8] == KIND_YES && prompt_owner[0x1FA] == KIND_NO;
 }
 
+/* A frame with wide points (set index `set`, scene `scene`) on a wider picture: its null's (cx, cy, scale) go in a
+ * straight line from the frame's (aspect_side_way 0, 5:3) to the first point's, from each point to the next as
+ * aspect_side_way grows to their ways, and stay at the last one's on a wider picture. */
+static void widen(u32 set, u32 scene, float *cx, float *cy, float *scale)
+{
+    const struct table *t = &single_screen_frame_table;
+    if (!(aspect_side_way > 0.0f))
+        return;
+    u32 key = set << 16 | scene;
+    float way = 0.0f;
+    for (u32 i = 0; i < t->wides && i < MAX_WIDE; i++) {
+        const struct wide *w = &t->wide[i];
+        if (w->key != key)
+            continue;
+        float f = 1.0f;
+        if (aspect_side_way < w->way)
+            f = (aspect_side_way - way) / (w->way - way);
+        *cx += f * (w->cx - *cx);
+        *cy += f * (w->cy - *cy);
+        *scale += f * (w->scale - *scale);
+        if (f < 1.0f)
+            return;
+        way = w->way;
+    }
+}
+
 static void frame(u8 *group, const struct name *n, u32 scene, u32 prompt)
 {
     float cx = 0.0f, cy = 0.0f, scale = 1.0f, k = 0.0f;
@@ -226,7 +288,9 @@ static void frame(u8 *group, const struct name *n, u32 scene, u32 prompt)
         cx = p->cx;
         cy = p->cy;
         scale = p->scale;
-        k = p->k;
+        widen(set - 1, scene, &cx, &cy, &scale);
+        cx -= p->way * aspect_side_way;             /* a layout's x grows to the left */
+        k = scale - 1.0f;
     }
     frame_null(group, n->wrapper, cx, cy, scale, k);
 }
@@ -270,7 +334,7 @@ void frames_first_pane(u8 **ref, u8 *group)
     ref[1] = record;
 }
 
-__attribute__((used)) void frames_update(void)
+static void frames_pass(void)
 {
     u8 *gui = gui_control;
     if (!gui)
@@ -306,8 +370,28 @@ __attribute__((used)) void frames_update(void)
             names[count++] = n;
         }
     }
-    u32 scene = scene_of(shown);
     u32 prompt = prompt_open();
+    u32 rule = single_screen_frame_table.prompt_rule - 1;
+    if (prompt && single_screen_frame_table.prompt_rule && rule < 32 * RULE_WORDS)
+        shown[rule >> 5] |= 1u << (rule & 31);
+    u32 scene = scene_of(shown);
     for (u32 i = 0; i < count; i++)
         frame(groups[i], names[i], scene, prompt);
+}
+
+/* The pad update's pass, skipped once after a late pass (which wrote the values at the render's translates). */
+__attribute__((used)) void frames_update(void)
+{
+    if (frames_late) {
+        frames_late = 0;
+        return;
+    }
+    frames_pass();
+}
+
+/* The late pass: after every system's move, before the render (frames_frame_hook). */
+__attribute__((used)) void frames_frame(void)
+{
+    frames_pass();
+    frames_late = 1;
 }

@@ -133,6 +133,14 @@ def load_names(path: Path | None = None) -> dict:
     return _names_of(path or NAMES_FILE)
 
 
+def palette(xx) -> tuple[int, ...]:
+    """MH XX's default colours (0xRRGGBB, PALETTE_TABLE of its resident archive; `xx` a RomFS); none without it."""
+    tables = {e.name: e.data for e in parse_arc(xx.read(RESIDENT)).entries}
+    if PALETTE_TABLE not in tables:
+        return ()
+    return tuple(r << 16 | g << 8 | b for r, g, b in _records(tables[PALETTE_TABLE], 3))
+
+
 def read_catalog(xx, names: Mapping | None = None) -> GenCatalog:
     """The catalog of MH XX's romfs `xx` (a RomFS): series with a model, pieces and a wearer, weapons with a model,
     named by `names` (the names file's content by default) and, in Japanese (`jpn`), by XX's own text (MH4G's Japanese

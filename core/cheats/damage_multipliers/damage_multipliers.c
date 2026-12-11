@@ -40,7 +40,9 @@ typedef signed char s8;
 struct damage_multipliers_data {        /* damage_multipliers.py multipliers_data */
     u8 dealt;                   /* mod_options.py OPTION_IDS of each row, NO_OPTION: none */
     u8 taken;
-    u8 unused[2];
+    u8 kept;                    /* 1: the dealt row is hooked, so a class that keeps parts may call damage_dealt_kept
+                                   (0 in a mod without the row, and in an executable that has not this block at all) */
+    u8 unused;
 };
 
 _Static_assert(sizeof(struct damage_multipliers_data) == 4, "blocks.py DAMAGE_MULTIPLIERS_DATA_SIZE");
@@ -124,6 +126,38 @@ s32 damage_type_dealt(s32 damage, u32 enemy, u32 region, u32 slot)
     if (em == 0)
         return damage;
     return scaled(damage, by, (volatile s16 *)(em + TYPE_DAMAGE + 0x10 * slot + 2 * region));
+}
+
+/* A class that keeps parts of its own (hit kinds 8 and up) is handed the hit before
+ * FUN_0092bf98 and damage_dealt_hook's site, by its own branch over FUN_00921f74's first instruction, so its slot 193
+ * takes the hit's amount (FUN_00921f74's r2) times the monster's rate as the part's step. damage_dealt_kept gives that
+ * amount the same rule as the monster's own hits: a hit of this player's takes the factor, rounded to the nearest, at
+ * least 1; any other hit, x1 and an amount of 0 or less are the game's. `hit` (r4) and `hunter` (r6, the attacker) are
+ * the caller's own registers at FUN_00921f74's first instruction, the ones damage_dealt_hook reads inside it. The step
+ * is an s16 after the rate and the class's two factors (slots 229, 230), so the amount stays under 0x7FFF over the
+ * rate and PART_HEADROOM; a hit the game's own amount already passes keeps it */
+#define EM_RATE 0x400           /* em: the quest's damage rate (FUN_0092bf98 multiplies by it; at least 1 here) */
+#define PART_HEADROOM 2.0f      /* room left for the class's slots 229 and 230 (1.3 in the base) */
+
+s32 damage_dealt_kept(s32 amount, u32 enemy, u32 hit, u32 hunter)
+{
+    float by = factor(damage_multipliers_data.dealt), rate, room;
+    s32 scaled;
+    u32 em;
+
+    if (by == 1.0f || amount <= 0 || enemy == 0 || hit == 0 || hit_owner(hit, hunter) != HIT_THIS_PLAYER)
+        return amount;
+    em = *(volatile u32 *)(enemy + EM);
+    if (em == 0)
+        return amount;
+    rate = *(volatile float *)(em + EM_RATE);
+    room = (float)FRAME_DAMAGE_MAX / ((rate > 1.0f ? rate : 1.0f) * PART_HEADROOM);
+    scaled = (s32)((float)amount * by + 0.5f);
+    if (scaled < 1)
+        scaled = 1;
+    if ((float)scaled > room)
+        scaled = (s32)room > amount ? (s32)room : amount;
+    return scaled;
 }
 
 /* damage_taken_check, damage_taken_add: the change `change` to `hunter`'s health */

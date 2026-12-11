@@ -23,6 +23,13 @@ stagger and special health, by the quest's
  *     `sxth r6, r9` before its calls of FUN_00933b30 and FUN_0093674c, the anger and the second rage's points): the damage
  *     divided by the monster's health factor f x M(n), so it enrages at the game's own shares of its health.
  *
+ *   A Caravan quest played from a Gathering Hall (rule 9: the quest's id up to 9999 and the game control's town kind
+ *     at the departure one of the Hall's four, which every console of the room reads alike): the snapshot marks it
+ *     (state->caravan), takes its rank from the Caravan's own split of stars (low up to caravan.low_max_stars, else
+ *     high) and gives every large monster the data's caravan factor f (Heavenfall 1, Heavenfall Beta 2) in place of
+ *     k and the floor; the attack stays the game's. Heavenfall counts the hunters, Beta's n is 1 (the double for
+ *     any number of hunters), and Beta's row and room are not asked.
+ *
  * The rules act when the data's mode says so: MODE_HUNTERS (Heavenfall) with n the hunters at departure, MODE_SOLO_CHEAT
  * (Heavenfall Beta's Solo HP (beta)) with n = 1 while the row of Mod Settings is on and the player is in no
  * room, local or online. MODE_NONE, a quest in a left-out range, stars no rank names, or no quest: the game's values,
@@ -51,6 +58,7 @@ typedef signed char s8;
 #define OFF_RANGES 4                /* data.py OFF_RANGES */
 #define EXCEPTIONS_MAX 4            /* data.py EXCEPTIONS_MAX */
 #define EXCEPTION_SPECIES 2         /* data.py EXCEPTION_SPECIES */
+#define CARAVAN_KINDS 4             /* data.py CARAVAN_KINDS_MAX */
 #define NO_SPECIES 0xFFFF           /* data.py NO_SPECIES: an unused species of an entry */
 
 #define EM 0xE28                    /* uEnemy: its em */
@@ -62,6 +70,7 @@ typedef signed char s8;
 #define HEADER_STARS 0x22           /* the quest's header: its stars (the game reads the low byte, signed) */
 #define HEADER_MAP 0x24             /* the quest's header: its map, u8 */
 #define GAME_PLAYERS 0x2D           /* the game control: the quest's player count, s8 (FUN_002b4e50) */
+/* the game control's town kind (+0x2F8A) is read through the game's own lobby_stage (FUN_002b5ad8) */
 #define ONLINE_LOCAL 1              /* online_mode(): a local room */
 #define ONLINE_INTERNET 2           /* online_mode(): an online room */
 #define PART_HEALTH_MAX 32767.0f    /* a region's stagger and special health are s16 */
@@ -79,6 +88,14 @@ struct difficulty_exception {       /* data.py: one entry of curated/difficulty.
     float k;                        /* the one-hunter health factor of those species on `map`, any rank */
 };
 
+struct difficulty_caravan {         /* data.py CARAVAN_FORMAT: the Caravan quests played from a Gathering Hall (rule 9) */
+    u16 max_quest;                  /* a quest id from 1 to it is the Caravan's */
+    u8 low_max_stars;               /* the Caravan's own split: stars up to it play as low rank, above as high */
+    u8 kind_count;
+    u8 kinds[CARAVAN_KINDS];        /* the game control's town kinds of the Gathering Hall */
+    float factor;                   /* f of its large monsters: Heavenfall 1, Heavenfall Beta 2 */
+};
+
 struct difficulty_data {            /* the block difficulty_data (data.py pack_data) */
     u32 magic;
     u8 mode;                        /* MODE_* */
@@ -87,7 +104,7 @@ struct difficulty_data {            /* the block difficulty_data (data.py pack_d
     u8 floor_count;
     u8 guild_low_max;               /* a Guild Quest's level up to it: low rank; up to guild_high_max: high; above: G */
     u8 guild_high_max;
-    u8 reserved[2];
+    u16 village_kinds;              /* bit k: town kind k is a village (a Caravan quest from it with two hunters or more is rule 9's) */
     u8 star_rank[STARS];            /* a quest's stars -> rank, NO_RANK: the game's values */
     u16 off_ranges[OFF_RANGES][2];  /* quest ids first..last that keep the game's values (first > last: unused) */
     float k[RANKS];                 /* one hunter's health factor of each rank */
@@ -95,6 +112,7 @@ struct difficulty_data {            /* the block difficulty_data (data.py pack_d
     float health[RANKS][HUNTERS];   /* M(n) */
     float parts[RANKS][HUNTERS];    /* 1 + share x (M(n) - 1) */
     float damage[RANKS][HUNTERS];
+    struct difficulty_caravan caravan;
     struct difficulty_floor floor[FLOOR_MAX];   /* sorted by quest and species, floor_count of them */
 };
 
@@ -109,7 +127,9 @@ _Static_assert(__builtin_offsetof(struct difficulty_data, exceptions) == 52, "da
 _Static_assert(__builtin_offsetof(struct difficulty_data, health) == 100, "data.py OFF_HEALTH");
 _Static_assert(__builtin_offsetof(struct difficulty_data, parts) == 148, "data.py OFF_PARTS");
 _Static_assert(__builtin_offsetof(struct difficulty_data, damage) == 196, "data.py OFF_DAMAGE");
-_Static_assert(__builtin_offsetof(struct difficulty_data, floor) == 244, "data.py OFF_FLOOR");
+_Static_assert(__builtin_offsetof(struct difficulty_data, caravan) == 244, "data.py OFF_CARAVAN");
+_Static_assert(sizeof(struct difficulty_caravan) == 12, "data.py CARAVAN_FORMAT");
+_Static_assert(__builtin_offsetof(struct difficulty_data, floor) == 256, "data.py OFF_FLOOR");
 
 struct difficulty_mark {            /* a monster whose health difficulty_health scaled */
     u32 em;                         /* its em, 0: the slot is free */
@@ -125,7 +145,8 @@ struct difficulty_state {           /* the variable difficulty_state: the quest'
     u8 hunters;                     /* n, 1..HUNTERS */
     u8 map;
     u8 next;                        /* the slot of the next new mark */
-    u8 unused[2];
+    u8 caravan;                     /* a Caravan quest played from a Gathering Hall (rule 9) */
+    u8 unused;
     struct difficulty_mark marks[MARKS];
 };
 
@@ -143,6 +164,7 @@ extern u8 *quest_manager_4u;                            /* the quest manager (it
 extern const u8 *quest_header(const u8 *qm);            /* FUN_0069dcc4: the loaded quest's header, 0 for none */
 extern int quest_is_guild(const u8 *qm, u32 quest);     /* FUN_006a2664 */
 extern int game_online(const u8 *game);                 /* FUN_002b5ac8: game + 0x5D */
+extern u32 lobby_stage(const u8 *game);                 /* FUN_002b5ad8: the town's kind, game + 0x2F8A */
 extern int online_mode(void);                           /* FUN_002b1040: 0 none, 1 a local room, 2 online */
 extern int mod_option_value(int id);                    /* interface/mod_settings/mod_options.c */
 extern int mod_option_count(int id);
@@ -183,6 +205,23 @@ static u32 hunters(void)
     return n < 1 ? 1 : n > HUNTERS ? HUNTERS : (u32)n;
 }
 
+/* The quest `quest` is a Caravan quest and the hunter departs from a Gathering Hall (rule 9) */
+static int caravan_from_hall(u32 quest)
+{
+    const struct difficulty_caravan *rule = &difficulty_data.caravan;
+    u32 kind, i;
+
+    if (quest == 0 || quest > rule->max_quest || !game_control)
+        return 0;
+    kind = lobby_stage(game_control) & 0xFF;
+    for (i = 0; i < rule->kind_count && i < CARAVAN_KINDS; i++)
+        if (rule->kinds[i] == kind)
+            return 1;
+    /* a village's counter posts a Caravan quest to the room (caravan_hall.c): played as a group (the quest's player
+       count above one, as M(n) counts) it is the Hall's; with the room up a hunter alone keeps the game's values */
+    return kind < 16 && (difficulty_data.village_kinds >> kind & 1) && hunters() > 1;
+}
+
 /* The rank of the quest `quest` of `qm` (NO_RANK: the game's values); `map` gets its map */
 static u32 quest_rank(const u8 *qm, u32 quest, u32 *map)
 {
@@ -210,12 +249,21 @@ static void take(const u8 *qm)
 {
     const struct difficulty_data *data = &difficulty_data;
     struct difficulty_state *state = &difficulty_state;
-    u32 rank = NO_RANK, map = 0xFF, n = 1, active = 0, i;
+    u32 rank = NO_RANK, map = 0xFF, n = 1, active = 0, caravan = 0, i;
+    const u8 *header;
 
     state->quest = qm ? quest_id(qm) : 0;
     if (qm && data->magic == MAGIC && (data->mode == MODE_HUNTERS || data->mode == MODE_SOLO_CHEAT)) {
-        rank = quest_rank(qm, state->quest, &map);
-        if (rank < RANKS) {
+        header = quest_header(qm);
+        if (header && caravan_from_hall(state->quest)) {
+            /* rule 9: whatever the row and the room, the Caravan's own rank split, Heavenfall's n, Beta's 1 */
+            rank = *(const s8 *)(header + HEADER_STARS) <= (s32)data->caravan.low_max_stars ? 0 : 1;
+            map = header[HEADER_MAP];
+            n = data->mode == MODE_HUNTERS ? hunters() : 1;
+            active = caravan = 1;
+        } else
+            rank = quest_rank(qm, state->quest, &map);
+        if (!caravan && rank < RANKS) {
             if (data->mode == MODE_HUNTERS) {
                 n = hunters();
                 active = 1;
@@ -226,6 +274,7 @@ static void take(const u8 *qm)
     state->active = (u8)active;
     state->rank = (u8)(rank < RANKS ? rank : 0);
     state->hunters = (u8)n;
+    state->caravan = (u8)caravan;
     state->map = (u8)map;
     state->next = 0;
     for (i = 0; i < MARKS; i++)
@@ -257,6 +306,8 @@ static float one_hunter_factor(const struct difficulty_state *state, u32 species
     const struct difficulty_data *data = &difficulty_data;
     u32 i, j;
 
+    if (state->caravan)
+        return data->caravan.factor;
     for (i = 0; i < data->floor_count && i < FLOOR_MAX; i++)
         if (data->floor[i].quest == state->quest && data->floor[i].species == species)
             return data->floor[i].factor;
@@ -328,7 +379,7 @@ void difficulty_attack(u8 *monster)
     volatile float *attack;
     float by;
 
-    if (!state->active || !em)
+    if (!state->active || state->caravan || !em)
         return;
     by = difficulty_data.damage[state->rank][state->hunters - 1];
     if (by == 1.0f)

@@ -275,6 +275,7 @@ typedef struct {
     size_t ips_len;
     uint8_t *base;     /* what ours go into: the .ips without any records of ours (NULL: none) */
     size_t base_len;
+    int nimbus;        /* that holds records other than ours (Nimbus') */
 } Seen;
 
 static void forget(Seen *s) {
@@ -323,7 +324,7 @@ static int look(Seen *s, char *msg, size_t n) {
         return ST_UNSUPPORTED;
     }
     if (s->ips && !strip_into(s->ips, s->ips_len, s->recs, s->recs_len, &s->base, &s->base_len)) {
-        nimbus = s->base_len > 8;
+        nimbus = s->nimbus = s->base_len > 8;
         snprintf(msg, n, "%s%s", s->p.active_same ? "Running" : "Installed: restart the console",
                  nimbus ? "" : "; Nimbus missing");
         return ST_INSTALLED;
@@ -351,7 +352,7 @@ static int look(Seen *s, char *msg, size_t n) {
             return ST_UNSUPPORTED;
         }
     }
-    nimbus = s->base && s->base_len > 8;
+    nimbus = s->nimbus = s->base && s->base_len > 8;
     snprintf(msg, n, "Can be installed%s", nimbus ? "" : "; Nimbus missing");
     return ST_INSTALLABLE;
 }
@@ -363,6 +364,14 @@ int hf_friends_status(char *msg, size_t n) {
     int st = look(&s, msg, n);
     forget(&s);
     return st;
+}
+
+int hf_friends_missing(void) {
+    char msg[200];
+    Seen s;
+    int st = look(&s, msg, sizeof msg), nimbus = s.nimbus;
+    forget(&s);
+    return st == ST_INSTALLABLE && nimbus;
 }
 
 int hf_friends_install(char *msg, size_t n) {

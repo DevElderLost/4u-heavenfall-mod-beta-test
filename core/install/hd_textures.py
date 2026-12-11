@@ -7,9 +7,12 @@ texture a copy of the pack's picture with the same change painted on it, and eac
 picture (curated/hd_textures.json) that picture, named as the emulator looks for them, in a folder of ours inside the
 pack's. The pack's own files are never written.
 
-Runs in the installer, which carries no numpy: plain Python, over the formats the mod can write.
+Runs in the installer, which carries no numpy: plain Python, over the formats the mod can write. An Android build (the
+PC port's mod too) carries `write_app_file`'s list of the ready-made pictures, by which the program writes them again
+after it updated the mod itself.
 """
 
+import base64
 import json
 import logging
 import math
@@ -27,6 +30,7 @@ from core.game.files.arc import parse_arc
 from core.game.files.gui.png import read_png, write_png
 from core.game.files.gui.tex import (BITS_PER_PIXEL, ETC1A4, HEADER_SIZE, LA4, MORTON_INDEX, RGBA4444, RGBA5551,
                                      TEX_TYPE_HASH, TILE, Tex, parse_tex)
+from core.install import hd_font
 from core.install.cityhash import city_hash64
 
 GENERATED_FOLDER = "heavenfall_hd"   # inside the pack's folder: only what `adapt_pack` wrote
@@ -452,6 +456,28 @@ def _write_ready(mod_bytes: bytes, ready: ReadyPicture, pictures: dict[int, Path
     return _write(target, width, height, _flip(rgba, width) if upside_down else rgba)
 
 
+def _adapt_font(romfs_dir: Path, pictures: dict[int, Path], new_naming: bool, upside_down: bool, generated: Path,
+                font: hd_font.UpdateFont | None) -> list[Path]:
+    """The pack's picture of the update's font page re-cut into the mod's font (hd_font), once for the languages that
+    share a page; nothing when the pack has no picture of the update's page or has its own of the mod's."""
+    made: dict[str, Path] = {}
+    for arc in sorted(Path(romfs_dir).glob("*/data/core_common.arc")):
+        try:
+            recut = hd_font.recut_of(arc.read_bytes(), font)
+            if recut is None or recut.target_name(new_naming) in made:
+                continue
+            source = pictures.get(recut.source[new_naming])
+            if source is None or recut.target[new_naming] in pictures:
+                continue
+            target = generated / recut.target_name(new_naming)
+            if not _is_current(target, [source, hd_font.UPDATE_CELLS]):
+                hd_font.recut_picture(source.read_bytes(), recut, target, upside_down)
+            made[target.name] = target
+        except READ_ERRORS as error:
+            log.warning("HD texture pack: the letters of %s were left out: %s", arc.parent.parent.name, error)
+    return list(made.values())
+
+
 def _remove_our_files(generated: Path, keep: Iterable[Path] = ()) -> None:
     """Delete what `adapt_pack` wrote in `generated` but `keep`, and the folder once empty. Foreign files stay."""
     if not generated.is_dir():
@@ -466,12 +492,16 @@ def _remove_our_files(generated: Path, keep: Iterable[Path] = ()) -> None:
 
 def adapt_pack(mods_dir: Path, romfs_dir: Path, open_game: Callable[[], GameFiles],
                progress: Callable[[int, int], None] | None = None,
-               ready: Iterable[ReadyPicture] | None = None) -> list[Path]:
-    """Give the pack of the emulator holding `mods_dir` a copy of each picture the mod in `romfs_dir` changed and the
-    ready-made picture of each texture of its own (`ready`; default curated/hd_textures.json), and remove the copies
-    of an earlier install it no longer needs. Returns the copies. The game is only opened when there is a pack. A pack
-    is an extra: nothing here fails the install, and what cannot be read is logged and left out."""
-    folder = textures_folder(mods_dir)
+               ready: Iterable[ReadyPicture] | None = None, font: hd_font.UpdateFont | None = None,
+               pack_folder: Path | None = None) -> list[Path]:
+    """Give the pack of the emulator holding `mods_dir` a copy of each picture the mod in `romfs_dir` changed, the
+    ready-made picture of each texture of its own (`ready`; default curated/hd_textures.json) and, for a pack made on
+    the update, its picture of the font page re-cut into the mod's font (`font`; default
+    generated/font_update_cells.json), and remove the copies of an earlier install it no longer needs. Returns the
+    copies. The game is only opened when there is a pack. A pack is an extra: nothing here fails the install, and what
+    cannot be read is logged and left out. `pack_folder`: the pack's folder itself, for a place no emulator reads
+    (the PC port's copy of the pack, core/install/pc_port.py); `mods_dir` is then not looked at."""
+    folder = textures_folder(mods_dir) if pack_folder is None else pack_folder
     if folder is None or not folder.is_dir():
         return []
     generated = folder / GENERATED_FOLDER
@@ -485,6 +515,7 @@ def adapt_pack(mods_dir: Path, romfs_dir: Path, open_game: Callable[[], GameFile
             for picture in chosen:
                 ready_of.setdefault(picture.texture, []).append(picture)
             new_naming, upside_down = _read_options(folder)
+            written += _adapt_font(romfs_dir, pictures, new_naming, upside_down, generated, font)
             textures = mod_textures(romfs_dir, open_game(), progress, beside={p.beside for p in chosen if p.beside})
             scale, hashes = None, {}
             work = [(name, base, mod) for name, base, mod in textures.changed]
@@ -518,6 +549,121 @@ def adapt_pack(mods_dir: Path, romfs_dir: Path, open_game: Callable[[], GameFile
     except READ_ERRORS as error:
         log.warning("HD texture pack: not adapted: %s", error)
     return written
+
+
+# ---- the pictures a program writes after it updated the mod itself --------------------------------------------------
+
+APP_FILE = "heavenfall_hd.json"       # in an Android build's romfs/: data the game never reads, not the mod's code
+APP_FORMAT = "heavenfall.hd_pictures"
+APP_VERSION = 1
+
+
+def _names(tex: Tex, known: dict[bytes, dict[str, str]]) -> dict[str, str]:
+    """The texture's hash in each naming, as the 16 hex digits of its picture's file name (`known`: those worked out,
+    by the texture's bytes: the languages share most of the game's)."""
+    key = bytes(tex.raw)
+    if key not in known:
+        known[key] = {"old": f"{texture_hash(tex, False):016X}", "new": f"{texture_hash(tex, True):016X}"}
+    return known[key]
+
+
+def _fits(picture: Path, tex: Tex) -> bool:
+    """The picture is the texture at a whole multiple, the same both ways (`_write_ready`'s rule)."""
+    with picture.open("rb") as file:
+        width, height = struct.unpack(">II", file.read(PNG_SIZE_AT + 8)[PNG_SIZE_AT:])
+    return not (width % tex.width or height % tex.height or width // tex.width != height // tex.height)
+
+
+def _font_copies(romfs_dir: Path, font: hd_font.UpdateFont | None) -> list[str]:
+    """The names of the letters' copy `_adapt_font` may write, in both namings: from the first language's font, the
+    same in every language (as hd_font.write_app_file's map, by which the app cuts the letters itself)."""
+    arcs = sorted(Path(romfs_dir).glob("*/data/core_common.arc"))
+    try:
+        recut = hd_font.recut_of(arcs[0].read_bytes(), font) if arcs else None
+    except READ_ERRORS as error:
+        log.warning("HD pictures: the letters were left out: %s", error)
+        return []
+    return [] if recut is None else [recut.target_name(False), recut.target_name(True)]
+
+
+def app_pictures(romfs_dir: Path, game: GameFiles, ready: Iterable[ReadyPicture] | None = None,
+                 font: hd_font.UpdateFont | None = None) -> dict:
+    """What a program needs to give each HD pack the ready-made pictures of the mod's own textures after it updated
+    the mod itself, as `adapt_pack` gives them, without the game or Python: for each texture of the build that has a
+    whole picture (`ready`; default
+    curated/hd_textures.json), its size, the emulator's pixel format, its names in both namings, its picture and, for
+    one drawn `beside` a game texture, that texture's width and names (from the same archive: each language's own);
+    the pictures, each once; and `keep`, the names of the copies only the installer can make (a game texture the mod
+    changed, the pack's picture repainted; the letters re-cut), which the program must not take for old ones."""
+    listed = ready_list()
+    chosen = listed.pictures if ready is None else list(ready)
+    whole: dict[str, ReadyPicture] = {}
+    for picture in chosen:
+        if picture.region is None:
+            whole.setdefault(picture.texture, picture)
+    textures = mod_textures(romfs_dir, game, beside={p.beside for p in chosen if p.beside})
+    entries: list[dict] = []
+    pictures: dict[Path, int] = {}
+    known: dict[bytes, dict[str, str]] = {}
+    for name, data in textures.new:
+        picture = whole.get(short_name(name))
+        tex = parse_tex(data) if picture is not None else None
+        if tex is None or tex.format not in EMULATOR_FORMAT:
+            continue
+        try:
+            if not _fits(picture.path, tex):
+                log.warning("HD pictures: %s is not a whole multiple of %s's %dx%d: left out", picture.path.name,
+                            short_name(name), tex.width, tex.height)
+                continue
+        except READ_ERRORS as error:
+            log.warning("HD pictures: %s was left out: %s", short_name(name), error)
+            continue
+        entry = {"texture": short_name(name), "width": tex.width, "height": tex.height,
+                 "pixel_format": EMULATOR_FORMAT[tex.format], **_names(tex, known)}
+        if picture.beside:
+            game_bytes = textures.neighbours.get(data, {}).get(picture.beside)
+            neighbour = parse_tex(game_bytes) if game_bytes is not None else None
+            if neighbour is None or neighbour.format not in EMULATOR_FORMAT:
+                continue                # (no picture of it can be in a pack: ours would never be written)
+            entry["beside"] = {"width": neighbour.width, **_names(neighbour, known)}
+        entry["picture"] = pictures.setdefault(picture.path, len(pictures))
+        entries.append(entry)
+    keep: list[str] = []
+    for _, base_bytes, mod_bytes in textures.changed:
+        base, mod = parse_tex(base_bytes), parse_tex(mod_bytes)
+        same_shape = (base.width, base.height, base.format) == (mod.width, mod.height, mod.format)
+        if same_shape and mod.format in EMULATOR_FORMAT:           # (`_adapt_texture`'s copies)
+            keep +=[file_name(mod, texture_hash(mod, naming)) for naming in (False, True)]
+    keep += [name for name in _font_copies(romfs_dir, font) if name not in keep]
+    return {"format": APP_FORMAT, "version": APP_VERSION, "default_scale": listed.default_scale, "keep": keep,
+            "textures": entries,
+            "pictures": [base64.b64encode(path.read_bytes()).decode("ascii") for path in pictures]}
+
+
+def app_file_text(data: dict) -> str:
+    """`app_pictures`' answer as the file: a texture and a picture a line, the same bytes for the same build."""
+    head = {key: data[key] for key in ("format", "version", "default_scale", "keep")}
+
+    def items(values: list) -> list[str]:
+        return ["  " + json.dumps(value) + ("," if at < len(values) - 1 else "") for at, value in enumerate(values)]
+
+    return "\n".join([json.dumps(head)[:-1] + ', "textures": [', *items(data["textures"]), '], "pictures": [',
+                      *items(data["pictures"]), "]}"]) + "\n"
+
+
+def write_app_file(mod: Path, open_game: Callable[[], GameFiles], on: bool,
+                   ready: Iterable[ReadyPicture] | None = None, font: hd_font.UpdateFont | None = None) -> Path:
+    """An Android build's APP_FILE in `mod`'s romfs/ (the PC port's mod is the same build): `app_pictures` of its
+    romfs and the game `open_game` gives. Removed when `on` is false (an earlier run's), without opening the game.
+    Returns its path."""
+    out = Path(mod) / "romfs" / APP_FILE
+    if not on:
+        out.unlink(missing_ok=True)
+        return out
+    data = app_pictures(out.parent, open_game(), ready, font)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(app_file_text(data), encoding="utf-8", newline="\n")
+    return out
 
 
 def clear_generated(mods_dir: Path) -> None:

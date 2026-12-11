@@ -42,6 +42,9 @@ QLabel:disabled {{ color: {DISABLED}; }}
 
 QFrame#card {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: {RADIUS}px; }}
 QFrame#card:hover {{ border-color: {VIOLET_DARK}; }}
+QFrame#card QStackedWidget {{ background: transparent; }}
+QFrame#field {{ background: {SIDEBAR}; border: 1px solid {BORDER}; border-radius: 8px; }}
+QFrame#field:hover {{ border-color: {VIOLET}; }}
 
 QPushButton {{ background: {CARD}; border: 1px solid {BORDER}; border-radius: 8px; padding: 7px 16px; }}
 QPushButton:hover {{ background: {CARD_HOVER}; border-color: {VIOLET}; }}
@@ -72,9 +75,13 @@ QComboBox, QSpinBox, QLineEdit {{ background: {SIDEBAR}; border: 1px solid {BORD
 QComboBox:hover, QSpinBox:hover, QLineEdit:hover {{ border-color: {VIOLET}; }}
 QComboBox:focus, QSpinBox:focus, QLineEdit:focus {{ border: 2px solid {GOLD}; padding: 4px 9px; }}
 QComboBox:disabled, QSpinBox:disabled, QLineEdit:disabled {{ color: {DISABLED}; }}
+/* lists open below their box with every item in sight (Fusion's popup put the chosen item over the box and cut the
+   items above it off) */
+QComboBox {{ combobox-popup: 0; }}
 QComboBox QAbstractItemView {{ background: {CARD}; border: 1px solid {VIOLET};
     selection-background-color: {VIOLET_DARK};
     outline: none; }}
+QComboBox QAbstractItemView::item {{ min-height: 26px; padding: 0 8px; }}
 
 QTabBar::tab {{ background: transparent; padding: 9px 16px; border: none; border-bottom: 2px solid transparent;
     color: {MUTED}; }}

@@ -209,6 +209,9 @@ void status_gather(void) {
     find_xx_dump(s);
     find_luma(s);
     if (have_rec && rec.cheats && s->title_installed) cheat_flag_refresh();   /* a 0.2.1 title with the cheats: once */
+    /* the online patch: without it the title cannot log in to Pretendo (B467); the home screen offers it */
+    s->online_missing = s->title_installed && s->luma && hf_friends_missing();
+    if (s->online_missing) LOG("status: the online patch is missing (Nimbus is there)");
     s->free_bytes = ctr_sd_free();
     LOG("status: layout %d, game data installed %d complete %d state %d, dump romfs %.8s...", s->layout,
         s->game_installed, s->game_complete, s->game_state, s->dump_hash);

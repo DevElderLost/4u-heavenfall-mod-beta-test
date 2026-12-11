@@ -1,5 +1,5 @@
-"""What the web page asks of Python: the options it shows, the check of the player's game (and of MH XX's, optional)
-and the mod as one zip.
+"""What the web page asks of Python: the options it shows, the check of the player's game (and of MH XX's, optional),
+the mod as one zip, and the mod's letters for an HD texture pack made on the game's update.
 
 The page's worker (web/worker.js) runs this module in the browser, in Pyodide, on the game files the player chose;
 nothing is sent anywhere. tools/release/build_web.py writes `options` into the site, so the page shows them before its
@@ -10,6 +10,7 @@ heavy imports are inside the functions that need them.
 import dataclasses
 import tempfile
 import zipfile
+import zlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from core.app import presets
 
 ZIP_STAGE = "zip"       # announced after pipeline.STAGES, while the mod goes into its zip
 ZIP_NAME = "Heavenfall-Beta-{region}.zip"
+LETTERS_ARC = "eng/data/core_common.arc"   # the font, the same in every language (the mod's: its blank glyphs moved)
 
 
 def _texts(option, defaults: dict, language: str) -> dict:
@@ -71,6 +73,38 @@ def check_xx(xx: str | Path, language: str) -> dict:
     if problems:
         return {"ok": False, "problem": "; ".join(describe_problem(problem, language) for problem in problems)}
     return {"ok": True}
+
+
+def letters(game: str | Path, picture: str | Path, target: str | Path) -> dict:
+    """The mod's letters for an HD texture pack made on the game's update (core/install/hd_font.py): from `picture`,
+    the pack's picture of the update's font page, the picture of the mod's page, written at `target`. The picture's
+    name says the pack's naming; a pack's pictures are taken the right way up (no pack.json says otherwise in the packs
+    seen). Returns `ok`, and `name` (the file's name, which the emulator looks for), or `reason`: `game` (Monster
+    Hunter 4G, whose font has no update), `name` (another picture; `expected` gives the two names it may have) or
+    `picture` (it cannot be read)."""
+    from core.game.executable import titles
+    from core.game.executable.romfs import RomFS
+    from core.install import hd_font
+    from core.interface.font.blank_glyphs import font_arc
+    if titles.file_kind(game)[1] == titles.JPN:
+        return {"ok": False, "reason": "game"}
+    try:
+        recut = hd_font.recut_of(font_arc(RomFS(Path(game)).read(LETTERS_ARC)))
+    except (OSError, KeyError, ValueError):            # a game the check refused, or a file it does not hold
+        recut = None
+    if recut is None:
+        return {"ok": False, "reason": "game"}
+    name = Path(picture).name
+    expected = [recut.source_name(False), recut.source_name(True)]
+    naming = next((new for new, source in ((False, expected[0]), (True, expected[1]))
+                   if name.lower().startswith(source[:-len(".png")].lower())), None)
+    if naming is None:
+        return {"ok": False, "reason": "name", "expected": expected}
+    try:
+        hd_font.recut_picture(Path(picture).read_bytes(), recut, Path(target))
+    except (OSError, ValueError, IndexError, zlib.error):
+        return {"ok": False, "reason": "picture"}
+    return {"ok": True, "name": recut.target_name(naming)}
 
 
 def write_zip(folder: Path, title: str, target: Path) -> int:

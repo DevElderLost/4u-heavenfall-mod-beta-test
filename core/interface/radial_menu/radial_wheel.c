@@ -179,7 +179,10 @@ struct zr {                     /* radial_zr: the trigger ZR's hold on the butto
     u8 taken;                   /* ZR is out of the raw words until it is released */
     u8 press;                   /* a press taken that the wheel has not used or dropped yet */
     u8 on;                      /* the pad updates left in which a new press of ZR with the raw L held is the wheel's */
-    u8 pad[3];
+    u8 yield;                   /* the pad updates left in which a new press of ZR stays the game's R: set by the
+                                 * Ultimate Move's hunter frame while its L + R may fire (gameplay/ultimate/ultimate.c),
+                                 * never by the wheel */
+    u8 pad[2];
 };
 
 _Static_assert(sizeof(struct radial_data) == 0x40,"blocks.py RADIAL_DATA_SIZE, radial_menu.py wheel_data");
@@ -608,21 +611,24 @@ static void fire(u32 hunter, u32 p, u32 pw, u32 sector, const struct choices *ch
  * A new press of ZR while the hunter's frame claims it, or with the console's L held in this read while the trigger ZR
  * is on (L's first read, before any hunter's frame has seen it; pad updates the hunter's frame skips), is the wheel's:
  * kept for the wheel (press) and, with every frame until ZR is released, taken out of the words the game makes its
- * buttons and the GUI's of. A ZR already held when the claim began stays the game's. The previous word is left: it
+ * buttons and the GUI's of. A ZR already held when the claim began stays the game's, and so does a press while another
+ * feature yields it (`yield`: the Ultimate Move's L + R). The previous word is left: it
  * holds the held word as this left it a frame ago */
 ARM void radial_pad(u32 raw)
 {
-    u32 claim = radial_zr.claim, on = radial_zr.on, held = W(raw, RAW_HELD);
+    u32 claim = radial_zr.claim, on = radial_zr.on, yield = radial_zr.yield, held = W(raw, RAW_HELD);
     if (claim)
         radial_zr.claim = claim - 1;
     if (on)
         radial_zr.on = on - 1;
+    if (yield)
+        radial_zr.yield = yield - 1;
     if (!(held & RAW_ZR)) {
         radial_zr.down = 0;
         radial_zr.taken = 0;
         return;
     }
-    if (!radial_zr.down && (claim || (on && (held & RAW_L)))) {
+    if (!radial_zr.down && !yield && (claim || (on && (held & RAW_L)))) {
         radial_zr.taken = 1;
         radial_zr.press = 1;
         radial_debug.zr_taken++;

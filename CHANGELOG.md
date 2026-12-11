@@ -2,6 +2,76 @@
 
 What Heavenfall Beta gives you. The program's own changes are under "The program".
 
+## 0.4.0
+
+### Hunting
+- Modded hunters in a session see each other outside the Gathering Hall, with name tags and Felynes; Mod Settings can turn it off.
+- Online, going to Sunsnug Isle or first to Dundorma keeps the session; Dundorma's welcome still plays.
+- Online, the villages' story and new Caravan quests keep coming, and their Open-air Kitchens serve meals.
+- Online, a village story cutscene brings every hunter to its monster's area and plays for all together.
+- Online, a story cutscene's monster stays hidden until a hunter who has not seen the cutscene arrives.
+- Online, story cutscenes wait 30 seconds for late hunters, on a black screen naming who is missing.
+- Start can skip village story cutscenes; online, everyone watching must press it.
+- With Seamless Co-op on, Start always skips monster intros; its Mod Settings row returns when it is off.
+- Online in a village, the quest girl's counter has a Quest Board card to join other hunters' quests.
+- Online, a Caravan quest taken at a village's counter is posted for the others to join.
+- Online, Post as Quest in the Everwood's map window lets others join your expedition and depart with you.
+- The Hall's Low and High Rank counters can show your unlocked Caravan quests with R; X switches ranks.
+- A Caravan quest taken or posted in the Hall shows a half-orange ticket and Quest Board tab.
+- Players without Seamless Co-op or Caravan in the Hall never see a posted Caravan quest's sheet, sound or ticket.
+- Caravan quests played from the Gathering Hall, or as a group from a village, give monsters double health.
+
+### Interface
+- In the quest list, a red star marks quests an urgent quest needs; a green one, quests opening others.
+- Hold A to watch a scene four times faster, or press Start to skip it; never in a multiplayer room.
+- Playing on an emulator no longer resets the touch panels and item shortcuts your 3DS uses.
+
+### Wyporium
+- The Rare Materials Exchange offers only truly rare materials; the common ones now pay for them.
+- Greyed rows in the Wyporium's trade lists keep their item icons visible, red and dark ones included.
+
+### Layered Gear
+- An item box's Sets line holds Equipment Sets and 40 Layered Sets: your looks and their colors.
+- Combined Sets put on an equipment set and a Layered Set together, in one choice.
+- SELECT searches a Layered Gear list by name, monster or material, forgiving typos; hold it to clear.
+- L now opens the armor screen's color window; R alone changes the rank.
+- A look asks a single part only when it is truly rare; common items cost two or more, never alone.
+- Felyne weapons from Monster Hunter XX hang and change form exactly as there, and rest on the back during quests.
+- Felyne gear from Monster Hunter XX keeps its own colours and glowing effects, as there.
+
+### Cheats
+- Cheats can make drinking and eating as fast as Speed Eating, or drinking faster still.
+- Cheats can make the minimap and touch-screen map show the whole area without carrying a Map.
+- Mod Settings' frame rate starts at No Change; on PC and Android the port's own limit sets it.
+
+### PC
+- A Windows version, MH4UHeavenfallPC, plays Heavenfall Beta with no emulator; the installer downloads and sets it up.
+- The PC version plays the European or the American game with its 1.1 update; switching moves your save.
+- At each start the PC version updates itself and Heavenfall, then prepares the game's code by itself.
+- The installer can bring your emulator's HD texture pack and save to the PC version, asking before replacing a save.
+- Heavenfall's own HD pictures stay sharp in your pack after the PC version updates the mod.
+- The PC version's settings change the HUD size, Single Screen, cheats and Mod Settings, as on Android.
+- The PC version starts with a sharper picture: glow, far blur and dithering are off until you turn them on.
+- The first session already follows the installer's choices, such as skipping the prologue and the cheats.
+- Esc or F1 opens the settings and lets the mouse go; one click on the game takes it back.
+- The PC version's controls list shows only the keys that work with Heavenfall.
+- The PC version's saves can be imported, exported, and an import undone.
+
+### Android
+- The Heavenfall app plays the European game with its 1.1 update too; switching games moves your save.
+- The HUD can shrink to 50 %, and Mod Settings shows Autotarget, on Android and PC.
+- With an HD texture pack, the app shows Heavenfall's item wheel, damage numbers and marks sharp too.
+- Online hubs list the American and the European game together, in the app and on PC.
+
+### The program
+- The program is now Heavenfall Beta Installer, in its window and its download.
+- The installer is laid out in numbered steps, with switches and short texts; tooltips hold the details.
+- For the PC version the installer takes the European game too, and asks which one when it finds both.
+- On a 3DS, the launcher says when online play needs its online patch and installs it with one press.
+
+### Fixes
+- HD texture packs made for the game's update now sharpen the mod's letters too.
+
 ## 0.3.3
 
 ### Hunting
@@ -23,6 +93,9 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### The program
 - Remove Heavenfall Beta for now keeps your Heavenfall Beta data to play MH4U; installing brings it back (emulator only).
+
+### Layered Gear
+- Thunderlord Zinogre's armor look opens with its rank, no longer waiting for Zinogre's materials.
 
 ### Fixes
 - In Old 3DS mode, and on Android with HD textures, the quest list no longer flickers or vanishes.
@@ -112,7 +185,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 ### Fixes
 - Without Show All Damage, damage numbers show only your hits, bombs and siege weapons, not poison, blast or mount finishes.
 - With a 3GX plugin on, the game no longer stops at start on a New 3DS or in Azahar.
-- Felynes keep their own fur pattern on the bare arms, legs and face of Monster Hunter XX's gear.
+- Felynes keep their own fur pattern and colour wherever Monster Hunter XX's gear shows fur.
 - On a 3DS, the launcher no longer freezes at 99 % while installing the title, with B doing nothing.
 - Holding A now moves to the next item in the Felyne Palicoes' and Field-Pouch Items' rewards too.
 - Sort questions no longer show the key hints, whose START Camera does nothing there (emulator only).
@@ -161,7 +234,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 
 ### Layered Gear
 - Layered Gear gains Nargacuga's and Silverwind Nargacuga's looks from Monster Hunter XX.
-- Monster Hunter XX's Felyne costumes, like Happy's, show their own head; transforming weapons show their drawn form.
+- Monster Hunter XX's Felyne costumes, like Happy's, show their own head.
 - Every item box has a Layered Gear line to put on the looks you own.
 - Your Guild Card shows your Layered Gear, and modded players' cards keep and show theirs.
 

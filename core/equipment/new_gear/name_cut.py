@@ -34,7 +34,9 @@ MIN_STEM = 3                 # an abbreviation keeps at least this many letters 
 MONSTERS = {"Mizutsune": "Mizu.", "Alatreon": "Alatre.", "Glavenus": "Glave.", "Astalos": "Asta.",
             "Boltreaver": "Boltre.", "Prince-orage": "Prin.", "Blitzschlag": "Blitz.", "Fulmen": "Ful.",
             "Hellblade": "Hell.", "Zornklingen": "Zorn.",
-            "Soulseer": "Soul.", "Karmaseher": "Karma.", "Arcanum": "Arca."}
+            "Soulseer": "Soul.", "Karmaseher": "Karma.", "Arcanum": "Arca.",
+            # Thunderlord Zinogre (French "Feu-du-ciel" has no clean cut: its piece drops "du" in the record)
+            "Thunderlord": "Thunder.", "Donnerschlag": "Donner.", "Fulgur": "Ful.", "Tormenta": "Tormen."}
 
 # Monsters whose name is never abbreviated (Maccao is not abbreviated): a name that does not fit
 # loses a syllable of another word instead. A word holding one of these is never cut, in any language ("Maccao-Rest",
@@ -48,21 +50,25 @@ FILLERS = {"eng": ("of",), "fre": ("de", "du", "des"), "ger": (),
 # Cuts the games' own texts (MH Generations') made inside a syllable, written in full again before the name is fitted.
 # Only the forms the ported monsters' names contain; the tests list any other (a new monster adds his).
 EXPANSIONS: dict[str, dict[str, str]] = {
-    "eng": {},
+    "eng": {"Perf.": "Perfect"},        # XX's "Perf. Thunderlord Scrap"
     "fre": {"Hallebar.": "Hallebarde", "Gem.dragon": "Gemme dragon", "Macc": "Maccao", "Astal": "Astalos"},
     "ger": {"VersengSchnurrhaa.": "VersengSchnurrhaare",
             # XX's own cuts of the Deviants' armor (a letter dropped, or no hyphen)
             "ZornklingenArmschien": "Zornklingen-Armschienen", "ZornklingenBeinschin": "Zornklingen-Beinschienen",
             "KarmasehrArmschienen": "Karmaseher-Armschienen", "KarmasehrBeinschienen": "Karmaseher-Beinschienen",
             "KarmaseherWaffenrock": "Karmaseher-Waffenrock", "KarmaseherGamaschen": "Karmaseher-Gamaschen",
-            "ZornklingGranatennova": "Zornklingen-Granatennova"},
+            "ZornklingGranatennova": "Zornklingen-Granatennova",
+            # XX's own cuts of Thunderlord Zinogre's names
+            "DonnrschlagHimmlsblitz": "Donnerschlag-Himmelsblitz",
+            "DonnerschlgElektrofell": "Donnerschlag-Elektrofell",
+            "Donnerschlg-Elektrofell": "Donnerschlag-Elektrofell"},
     "ita": {"Alabar.": "Alabarda", "Art.": "Artiglio", "Comandam.": "Comandamento", "Metamorf.": "Metamorfosi",
             "Parabr.": "Parabraccia", "Protez.": "Protezione", "Schin.": "Schinieri", "Paras.": "Parasole",
             "pes.": "pesante", "pirocor.": "pirocorazza", "framm.": "frammento", "Pettor.": "Pettorina"},
     "spa": {"Mizuts.": "Mizutsune", "Guardab.": "Guardabrazos", "Parag.": "Paraguas", "osc.": "oscura",
             "viol.": "violeta", "Guardabr.": "Guardabrazos", "Colm.": "Colmillo", "Pirocapar.": "Pirocaparazón",
             "Infernocapar.": "Infernocaparazón", "pist.": "pistola",
-            "Capar.": "Caparazón", "eléct.": "eléctrica"},
+            "Capar.": "Caparazón", "eléct.": "eléctrica", "Z.": "Zinogre"},
 }
 
 _VOWELS = {"eng": "aeiouy", "fre": "aeiouyàâäéèêëîïôöùûüÿœæ", "ger": "aeiouyäöü", "ita": "aeiouàèéìíòóùú",

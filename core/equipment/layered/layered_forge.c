@@ -10,6 +10,7 @@
  */
 
 #include "layered.h"
+#include "layered_search.h"
 
 #define PAD_HELD 0x340                 /* in the pad object: the GUI's buttons held, */
 #define PAD_PRESSED 0x348              /* and those pressed this frame */
@@ -61,13 +62,47 @@ GAME void sub_view_open(u32 camera, u32 target, const int *rect, const u32 *clea
 GAME void palette_colour(u8 *rgba, u32 gui, u32 index);                /* FUN_00c0e3c8: the pigment's palette */
 GAME u32 sprite_texture(const struct ref *r);                          /* FUN_00ae5254 */
 GAME void texel_colour(u8 *rgba, u32 gui, u32 texture, const int *xy); /* FUN_00d0d76c */
+GAME u32 keyboard_open(u32 manager, u32 type, u32 characters, u32 flag);   /* FUN_002b5788 */
+GAME void keyboard_start(u32 manager, u32 zero, const u16 *text);          /* FUN_002b59dc: opened on a text */
+GAME int keyboard_poll(u32 manager);           /* FUN_002b58e8: 0 open, 1 a text, -1 cancelled or blank */
+GAME const u16 *keyboard_text(u32 manager);    /* FUN_002afc2c */
+GAME void keyboard_copy(u32 manager, u16 *out, const u16 *text, int width, int limit);   /* FUN_002b5f48 */
+GAME void keyboard_close(u32 manager);         /* FUN_002b5df8 */
+GAME const u32 *message_string(void *file, u32 message);   /* FUN_00cdfa80: (text, length, length), 0 past the file */
 
 extern u8 *preview_mode;           /* + 0x6C: 1 / 2 while a preview is shown */
 extern u32 camera_control;
+extern void *common_files[];       /* the common message files' tables, by number (FUN_005a9164's) */
+extern void *lobby_files[];        /* the scene's message files' tables (FUN_005a882c's; the lobby's in a town) */
 
 #define U (&layered_ui)
 #define P (&layered_preview)
 #define FS (&D->screen)
+
+/* The search (SELECT): the variable layered_search, the town pack's (zero each time the pack loads). */
+struct search_state {
+    u16 text[SEARCH_CHARS + 1];  /* the query as typed, 0-ended */
+    u16 line[SEARCH_CHARS + 3];  /* what the key bar shows of it: its first `shown` characters, ".." past them */
+    u8 on, words, armed, down;   /* on: a search lists; words: its query's; armed: SELECT went down on the list, and
+                                    is still down (down: as last frame) */
+    u8 done, pad;                /* SELECT held long enough: the hold cleared the search, its release types nothing */
+    u16 held;                    /* the time (60ths of a second) SELECT has been held */
+    u16 count;                   /* the rows found */
+    struct search_query query;
+    u8 keys[SEARCH_ROWS];        /* each entry of the list's order: its key (search_row_key), SEARCH_NO_KEY unfound */
+    u16 starts[SEARCH_KEYS];     /* the first result of each key */
+    union {
+        struct {                 /* while a search runs: the answer of each term of the index, once compared */
+            u16 answer[SEARCH_TERMS];
+            u32 known[SEARCH_TERMS / 32];
+        } terms;
+        u16 found[SEARCH_ROWS];  /* then the order entries found, the best first, the list's order on a tie */
+    };
+};
+_Static_assert(sizeof(struct search_state) == 20320, "layered_search size (game/executable/blocks.py)");
+extern struct search_state layered_search;
+#define S (&layered_search)
+#define SX ((const struct search_index *)(layered_rules + R->search))
 
 enum { G_LEFT, G_RIGHT, G_ROWS, G_KEYS, G_CURSOR, G_CUE, GROUPS };
 #define MAX_ROWS 9
@@ -104,7 +139,7 @@ enum { G_LEFT, G_RIGHT, G_ROWS, G_KEYS, G_CURSOR, G_CUE, GROUPS };
 #define MSG_DYE_HELP 0x9A        /* Select a new color. (the Armor Pigment's colour page) */
 #define MSG_DYE_TARGET 0x2B      /* Change All, then Head, Chest, Arms, Waist, Legs: the targets' order */
 #define MSG_DEFAULT 0x32         /* Default */
-#define MSG_COLOR 0x31           /* Color: SELECT's cue */
+#define MSG_COLOR 0x31           /* Color: L's cue */
 #define SOUND_CAMERA_ON 2        /* as FUN_00a93250 enters and leaves the View Mode */
 #define SOUND_CAMERA_OFF 6
 #define ANSWER_ANY 0xFFFF
@@ -140,6 +175,7 @@ struct look {
         const struct felyne_row *row;
     } on;
     const struct parts *own;     /* an XX set's models */
+    u32 relic;                   /* a relic's (ORDER_RELIC): its rule is "had it once", and is what makes it bought */
 };
 
 /* ----- the looks ------------------------------------------------------------------------------------------- */
@@ -161,8 +197,11 @@ static u32 rows_total(void)
     return first_catalog() + (U->mode == M_ARMOR ? D->catalogs[1].set_count : D->catalogs[1].weapon_count[class_of()]);
 }
 
-static void look_at(u32 pos, struct look *l)
+/* The look of an order entry (look_order.py): its position over both catalogs, and whether it is a relic. */
+static void look_at(u32 entry, struct look *l)
 {
+    u32 pos = entry & ORDER_POSITION;
+    l->relic = (entry & ORDER_RELIC) != 0;
     if (U->mode == M_FELYNE) {
         l->at = pos;
         l->on.row = (const struct felyne_row *)(layered_rules + R->felyne_rows) + pos;
@@ -273,15 +312,15 @@ static u32 rule_of(const struct look *l)
 
 static int owned(const struct look *l);
 
-/* A look is listed (and so can be tried on) only once its rank is open and its rule holds; on the Relics screens every
-   relic of the ranks open is (its rule says it is bought: owned). With the owned plate on, only the looks bought. */
+/* A look is listed (and so can be tried on) only once its rank is open and its rule holds; every relic of the ranks
+   open is (its rule says it is bought: owned). With the owned plate on, only the looks bought. */
 static int look_shown(const struct look *l, u32 female)
 {
     if (rank_of(l) > U->unlocked)
         return 0;
     if (U->mode == M_ARMOR && !fits_gender(l, female))
         return 0;
-    if (!U->relics && !rule_holds(rule_of(l), female))
+    if (!l->relic && !rule_holds(rule_of(l), female))
         return 0;
     return !U->owned_only || owned(l);
 }
@@ -294,22 +333,34 @@ static const u16 *list_order(void)
     return (const u16 *)(layered_rules + offset);
 }
 
-/* An order entry of this screen: a relic's (ORDER_RELIC) on the Relics screens, any other look's on the others. */
+/* An order entry of this screen: a relic's (ORDER_RELIC) on the Relics screens, any other look's on the others; a
+   search on the others finds their list's relics too. */
 static int on_screen(u32 entry)
 {
-    return !(entry & ORDER_RELIC) == !U->relics;
+    return (S->on && !U->relics) || !(entry & ORDER_RELIC) == !U->relics;
+}
+
+/* The entries the screen lists, in their order: a search's results, else the list's order. */
+static const u16 *listed(u32 *count)
+{
+    if (S->on) {
+        *count = S->count;
+        return S->found;
+    }
+    *count = rows_total();
+    return list_order();
 }
 
 /* A bit of the result (GREY_BIT) for each pair of filters with no row. */
 static u32 grey_mask(void)
 {
-    u32 filled = 0, female = hunter_female(), total = rows_total();
-    const u16 *order = list_order();
+    u32 filled = 0, female = hunter_female(), total;
+    const u16 *order = listed(&total);
     struct look l;
     for (u32 i = 0; i < total; i++) {
         if (!on_screen(order[i]))
             continue;
-        look_at(order[i] & ORDER_POSITION, &l);
+        look_at(order[i], &l);
         u32 rank = rank_of(&l), bits = GREY_BIT(rank, l.catalog) | GREY_BIT(rank, GAME_ALL) | GREY_BIT(RANK_ALL, l.catalog)
                                        | GREY_BIT(RANK_ALL, GAME_ALL);
         if ((filled & bits) != bits && look_shown(&l, female))
@@ -318,26 +369,25 @@ static u32 grey_mask(void)
     return ~filled & ALL_GREY;
 }
 
-/* The rows of the filters in the list's order; a look of ORDER_EVERY ("Nothing") under every filter. In `out` the
-   positions of `room` of them from the `first`; the result is how many there are in all, or, when not `count`, the
-   scan stops once `out` is full. */
+/* The rows of the filters in the screen's order (listed); a look of ORDER_EVERY ("Nothing") under every filter. In
+   `out` the entries of `room` of them from the `first`; the result is how many there are in all, or, when not `count`,
+   the scan stops once `out` is full. */
 static u32 scan_rows(u32 first, u16 *out, u32 room, int count)
 {
-    u32 found = 0, female = hunter_female(), total = rows_total();
-    const u16 *order = list_order();
+    u32 found = 0, female = hunter_female(), total;
+    const u16 *order = listed(&total);
     struct look l;
     for (u32 i = 0; i < total; i++) {
         if (!on_screen(order[i]))
             continue;
-        u32 pos = order[i] & ORDER_POSITION;
-        look_at(pos, &l);
+        look_at(order[i], &l);
         if (!(order[i] & ORDER_EVERY)
             && ((U->rank != RANK_ALL && rank_of(&l) != U->rank) || (U->game != GAME_ALL && U->game != l.catalog)))
             continue;
         if (!look_shown(&l, female))
             continue;
         if (found >= first && found - first < room)
-            out[found - first] = pos;
+            out[found - first] = order[i];
         found++;
         if (!count && found >= first + room)
             return found;
@@ -345,12 +395,13 @@ static u32 scan_rows(u32 first, u16 *out, u32 room, int count)
     return found;
 }
 
-/* The look under the cursor. */
-static void current(struct look *l)
+/* The look under the cursor; 0 when there is none (a search that found nothing, or none under the filters). */
+static int current(struct look *l)
 {
-    u16 pos = 0;
-    scan_rows(U->index, &pos, 1, 0);
-    look_at(pos, l);
+    u16 entry = 0;
+    u32 found = scan_rows(U->index, &entry, 1, 0);
+    look_at(entry, l);
+    return found > U->index;
 }
 
 /* ----- bought, worn --------------------------------------------------------------------------------------- */
@@ -419,7 +470,7 @@ static int is_free(const struct look *l)
 static int owned(const struct look *l)
 {
     u32 mask;
-    return *owned_at(l, &mask) & mask || is_free(l) || (U->relics && rule_holds(rule_of(l), hunter_female()));
+    return *owned_at(l, &mask) & mask || is_free(l) || (l->relic && rule_holds(rule_of(l), hunter_female()));
 }
 
 static int money_short(u32 price)
@@ -914,6 +965,24 @@ static void draw_name(u32 group, u32 row, const struct look *l)
     text_changed(&r);
 }
 
+/* A search that found nothing: its notice on the first row's name. */
+static void draw_notice(u32 group)
+{
+    const struct fg_mode *m = mode_of();
+    struct ref r;
+    u32 *text = text_of(&r, group, H_NAME);
+    if (!text)
+        return;
+    u32 *holder = (u32 *)text[0];
+    holder[0] = text[TX_X] = float_bits(HALF_WIDTH - (int)m->name_x);
+    holder[1] = text[TX_X + 1] = float_bits(HALF_HEIGHT - (int)(m->first_y + m->name_dy));
+    text[TX_W] = float_bits(m->name_w);
+    text_colour(text, FS->colours[C_FILTER]);
+    text_lobby(&r, MAKESHOP, SX->msg_none);
+    text_show((u32)text, 1);
+    text_changed(&r);
+}
+
 /* The rows, from what the filters and `top` show. */
 static void draw_rows(void)
 {
@@ -939,6 +1008,8 @@ static void draw_rows(void)
         }
         if (l)
             draw_name(group, row, l);
+        else if (!row && S->on && !U->total)
+            draw_notice(group);
         else
             text_hide(group, H_NAME + row);
         for (u32 button = 0; button < (row < ARMOR_ROWS ? ROW_BUTTONS : 1); button++)
@@ -1014,12 +1085,12 @@ static void draw_owned(void)
 static void draw_cursor(void)
 {
     const struct fg_mode *m = mode_of();
-    u32 group = group_of(G_CURSOR), top = group_of(G_KEYS), on_row = U->focus == FOCUS_ROW;
+    u32 group = group_of(G_CURSOR), top = group_of(G_KEYS), on_row = U->focus == FOCUS_ROW, none = on_row && !U->total;
     int y = on_row ? m->first_y + (U->index - U->top) * m->pitch : FS->bar_y[U->focus == FOCUS_GAME];
     u32 height = on_row ? m->pitch : FS->bar_h;
     struct ref r;
     for (u32 piece = 0; piece < 3; piece++) {
-        if (U->focus != FOCUS_OWNED) {
+        if (U->focus != FOCUS_OWNED && !none) {
             if (sprite_place(&r, group, H_CURSOR + piece, FS->piece_x[piece], y, FS->piece_w[piece], height))
                 sprite_changed(&r);
         } else {
@@ -1034,7 +1105,7 @@ static void draw_cursor(void)
             sprite_changed(&r);
     }
     for (u32 side = 0; side < 2; side++) {
-        if (on_row) {
+        if (on_row && !none) {
             int x = m->button_x + U->button * m->button_pitch + FS->bracket[side * 2];
             if (sprite_place(&r, top, H_CURSOR + 3 + side, x, y + m->button_dy + FS->bracket[side * 2 + 1], FS->bracket_w,
                              FS->bracket_h))
@@ -1051,7 +1122,22 @@ static u32 number_text(u16 *out, u32 value)
     return kit_number_text(out, value);
 }
 
-/* The key bar: the keys, and the row among the rows. */
+/* A search's key bar line: the start of its query (`shown` characters, ".." past them), in the string slot. */
+static void search_line(void)
+{
+    u32 shown = SX->shown, length = 0;
+    while (length < SEARCH_CHARS && S->text[length])
+        length++;
+    for (u32 i = 0; i < length && i < shown; i++)
+        S->line[i] = S->text[i];
+    if (length > shown) {
+        S->line[shown] = S->line[shown + 1] = '.';
+        length = shown + 2;
+    }
+    text_slot(TEXT_SLOT, S->line, length);
+}
+
+/* The key bar: the keys (while a search lists, its query and how to clear it), and the row among the rows. */
 static void draw_keys(void)
 {
     u32 group = group_of(G_KEYS), length;
@@ -1060,13 +1146,17 @@ static void draw_keys(void)
     if (text) {
         u32 message = U->focus != FOCUS_ROW ? R->messages[MSG_HELP_FILTER]
                       : U->mode == M_WEAPON ? D->msg_row_weapons : R->messages[MSG_HELP_ROW];   /* no Y on weapons */
+        if (S->on) {
+            search_line();
+            message = SX->msg_line;
+        }
         text_lobby(&r, MAKESHOP, message);
         text_show((u32)text, 1);
         text_changed(&r);
     }
     text = text_of(&r, group, H_COUNT);
     if (text) {
-        length = number_text(U->counter_text, U->index + 1);
+        length = number_text(U->counter_text, U->total ? U->index + 1 : 0);
         U->counter_text[length++] = '/';
         length += number_text(U->counter_text + length, U->total);
         text_slot(TEXT_SLOT, U->counter_text, length);
@@ -1076,7 +1166,7 @@ static void draw_keys(void)
     }
 }
 
-/* ----- the colour window (SELECT on the Armor screen) --------------------------------------------------------------
+/* ----- the colour window (L on the Armor screen) -------------------------------------------------------------------
 
    The game's Armor Pigment of the item box (FUN_00a983bc), on the Armor list: a target (the whole set or a piece, the
    list's button), its palette's twelve colours (FUN_00c0e3c8), Default and its colour scale, whose point the D-pad moves
@@ -1327,44 +1417,36 @@ static void draw_dye_once(void)
     text_hide(group_of(G_KEYS), H_COUNT);
 }
 
-/* SELECT's cue, where START's is on the other screens: the plate, the word "SELECT" as the key bar writes its keys
-   (the game has no SELECT key; a key pieced from START's read badly), and the game's "Color". */
-static void draw_select_cue(int shown)
+/* L's cue under START's on the Armor list: the plate, the game's L key and the game's "Color". */
+static void draw_color_cue(int shown)
 {
     u32 group = group_of(G_CUE);
     int dy = cue_shift();
     struct ref r;
-    for (u32 i = 0; i < 6; i++) {
-        u32 hash = DY->hashes[DH_SELECT + i];
+    for (u32 i = 0; i < 2; i++) {
+        u32 hash = DY->hashes[DH_COLOR + i];
         const struct fg_rect *at = &DY->cue[i];
-        if (i < 4) {
-            if (!shown || i > 0)
-                kit_sprite_hide(group, hash);
-            else if (kit_sprite_place(&r, group, hash, at->x, at->y + dy, at->w, at->h))
-                sprite_changed(&r);
-            continue;
-        }
-        if (!shown) {
-            kit_text_hide(group, hash);
-            continue;
-        }
-        u32 *text = kit_text(&r, group, hash);
-        if (!text)
-            continue;
-        kit_text_place(text, at->x, at->y + dy, at->w);
-        if (i == 4)
-            text_lobby(&r, MAKESHOP, DY->msg_select);
-        else
-            text_lobby(&r, ITEMBOX, MSG_COLOR);
-        if (i == 4)
-            text_colour(text, DY->key_word);              /* after its message, which sets the text's colour */
-        text_show((u32)text, 1);
-        text_changed(&r);
+        if (!shown)
+            kit_sprite_hide(group, hash);
+        else if (kit_sprite_place(&r, group, hash, at->x, at->y + dy, at->w, at->h))
+            sprite_changed(&r);
     }
+    u32 hash = DY->hashes[DH_COLOR + 2];
+    if (!shown) {
+        kit_text_hide(group, hash);
+        return;
+    }
+    u32 *text = kit_text(&r, group, hash);
+    if (!text)
+        return;
+    kit_text_place(text, DY->cue[2].x, DY->cue[2].y + dy, DY->cue[2].w);
+    text_lobby(&r, ITEMBOX, MSG_COLOR);
+    text_show((u32)text, 1);
+    text_changed(&r);
 }
 
-/* START's cue: "Camera" on the model's frame on the list (on the Armor list a little higher, SELECT's under it); "Show
-   Menu" beside the game's frame in the camera mode. */
+/* START's cue: "Camera" on the model's frame on the list (on the Armor list a little higher, L's under it); "Show Menu"
+   beside the game's frame in the camera mode. */
 static void draw_cue(u32 in_mode)
 {
     const struct fg_rect *at = !in_mode && U->mode == M_ARMOR ? DY->start_cue : FS->cue[in_mode];
@@ -1384,17 +1466,17 @@ static void draw_cue(u32 in_mode)
         text_show((u32)text, 1);
         text_changed(&r);
     }
-    draw_select_cue(!in_mode && U->mode == M_ARMOR);
+    draw_color_cue(!in_mode && U->mode == M_ARMOR);
 }
 
 /* The price row under the materials: "Cost" and the zenny, grey when the money is short as the box's materials are. */
 static void draw_price(const struct look *l)
 {
     u32 group = group_named(FS->hashes[H_BOX_GROUPS + 1 + BOX_PRICE_ROW]), hash = H_BOX_ROWS + BOX_PRICE_ROW * BOX_ROW_PANES;
-    u32 price = price_of(l);
+    u32 price = l ? price_of(l) : 0;
     if (!group)
         return;
-    if (owned(l) || !price) {
+    if (!l || owned(l) || !price) {
         gui_group_show(group, 0);
         return;
     }
@@ -1418,10 +1500,11 @@ static void draw_price(const struct look *l)
     }
 }
 
-/* The game's box: a look bought shows its frame with no rows; one to buy, its materials and its price. */
+/* The game's box: a look bought, or none under the cursor, shows its frame with no rows; one to buy, its materials and
+   its price. */
 static void draw_materials(u32 obj, const struct look *l)
 {
-    *(const struct recipe **)(obj + OBJ_RECIPE) = owned(l) ? 0 : recipe_of(l);
+    *(const struct recipe **)(obj + OBJ_RECIPE) = !l || owned(l) ? 0 : recipe_of(l);
     materials_box(obj);
     for (u32 row = BOX_ROWS; row < BOX_ALL_ROWS; row++) {
         u32 group = group_named(FS->hashes[H_BOX_GROUPS + 1 + row]);
@@ -1452,13 +1535,13 @@ static void refresh(u32 obj, int rows)
     struct look l;
     if (rows)
         draw_rows();
-    current(&l);
-    while (U->button && !button_enabled(&l, U->button))
+    int any = current(&l);
+    while (any && U->button && !button_enabled(&l, U->button))
         U->button--;
     draw_cursor();
     draw_keys();
     if (!U->from_box)
-        draw_materials(obj, &l);
+        draw_materials(obj, any ? &l : 0);
 }
 
 /* ----- the preview ----------------------------------------------------------------------------------------- */
@@ -1626,10 +1709,9 @@ ARM static u32 frame_ticks(void)
    weapon worn is never shown: the list's own looks are. */
 static void preview_row(void)
 {
-    if (U->mode != M_WEAPON)
-        return;
     struct look l;
-    current(&l);
+    if (U->mode != M_WEAPON || !current(&l))
+        return;
     U->hover = (u8)(2 * FS->preview_frames);
     preview_weapon(l.on.weapon->model);
 }
@@ -1645,10 +1727,9 @@ static void preview_hover(void)
         return;
     u32 now = u->hover + frame_ticks();
     u->hover = (u8)(now < wait ? now : wait);
-    if (now < wait)
-        return;
     struct look l;
-    current(&l);
+    if (now < wait || !current(&l))
+        return;
     preview_weapon(l.on.weapon->model);
 }
 
@@ -1801,6 +1882,8 @@ int forge_open(u32 obj, u32 mode)
     struct ui *u = U;
     struct preview *p = P;
     u->mode = mode;
+    S->on = S->armed = 0;        /* a screen opens with no search: leaving it forgot the last one */
+    S->text[0] = 0;
     u->box_cut = 0;              /* no screen is on, so the box is whole: a game that ended on one loaded it again */
     u->unlocked = unlocked_rank();
     u->owned_only = u->from_box; /* a screen opens with the owned plate off, as with every filter at All; the item box's
@@ -1831,9 +1914,10 @@ int forge_open(u32 obj, u32 mode)
     return 1;
 }
 
-/* B: everything off, back to the level the screen came from. */
+/* B: everything off, back to the level the screen came from; the search is forgotten. */
 static void forge_close(u32 obj)
 {
+    S->on = 0;
     box_cut(0);
     groups_show(0);
     forge_hide(obj);
@@ -1846,8 +1930,39 @@ static void forge_close(u32 obj)
 
 /* Everything of the screens off at once, at whatever level and in whatever mode (the item box's teardown, which the box's
    forced close runs too: layered_box.c). The game's own panels and the facility menu are the caller's. */
+/* Layered Sets' and Combined Sets' preview (layered_sets.c): the model of the real hunter's gear in `rectangle`, as
+   the armor screens' (it wears layered_preview.state); off; every frame the stick and the frame's touch buttons */
+void forge_preview_on(u32 obj, const int *rectangle)
+{
+    struct preview *p = P;
+    u32 hunter = *(u32 *)(obj + OBJ_HUNTER);
+    if (!hunter || p->active)
+        return;
+    const u8 *status = *(const u8 **)(hunter + HUNTER_STATUS);
+    p->active = 1;
+    layered_copy(p->on.record, status + ST_ARMOR, RECORD);
+    preview_start(obj, p->on.record, PREVIEW_ARMOR);
+    preview_rectangle(obj, rectangle);
+}
+
+void forge_preview_off(u32 obj)
+{
+    preview_close(obj);
+    P->pushed = 0;
+}
+
+void forge_preview_controls(u32 obj)
+{
+    preview_controls(obj);
+}
+
 void forge_shut(u32 obj)
 {
+    if (U->level == FORGE && U->sub == F_SEARCH) {
+        keyboard_close((u32)game_control);
+        U->sub = F_LIST;
+    }
+    S->on = 0;
     if (screens_open) {
         kit_group_show(dye_group(), 0, DY->priority);
         groups_show(0);
@@ -1894,7 +2009,7 @@ static void camera_mode(u32 obj)
         camera_leave(obj);
 }
 
-/* SELECT: the colour window on the list's button, or on the first target that has a look; none: nothing to dye. */
+/* L: the colour window on the list's button, or on the first target that has a look; none: nothing to dye. */
 static void dye_open(u32 obj)
 {
     struct dye_window *w = &U->dye;
@@ -2150,7 +2265,8 @@ static void move_button(int step)
 {
     struct look l;
     int button = U->button;
-    current(&l);
+    if (!current(&l))
+        return;
     for (button += step; button >= 0 && button < mode_of()->buttons; button += step) {
         if (button_enabled(&l, button)) {
             U->button = button;
@@ -2169,6 +2285,8 @@ static void row_sideways(u32 obj, u32 dirs)
         return;
     }
     u32 rows = mode_of()->rows, index = U->index;   /* a page */
+    if (!U->total)
+        return;
     if (step > 0)
         index = index + rows < U->total ? index + rows : U->total - 1u;
     else
@@ -2180,7 +2298,10 @@ static void row_sideways(u32 obj, u32 dirs)
 static void row_a(u32 obj)
 {
     struct look l;
-    current(&l);
+    if (!current(&l)) {
+        play(SOUND_ERROR);       /* a search that found nothing */
+        return;
+    }
     preview_row();               /* a weapon: the row's look on the model now, not after the wait */
     if (worn(&l, U->button)) {
         wear(&l, U->button, 0);
@@ -2275,6 +2396,214 @@ static void owned_toggle(u32 obj)
     list_changed(obj, SOUND_PAGE);
 }
 
+/* ----- the search (SELECT) ---------------------------------------------------------------------------------------
+
+   . SELECT opens the game's keyboard on the query; its words are looked
+   for (layered_search.h) in each row's name and in the texts of its terms in the index (search_index.py): the weapons
+   that wear its model, its monster, its materials. The rows any word was found in are listed, more words first, then
+   fewer typos, then the field (name, weapons, monster, materials), then the list's order. Every text is the game's
+   own, in the player's language, compared where it is: each term of the index once per search. */
+
+#define ITEM_NAMES 4             /* itemName among the common files */
+#define MONSTER_NAMES 6          /* emName */
+#define KEYBOARD_NAME 1          /* FUN_002b5788's type and flag as the equipment sets and the jukebox open it */
+#define KEYBOARD_FLAG 1
+#define SOUND_KEYBOARD 6
+#define M_KEYBOARD 0x2FBC        /* the keyboard's manager (the game control): its keyboard, */
+#define K_STATE 0x524            /* whose state FUN_002b58e8 reads once it ends: 0 accepted (here, a blank text), 1
+                                    cancelled */
+#define PAD_GAME_HELD 0x30C      /* u16: the game layout's buttons held */
+#define WEAPON_ID ((1u << WEAPON_SHIFT) - 1)
+
+/* The answer of a message of a message file's table (search_text); none past the file. */
+static u32 message_answer(void *file, u32 message)
+{
+    const u32 *string = file ? message_string(file, message) : 0;
+    return string && string[0] ? search_text(&S->query, (const u16 *)string[0], string[2]) : SEARCH_MISSED;
+}
+
+/* The answer of the row's own name, the message draw_name shows. */
+static u32 name_answer(const struct look *l)
+{
+    if (U->mode == M_WEAPON) {
+        u32 name = l->on.weapon->name;
+        if (name & CUSTOM_NAME)
+            return message_answer(lobby_files[MAKESHOP], name & ~CUSTOM_NAME);
+        return message_answer(common_files[WEAPON_NAMES + class_of()], name);
+    }
+    return message_answer(lobby_files[MAKESHOP], U->mode == M_ARMOR ? l->on.set->message : l->on.row->message);
+}
+
+/* The answer of the index's term `index` (its word `word`), compared once a search. */
+static u32 term_answer(u32 index, u32 word)
+{
+    u32 *known = &S->terms.known[index >> 5], bit = 1u << (index & 31);
+    if (!(*known & bit)) {
+        u32 kind = word >> TERM_SHIFT, number = word & TERM_NUMBER;
+        u32 file = kind == TERM_ITEM ? ITEM_NAMES : kind == TERM_MONSTER ? MONSTER_NAMES
+                 : WEAPON_NAMES + (number >> WEAPON_SHIFT);
+        S->terms.answer[index] = (u16)message_answer(common_files[file], kind == TERM_WEAPON ? number & WEAPON_ID : number);
+        *known |= bit;
+    }
+    return S->terms.answer[index];
+}
+
+/* The row's key among the results (search_row_key): its name, then its terms, each word from its best field. */
+static u32 row_key(const struct look *l, u32 position, const struct search_list *list)
+{
+    const struct search_index *x = SX;
+    struct search_row row;
+    search_row_start(&row);
+    search_row_add(&row, name_answer(l), SEARCH_NAME);
+    u32 words = (1u << 2 * S->words) - 1;
+    if (row.best & words && position < list->rows) {      /* a word the name lacks, or has with a typo */
+        const u16 *terms = (const u16 *)(layered_rules + x->term_at);
+        const u16 *t = (const u16 *)(layered_rules + x->pool_at) + ((const u16 *)(layered_rules + list->row_at))[position];
+        for (; *t != TERMS_END && *t < x->count && row.best & words; t++) {   /* until every word is exact */
+            u32 word = terms[*t], kind = word >> TERM_SHIFT;
+            search_row_add(&row, term_answer(*t, word), kind == TERM_WEAPON ? SEARCH_WEAPONS
+                                                        : kind == TERM_MONSTER ? SEARCH_MONSTER : SEARCH_MATERIALS);
+        }
+    }
+    return search_row_key(&row, S->words);
+}
+
+/* The rows of the screen's list the query finds, as `found` (a bucket sort by key: stable, so the list's order on a
+   tie). Only rows the screen lists count (look_shown: the owned plate as it is). */
+static void search_run(void)
+{
+    const struct search_index *x = SX;
+    const struct search_list *list = &x->lists[U->mode == M_ARMOR ? 0 : U->mode == M_WEAPON ? 1 + class_of()
+                                                : SEARCH_LIST_FELYNE];
+    u32 total = rows_total(), female = hunter_female(), sum = 0;
+    const u16 *order = list_order();
+    struct search_state *s = S;
+    s->on = 1;
+    s->words = (u8)search_prepare(&s->query, s->text, SEARCH_CHARS, x->typos);
+    for (u32 i = 0; i < SEARCH_TERMS / 32; i++)
+        s->terms.known[i] = 0;
+    for (u32 key = 0; key < SEARCH_KEYS; key++)
+        s->starts[key] = 0;
+    if (total > SEARCH_ROWS)
+        total = SEARCH_ROWS;
+    for (u32 i = 0; i < total; i++) {
+        u32 key = SEARCH_NO_KEY;
+        struct look l;
+        if (s->words && on_screen(order[i])) {
+            look_at(order[i], &l);
+            if (look_shown(&l, female))
+                key = row_key(&l, order[i] & ORDER_POSITION, list);
+        }
+        s->keys[i] = (u8)key;
+        if (key != SEARCH_NO_KEY)
+            s->starts[key]++;
+    }
+    for (u32 key = 0; key < SEARCH_KEYS; key++) {
+        u32 n = s->starts[key];
+        s->starts[key] = (u16)sum;
+        sum += n;
+    }
+    s->count = (u16)sum;
+    for (u32 i = 0; i < total; i++)
+        if (s->keys[i] != SEARCH_NO_KEY)
+            s->found[s->starts[s->keys[i]]++] = order[i];
+}
+
+/* A search lists from its start, or the whole list again: the filters at All, the owned plate off (on at the item box,
+   whose lists are what is bought), the cursor on the first row. */
+static void search_show(u32 obj, u32 sound)
+{
+    struct ui *u = U;
+    u->rank = RANK_ALL;
+    u->game = GAME_ALL;
+    u->owned_only = u->from_box;
+    u->focus = FOCUS_ROW;
+    if (S->on)
+        search_run();
+    u->grey = grey_mask();
+    draw_owned();
+    list_changed(obj, sound);
+}
+
+/* SELECT held, or the keyboard accepted blank: the whole list again. */
+static void search_clear(u32 obj)
+{
+    S->on = 0;
+    S->text[0] = 0;
+    search_show(obj, SOUND_CANCEL);
+}
+
+/* SELECT let go: the game's keyboard, on the query. */
+static void search_type(void)
+{
+    if (!keyboard_open((u32)game_control, KEYBOARD_NAME, SEARCH_CHARS, KEYBOARD_FLAG)) {
+        play(SOUND_ERROR);
+        return;
+    }
+    play(SOUND_KEYBOARD);
+    keyboard_start((u32)game_control, 0, S->text);
+    U->sub = F_SEARCH;
+}
+
+/* Did the keyboard end on a blank text accepted (FUN_002b58e8's -1 is that or a cancel)? A keyboard of the system's
+   (system_keyboard.c) leaves the game's open: a cancel. */
+static int keyboard_blank(void)
+{
+    u32 keyboard = *(const u32 *)(game_control + M_KEYBOARD);
+    return keyboard && *(const u32 *)(keyboard + K_STATE) == 0;
+}
+
+/* F_SEARCH, every frame: a text searches, a blank text clears the search, a cancel leaves it as it was. */
+static void search_typing(u32 obj)
+{
+    int result = keyboard_poll((u32)game_control);
+    if (!result)
+        return;
+    U->sub = F_LIST;
+    if (result > 0) {
+        keyboard_copy((u32)game_control, S->text, keyboard_text((u32)game_control), SEARCH_CHARS, SEARCH_CHARS);
+        S->text[SEARCH_CHARS] = 0;
+        S->on = 1;
+        search_show(obj, SOUND_DECIDE);
+    } else if (keyboard_blank()) {
+        search_clear(obj);
+    }
+}
+
+/* SELECT (the kick's button in a town, select_kick.c): let go before the curated hold it types a query; held that long
+   it clears the search. While it is down no other key counts (with the game's option START at Kick, it is a START
+   too). Returns whether SELECT took the frame. */
+static int select_keys(u32 obj)
+{
+    struct search_state *s = S;
+    u32 down = *(const u16 *)(pad_control + PAD_GAME_HELD) & GAME_KICK, was = s->down;
+    s->down = (u8)(down != 0);
+    if (down && !was) {
+        s->armed = 1;
+        s->done = 0;
+        s->held = 0;
+        return 1;
+    }
+    if (!s->armed)
+        return 0;
+    if (down) {
+        if (!s->done) {
+            u32 now = s->held + frame_ticks();
+            s->held = (u16)(now < HELD_MAX ? now : HELD_MAX);
+            if (s->held >= 2u * SX->hold) {
+                s->done = 1;
+                if (s->on)
+                    search_clear(obj);
+            }
+        }
+        return 1;
+    }
+    s->armed = 0;
+    if (!s->done)
+        search_type();
+    return 1;
+}
+
 /* Not inlined: forge_update would outgrow Thumb's b. */
 static __attribute__((noinline)) void list_keys(u32 obj)
 {
@@ -2287,15 +2616,18 @@ static __attribute__((noinline)) void list_keys(u32 obj)
     }
     if (pad_word(PAD_RAW_HELD) & RAW_ZL)
         return;                  /* ZL down: its copy of L or of the D-pad is not a key here */
+    if (select_keys(obj))
+        return;                  /* SELECT (before START: with the game's option START at Kick, Select is one too) */
     if (facility_pressed(obj, BUTTON_B)) {
         play(SOUND_CANCEL);
         forge_close(obj);
-    } else if (u->mode == M_ARMOR && *(const u16 *)(pad_control + PAD_GAME_PRESSED) & GAME_KICK) {
-        dye_open(obj);       /* Select (before START: with the game's option START at Kick, Select is one too) */
     } else if (facility_pressed(obj, BUTTON_START)) {
         camera_enter(obj);
-    } else if (facility_pressed(obj, BUTTON_L | BUTTON_R)) {
-        change_filter(obj, 0, facility_pressed(obj, BUTTON_R) ? 1 : -1, 1, SOUND_PAGE);
+    } else if (facility_pressed(obj, BUTTON_L)) {
+        if (u->mode == M_ARMOR)
+            dye_open(obj);       /* the colour window: the Armor screens' alone */
+    } else if (facility_pressed(obj, BUTTON_R)) {
+        change_filter(obj, 0, 1, 1, SOUND_PAGE);    /* the rank, round */
     } else if (facility_pressed(obj, BUTTON_X)) {
         change_filter(obj, 1, 1, 1, SOUND_PAGE);
     } else if (u->focus != FOCUS_ROW) {
@@ -2331,10 +2663,13 @@ static __attribute__((noinline)) void list_keys(u32 obj)
         row_a(obj);
     } else if (u->mode != M_WEAPON && facility_pressed(obj, BUTTON_Y)) {   /* weapons: the model follows the cursor */
         struct look l;
-        current(&l);
-        try_on(&l);
-        play(SOUND_DECIDE);
-        draw_rows();
+        if (current(&l)) {
+            try_on(&l);
+            play(SOUND_DECIDE);
+            draw_rows();
+        } else {
+            play(SOUND_ERROR);
+        }
     }
 }
 
@@ -2359,6 +2694,9 @@ void forge_update(u32 obj)
         camera_mode(obj);
     } else if (sub == F_DYE) {
         dye_mode(obj);
+    } else if (sub == F_SEARCH) {
+        preview_update(obj);     /* the model goes on loading behind the keyboard */
+        search_typing(obj);
     } else {
         facility_help(1, MAKESHOP, help_message());
         preview_hover();

@@ -18,6 +18,12 @@ file `hfoption`, which turns some of the mod's
 #define LAUNCHER_OFF_EXCHANGE 0x08u     /* files.py LAUNCHER_OFF_EXCHANGE: the Rare Materials Exchange */
 #define LAUNCHER_OFF_XX_SONGS 0x10u     /* files.py LAUNCHER_OFF_XX_SONGS: MH XX's songs in the Jukebox */
 #define LAUNCHER_OFF_QOL 0x20u          /* files.py LAUNCHER_OFF_QOL: the quality-of-life module */
+#define LAUNCHER_OFF_CARAVAN 0x40u      /* files.py LAUNCHER_OFF_CARAVAN: reserved, ignored (the Caravan's quests no longer
+                                           have a switch: Seamless Co-op's row and the Caravan's own decide); in a Mod Settings
+                                           entry's launcher byte the same bit is ENTRY_HIDDEN */
+#define ENTRY_HIDDEN 0x40u              /* mod_entry.launcher: the row is off the page while the option
+                                           mod_options_data.hide_by is On (mod_options.c mod_row_hidden) */
+#define LAUNCHER_OFF_SCENE_SKIP 0x80u   /* files.py LAUNCHER_OFF_SCENE_SKIP: Scene Skip */
 /* The on-bits (the file's last word): options that start off */
 #define LAUNCHER_ON_SKIP_INTRO 0x01u    /* files.py LAUNCHER_ON_SKIP_INTRO: the intro skip */
 

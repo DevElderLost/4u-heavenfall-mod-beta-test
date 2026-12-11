@@ -75,8 +75,8 @@ def supports_damage_multipliers(code: bytes) -> bool:
 
 def multipliers_data(options: Mapping[str, int]) -> bytes:
     """The block `damage_multipliers_data` (struct damage_multipliers_data): each row's option, NO_OPTION without
-    one."""
-    return struct.pack("<2B2x", *(options.get(key, NO_OPTION) for key in CHEATS))
+    one, then 1 when the dealt row is hooked (a class that keeps parts reads it before it calls `damage_dealt_kept`)."""
+    return struct.pack("<2BBx", *(options.get(key, NO_OPTION) for key in CHEATS), int(DEALT in options))
 
 
 def patch_damage_multipliers(code: bytes, option_ids: Mapping[str, int], layout: Layout | None = None) -> bytes:

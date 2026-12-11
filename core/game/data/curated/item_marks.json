@@ -1,5 +1,5 @@
 {
-  "description": "Item marks (core/interface/item_marks/): a gold star on the icon of a consumable that is the direct upgrade of another with the same icon and colour, everywhere; and a pulsing gold halo with three twinkling stars behind and around a rare material on the quest rewards screen only. Mod Settings > Interface, the page's only, both on by default. Items by their English names (the game's, the ported monsters' and XX's new items: every id of a name).",
+  "description": "Item marks (core/interface/item_marks/): a gold star on the icon of a consumable that is the direct upgrade of another with the same icon and colour, everywhere; and a pulsing gold halo with three twinkling stars behind and around a rare material on the quest rewards screen only; and the same glow, always on, on the icon of a keepsake (the Dalamadur Heart) wherever it is shown. Mod Settings > Interface, the page's only, both on by default. Items by their English names (the game's, the ported monsters' and XX's new items: every id of a name).",
   "rare": {"value": [
     "Wyvern Gem", "Bird Wyvern Gem", "Lrg Wyvern Gem", "Fey Wyvern Gem", "Zenith Wyvern Gem", "Zenith Wyvern Gem L", "Lrg Elder Dragon Gem",
     "Rathian Ruby", "Rathalos Ruby", "Zinogre Jasper", "Zinogre Skymerald", "S.Zinogre Umbrage", "S.Zinogre Skymerald", "Brach Gem",
@@ -12,7 +12,7 @@
     "Rajang Heart", "Monoblos Heart", "Contrary Scale", "Heart-stopping Beak", "Seregios Dissenter", "Tigrex Maw",
     "Mizutsune Plate", "Mizutsune Water Orb", "Mizutsune Pallium", "Glavenus Plate", "Glavenus Fire Orb", "Glavenus Pallium",
     "Astalos Plate", "Astalos Electrogem", "Astalos Mantle", "Red Dragon Mindstone", "Ruby Dragon Mindstone", "Azure Dragongem",
-    "Alatreon Plate"
+    "Alatreon Plate", "Dalamadur Heart"
   ], "description": "The rare materials that shine on the quest rewards screen: gems and the like (Wyvern Tears, marrows, pearls, gold, horns and eyes are not rare)."},
   "upgrades": {"value": [
     {"item": "Mega Potion", "base": "Potion", "level": 1},
@@ -47,6 +47,8 @@
     {"item": "Crag S Lv3", "base": "Crag S Lv2", "level": 2},
     {"item": "Clust S Lv3", "base": "Clust S Lv2", "level": 2}
   ], "description": "Each upgrade, the item it improves (same icon shape and colour: checked against the game's item table) and its stars: 1, or 2 for an upgrade of an upgrade. Mega Pickaxe and Mega Bug Net are left out: their colour already tells them apart."},
+  "keepsakes": {"value": ["Dalamadur Heart"], "description": "The keepsakes: items whose icon always glows, wherever it is shown and whatever Mod Settings' Item Icons rows say (a pulsing halo over the icon with three twinkles around it; on the rewards screen the rare rewards' glow under it). The Dalamadur Heart (Ultimate Move, core/gameplay/ultimate/heart.py) is in the rare list too."},
+  "keepsake_alpha": {"value": [0.12, 0.38], "description": "The keepsake's halo's opacity at the low and the high of its pulse (a sine over one cycle); lower than halo_alpha, since the halo lies over the icon here and under it on the rewards screen."},
   "star_size": {"value": {"16": 7, "24": 9}, "description": "The upgrade star's side in pixels on a 16-px and on a 24-px icon (both scale with the icon)."},
   "star_inset": {"value": 0, "description": "The gap in pixels between the icon's top-left corner and its stars' box, on both axes: the stars stay inside the icon's square (checked with back_shift and back_lift for both icon sizes)."},
   "back_shift": {"value": 0.28, "description": "Two stars: the back one's shift to the right, times the star's side, rounded to a pixel."},

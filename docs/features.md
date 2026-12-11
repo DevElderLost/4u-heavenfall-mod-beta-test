@@ -24,7 +24,7 @@
 - Select kicks, and only Start opens the menu.
 - If you set the game's own **START** option to **Kick** (Options, page 2), they swap in quests: Start kicks, and Select opens and closes the menu.
 - Each character can turn it off in the game: START, third page, Mod Settings, QoL, Kick (SELECT): No. With the game's START option at Menu, Select then opens the menu as in the original game; with Kick nothing changes.
-- It belongs to the **Single screen** tab of the **Options** page: with that module off, Select works as in the original game (Layered Gear's color window still opens with SELECT).
+- It belongs to the **Single screen** tab of the **Options** page: with that module off, Select works as in the original game (Layered Gear's search still opens with SELECT).
 
 **Skipping the death camera**
 
@@ -35,8 +35,16 @@
 
 - Start does what the touch screen's Skip button does: it skips a monster's intro scene (Fatalis, Dalamadur and the others the game lets you skip).
 - The scene's music stops with it, so the fight starts with its own music.
-- Story scenes cannot be skipped, as in the original game.
-- You can turn it off in the game: START, third page, Mod Settings.
+- Story scenes are skipped by Scene Skip, below.
+- You can turn it off in the game: START, third page, Mod Settings. While Seamless Co-op is on, the row is hidden and Start always skips; your choice comes back when Seamless Co-op is off.
+
+**Scene Skip**
+
+- While a scene plays (story, town, Gathering Hall, arriving somewhere new), hold A to watch it four times faster; let go and it plays normally again.
+- Press Start to skip the scene: it plays thirty times faster until it ends, so everything it does still happens, in order.
+- A short press of A still moves the text on.
+- It never works in a multiplayer room, local or online.
+- You can turn it off on the **Options** page or in the game: START, third page, Mod Settings, QoL, Scene Skip.
 
 **Skipping the prologue**
 
@@ -115,6 +123,15 @@
 - In the game: START, third page, Mod Settings, Interface, Menus, Item Icons: Show Upgrade Stars and Rare Rewards (both on by
   default), and Star Color (Yellow by default, or White).
 
+**Key quest stars**
+
+- In the quest list of the Caravan and the Gathering Hall, a quest not yet cleared shows a star at the end of its row:
+  - **red**: a key quest, one the story's urgent quest cannot be reached without;
+  - **green**: a quest whose clearing opens more quests, among them the quests of which the story asks only one or
+    two of a few.
+- A request's speech bubble sits right beside the star, so both stay visible.
+- The star is the game's own picture, so HD texture packs show it sharp too. Always on.
+
 **Honing glow**
 
 - A weapon Honed at the Smithy (Attack, Defense or Life) keeps its bonus but no longer glows.
@@ -174,7 +191,7 @@
 
 **Layered Gear and the Wyporium**
 
-- The Smithy has a new line, Layered Gear: each look of an armor, weapon or Felyne set is bought once with materials and money, and worn over what you wear without changing it. Armor looks show their own colors; on the armor screen, SELECT opens a free color window: choose the whole set or one piece, then a color. Relics (Guild Quest gear) have their own Relics line, below Felyne, priced like their monster's gear; looks you don't own show darker icons. A switch above the rank row (ZL, or up from the rank row, then A) lists only the looks you own.
+- The Smithy has a new line, Layered Gear: each look of an armor, weapon or Felyne set is bought once with materials and money, and worn over what you wear without changing it. Armor looks show their own colors; on the armor screen, L opens a free color window: choose the whole set or one piece, then a color. SELECT searches the list with the game's keyboard, by the look's name, its monster or its materials, forgiving small typos; hold SELECT to clear the search. Relics (Guild Quest gear) have their own Relics line, below Felyne, priced like their monster's gear; looks you don't own show darker icons. A switch above the rank row (ZL, or up from the rank row, then A) lists only the looks you own.
 - The Wyporium has a new line, Rare Materials Exchange: hand over common items of the monsters that drop a rare material until you have given enough, and it goes to your Item Box.
 - With Monster Hunter XX's game (optional), Layered Gear also offers the looks of its weapons and armor, and the Wyporium trades the new rare materials those looks cost. Its Felyne costumes with no head piece (Happy, Navirou and others) show the costume's own head over any head look; a Felyne weapon that changes when drawn always shows its drawn form.
 - In multiplayer, the other players with this mod see your Layered Gear and your Felyne's, and you see theirs. A player who lacks one of your looks (without Monster Hunter XX's game, say) or plays without the mod sees your real gear; everyone can still play together.
@@ -188,16 +205,32 @@
 **Solo HP (beta)**
 
 - Turn it on in Mod Settings, the **Gameplay** group (START, third page); it is off at first and kept for each character. When you hunt alone, outside a multiplayer room (local or online), monsters in every quest but the Caravan's and the Expeditions get the health meant for one hunter in every rank (Gogmazios, Dalamadur and Shah Dalamadur a little less still). Their parts (staggers, breaks and tail cuts) follow that health and they get angry after the same share of it, and they hit softer in High and G rank. In a multiplayer room the game's own values stay.
+- Whatever this row says, a Caravan quest started from a Gathering Hall counter gives its large monsters twice the Caravan quest's health (and parts, with the anger to match) for any number of hunters, so every hunter of the room sees the same health.
 
 **Urgent Co-op Clear**
 
 - In the original game an urgent quest counts as cleared only for the hunter who posted it. With this row of Mod Settings' **Gameplay** group (on at first, kept for each character), an urgent quest you join in another hunter's room and win counts for you too. Only your own save changes; the other players need nothing.
+
+**Seamless Co-op**
+
+- Playing together, the hunters who have the mod see each other, with their Felynes, outside the Gathering Hall too: in Val Habar, the villages and Dundorma, whenever they stand in the same place. Inside a house nobody else is shown, as in the original game. A hunter without the mod sees nothing new, and the hunters with it don't see that hunter outside the Hall.
+- Going to Sunsnug Isle, or to Dundorma for the first time, no longer ends the session. Dundorma's first visit plays as it does offline: the welcome, the Caravan setting up and the Commander's plans.
+- In a Caravan quest played together, a village story cutscene plays for everyone at once. When a hunter who has not seen it reaches its monster's area, every hunter is brought there; until then the monster stays hidden, and a hunter who has seen it is told why. A hunter who has not seen it watches with their own hunter; one who has seen it watches with the hunter who found it. While the game waits for late hunters (up to 30 seconds, then a late hunter watches it alone on arrival) the screen stays black and a banner says who is missing and why. Start skips it only when everyone watching presses it. If a hunter's game cannot share story scenes, everyone is told and each sees them alone.
+- It is a row of Mod Settings' **Gameplay** group (on at first, kept for each character): Seamless Co-op. Off, everything is as in the original game.
+
+**Caravan quests in the Gathering Hall** (the idea and the game's structures from khorne-hub's 4u-native)
+
+- At the Gathering Hall's Low and High Rank quest counters, while the rank cards are shown, R turns the counter into the Caravan's counter of the same rank: the Low Rank counter shows the Caravan's 1-6 star cards, the High Rank counter its 7-10 star cards, each opened by the Caravan's own progress. Once the Caravan's High Rank is reached, X (or the touch screen's tab) switches between the Caravan's Low and High Rank cards at either counter, as at the Caravan's own counter, so Caravan High Rank quests can be posted from the Low Rank counter too. R again goes back. A panel at the bottom right corner of the board, beside the bottom row of cards, shows R and the name of the other quests; on the touch screen, while the Caravan's Low and High Rank tab is in that corner, R stands alone beside the game's X hint at the top of the board instead. The G Rank counter keeps the Hall's quests.
+- A Caravan quest posted there can be joined and played together by the hunters in the Hall who have the feature on. In the Hall, its ticket over each hunter's head and its sheet's numbered tab on the Quest Board have their lower half orange. Hunters without the feature, or with it off, see nothing of it: no sheet on the Quest Board, no sound and no ticket over the poster's head; they only see the group leave the Hall and come back.
+- It is on the **Options** page (the **Other / QoL** tab), off at first, and each character can turn it off in the game: START, third page, Mod Settings, **Gameplay**, Caravan in the Hall.
 
 **Built-in cheats**
 
 - Choose them on the **Options** page, and change them during play, for each character: START, third page, Mod Settings.
 - 3D, glow and distant blur are off by default for a sharper image.
 - Other available cheats are disabled by default: a fixed frame rate (every 5 from 30 to 60 FPS, emulator only), adjustable camera field of view, longer wait times when joining online rooms, and weapons' true attack in menus. The field of view, the online rooms fix and the true attack work on a real 3DS too.
+- **Eat and Drink Faster** (Mod Settings, the **Cheats** group, off at first): potions, drinks and meat take as little time as with the Speed Eating skill, without having it; its **Faster Still** value makes drinks faster again. Only your own hunter.
+- **Map Always On** (Mod Settings, the **Cheats** group, **Quest** list, off at first): the minimap and the touch screen's map show the whole stage, as with the Map item, without carrying it.
 - **⚠️ EXPERIMENTAL, expect problems:** turn on **Allow other aspect ratios** and the game and its menus can fit screens from 4:3 to 32:9. It is disabled by default, and menus, prompts or backgrounds may be out of place or stretched. Your emulator must show the picture in that shape (in Azahar: Single Screen with Stretch). You can also change it during play: START, third page, Mod Settings. Please report any problem you see.
 
 The full list of changes can be found in the **[changelog](../CHANGELOG.md)**.

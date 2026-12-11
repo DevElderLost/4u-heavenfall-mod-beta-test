@@ -11,7 +11,7 @@
 
 ## Steps
 
-1. **Download the program.** Download `HeavenfallBeta-windows.zip` from the [latest release](https://github.com/popzol/4u-heavenfall-mod-beta/releases/latest) and extract it anywhere (for example, on your Desktop).
+1. **Download the program.** Download `HeavenfallBeta-Installer-windows.zip` from the [latest release](https://github.com/popzol/4u-heavenfall-mod-beta/releases/latest) and extract it anywhere (for example, on your Desktop).
 2. **Open it.** Double-click `HeavenfallBeta.exe`. The program is not digitally signed, so Windows may show "Windows protected your PC": if you downloaded it from the official repository, click **More info**, then **Run anyway**. It picks English or Spanish from your system language; you can change it at the bottom of the left panel.
 3. **Select your game file.** The **Install** page looks for your game in your emulator's game folders, Downloads, Desktop and Documents. If it can't find it, click **Choose…**. With Monster Hunter 4G, the **Game language** row below it picks English (Klark231's translation) or Japanese. If you have Monster Hunter XX's file, choose it in the row below; it is optional.
 4. **Check the destination.** The program finds your Azahar or Citra. If it can't, click **Choose folder…** and select your emulator's folder (in Azahar, **File > Open Azahar Folder > User Folder** opens it).

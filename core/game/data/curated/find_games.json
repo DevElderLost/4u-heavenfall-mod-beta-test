@@ -16,6 +16,10 @@
   "value": 104857600,
   "description": "Files smaller than this are not opened (a game file is far bigger: the smaller .cia and .app files of other games are skipped, which spares reads on a cold disk)."
  },
+ "update_min_bytes": {
+  "value": 20971520,
+  "description": "The floor of a search that also looks for the American update (the PC port's installer): the update is a few tens of MB, smaller than a game, so a game file is still only one of at least min_bytes."
+ },
  "max_files": {
   "value": 300,
   "description": "Game files (by extension) whose header is read in one search; the search stops there."

@@ -1,7 +1,7 @@
 /* HUD Layout: the size and place of some of the quest HUD's elements, chosen by the
  * player in the START menu's Mod Settings and kept per hunter in the card file's tail. Shared by its units
  * (hud_elements.c, hud_editor.c: units of the block mod_settings_code) and the features that draw an element
- * (horn_songs.c, which only calls the functions at the end). */
+ * (horn_songs.c, gameplay/ultimate/ring.c, which only call the functions at the end). */
 
 #ifndef HUD_ELEMENTS_H
 #define HUD_ELEMENTS_H
@@ -9,6 +9,7 @@
 #define HUD_ELEMENTS 8              /* hud_elements.py ELEMENTS: room for this many elements */
 #define HUD_MINIMAP 0               /* hud_elements.py ELEMENT_IDS */
 #define HUD_HORN 1
+#define HUD_ULTIMATE 2             /* the Ultimate Move's ring (gameplay/ultimate/ring.c) */
 #define HUD_SIZES 16                /* hud_elements.py MAX_SIZES */
 #define HUD_NONE 0xFF               /* hud_editing: no element */
 #define HUD_MAP_WRAPPERS 8          /* hud_elements.py MAP_WRAPPERS: the map layouts' wrapper nulls, one per root group
