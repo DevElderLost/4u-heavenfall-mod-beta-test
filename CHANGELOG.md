@@ -15,7 +15,8 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - With Seamless Co-op on, Start always skips monster intros; its Mod Settings row returns when it is off.
 - Online in a village, the quest girl's counter has a Quest Board card to join other hunters' quests.
 - Online, a Caravan quest taken at a village's counter is posted for the others to join.
-- Online, Post as Quest in the Everwood's map window lets others join your expedition and depart with you.
+- Caravan weapon training quests can be played together; every hunter wears the training's equipment.
+- Online, Post as Quest in the Everwood's map window lets others join your expedition and hunt it together.
 - The Hall's Low and High Rank counters can show your unlocked Caravan quests with R; X switches ranks.
 - A Caravan quest taken or posted in the Hall shows a half-orange ticket and Quest Board tab.
 - Players without Seamless Co-op or Caravan in the Hall never see a posted Caravan quest's sheet, sound or ticket.
@@ -44,7 +45,7 @@ What Heavenfall Beta gives you. The program's own changes are under "The program
 - Cheats can make the minimap and touch-screen map show the whole area without carrying a Map.
 - Mod Settings' frame rate starts at No Change; on PC and Android the port's own limit sets it.
 
-### PC
+### The PC version (PC only)
 - A Windows version, MH4UHeavenfallPC, plays Heavenfall Beta with no emulator; the installer downloads and sets it up.
 - The PC version plays the European or the American game with its 1.1 update; switching moves your save.
 - At each start the PC version updates itself and Heavenfall, then prepares the game's code by itself.

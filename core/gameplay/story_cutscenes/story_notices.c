@@ -9,11 +9,15 @@ It only reads the story block's view (story_cutscenes.h, the
  *     started without us, or plays here alone), on every console, one on its way to the area included: the game's
  *     message box would wait for the end of the event the area starts, or freeze half in through the move's area load;
  *     while the cutscene shows here, on a console whose START skips it, once a member who watches it with us asked to
- *     skip, the vote's count (none on a console that watches it apart: START alone skips there);
+ *     skip, the vote's count (none on a console that watches it apart: START alone skips there), for the data's few
+ *     seconds, once in a cutscene, from its first appearance: it never stays or comes back (not for a new count either),
+ *     so it puts no pressure on anyone, and START skips as before while it is hidden (the story block's);
  *   - lines in the game's message box (story_notices_fill.c shows them): on a console whose save has seen the scene,
  *     each time its hunter reaches the area while the monster is kept hidden, when it comes out (in the area, where the
  *     block moves no hunter); and once a quest, when a member's game cannot share story scenes (set at the load, while
  *     the block moves no hunter).
+ * The game's box holds an entry for 2 seconds whatever its length; our two-line notices are held for the data's time:
+ * the frame keeps the entry's timer up while the entry shows (hold_box).
  * A line of the banner shows for the data's time, counted by the game's frame time (main object + 0x5C, in 60ths of a
  * second) while the banner shows it and no area loads here, so as long at 30 or 60 frames a second.
  * Every text is the data's, in the player's language (game control + 0x11), with the members' names (their hunters'
@@ -51,6 +55,7 @@ int message_append(u32 kind, u32 message, u32 a0, u32 a1, u32 a2, u32 a3);
 #define W(p, off) (*(volatile u32 *)((p) + (off)))
 #define F(p, off) (*(volatile float *)((p) + (off)))
 #define B(p, off) (*(volatile u8 *)((p) + (off)))
+#define H(p, off) (*(volatile u16 *)((p) + (off)))
 
 #define SHOWN 0x400                 /* group + 0x44: drawn */
 #define CACHED 0x100                /* group + 0x44: its vertices are kept between frames */
@@ -67,6 +72,16 @@ int message_append(u32 kind, u32 message, u32 a0, u32 a1, u32 a2, u32 a3);
 #define MENU_FILE 3                 /* FUN_005a9164's common file 3, Menu, */
 #define SLOT_ALONE 24               /* its message 24: slot 0 alone, in every language (caravan_hall/layout.py) */
 #define BOX_KIND 0                  /* a box entry of kind 0: its filler is FUN_00b9e3cc's site */
+#define ENTRY_USED 0x00             /* a message box entry (FUN_00b8c0f8's, 0x94 bytes; FUN_00b80684 runs it): 0 when its
+                                       place is free, */
+#define ENTRY_STAGE 0x04            /* its stage (0 starts, 1 slides in, 2 shows, 3 slides out), */
+#define ENTRY_TIMER 0x08            /* the time it still shows at stage 2 (a float in 60ths of a second, 120.0 when it
+                                       starts; the box takes the frame's time off it and leaves at 0, or at 30.0 when
+                                       another entry waits), */
+#define ENTRY_KIND 0x34             /* its kind, */
+#define ENTRY_MESSAGE 0x36          /* its message */
+#define STAGE_SHOWS 2
+#define BOX_TAIL 30.0f              /* the box's own tail of an entry's timer: the time we keep up is on top of it */
 #define NODE_DATA 0x08              /* a pane's node: its data, */
 #define NODE_DIRTY 0x0C             /* its redraw entry (+ DIRTY_MARK: 3 redraws it), */
 #define DIRTY_MARK 0x12
@@ -329,8 +344,12 @@ static u32 box_line(struct notices_state *s, const u16 *line)
    entry. A place is taken only then, so a refused entry never overwrites one still waiting */
 static int box(struct notices_state *s, const u16 *first, const u16 *second)
 {
-    if (message_queue(0, BOX_KIND, NOTICE_MESSAGE, s->box_next & (BOX_LINES - 1), 0, 0, 0) == 0)
+    u8 *entry = message_queue(0, BOX_KIND, NOTICE_MESSAGE, s->box_next & (BOX_LINES - 1), 0, 0, 0);
+
+    if (entry == 0)
         return 0;
+    s->entry = (u32)entry;
+    s->box_held = 0;
     box_line(s, first);
     if (second != 0 && second[0] != 0)
         message_append(BOX_KIND, NOTICE_MESSAGE, box_line(s, second), 0, 0, 0);
@@ -359,6 +378,58 @@ static u32 frame_time(void)
     if (t > FRAME_TIME_30)
         t = FRAME_TIME_30;
     return (u32)(t * (float)LINE_TIME_UNIT);
+}
+
+/* The game's box holds an entry for 120 sixtieths of a second, 2 seconds whatever its length: our two long lines could
+   not be read (B598). While our last entry shows (stage 2) its timer is kept at the time we still hold it plus the
+   box's own tail, so it leaves after `box_time`; once the time is out the timer is left to the box. An entry that is
+   gone, its place free or taken by another message, is no longer watched */
+static void hold_box(struct notices_state *s)
+{
+    u32 entry = s->entry, t;
+
+    if (entry == 0)
+        return;
+    if (B(entry, ENTRY_USED) == 0 || H(entry, ENTRY_KIND) != BOX_KIND || H(entry, ENTRY_MESSAGE) != NOTICE_MESSAGE ||
+        B(entry, ENTRY_STAGE) > STAGE_SHOWS) {
+        s->entry = 0;
+        return;
+    }
+    if (B(entry, ENTRY_STAGE) != STAGE_SHOWS)
+        return;
+    if (!s->box_held) {
+        s->box_held = 1;
+        s->box_left = story_notices_data.box_time;
+    }
+    t = frame_time();
+    s->box_left = (u16)(s->box_left > t ? s->box_left - t : 0);
+    if (s->box_left != 0)
+        F(entry, ENTRY_TIMER) = (float)s->box_left * (1.0f / (float)LINE_TIME_UNIT) + BOX_TAIL;
+}
+
+/* The skip vote's line shows once in a cutscene, for `vote_time` from the first frame it is due (a member who watches it
+   with us voted, not all did); it then goes for the rest of that cutscene, a new count included, so it puts no pressure
+   on anyone, and START goes on skipping, which is the story block's, not ours. The cutscene's end (it no longer
+   shows) readies the next one's */
+static void vote_step(struct notices_state *s, const struct story_view *v)
+{
+    u32 t;
+
+    if (!(v->phase == STORY_PLAY && v->showing)) {
+        s->vote_done = 0;
+        s->vote_left = 0;
+        return;
+    }
+    if (!(v->can_skip && !v->alone && v->votes > 0 && v->votes < v->needed)) {
+        s->vote_left = 0;
+        return;
+    }
+    if (!s->vote_done) {
+        s->vote_done = 1;
+        s->vote_left = story_notices_data.vote_time;
+    }
+    t = frame_time();
+    s->vote_left = (u16)(s->vote_left > t ? s->vote_left - t : 0);
 }
 
 /* The one-off lines: what changed since the last frame's view */
@@ -499,7 +570,7 @@ static u32 banner(const struct notices_state *s, const struct story_view *v, u16
         for (u32 k = 0; k < 2 && s->extra_time != 0 && s->extra[k][0] != 0; k++, n++)
             lines[n][put_text(lines[n], 0, s->extra[k])] = 0;
         /* the members who watch it with us: their votes, their number (alone, START alone skips: no count) */
-        if (v->showing && v->can_skip && !v->alone && v->votes > 0 && v->votes < v->needed)
+        if (s->vote_left != 0 && v->showing && v->can_skip && !v->alone && v->votes > 0 && v->votes < v->needed)
             compose(lines[n++], T_VOTE, 0, 0, v->votes, v->needed, 0);
     }
     return n;
@@ -536,6 +607,8 @@ void story_notices_frame(void)
         s->there = 0;
         s->extra_time = 0;
         s->black = 0;
+        s->vote_done = 0;
+        s->vote_left = 0;
         for (u32 p = 0; p < STORY_PLAYERS; p++)
             s->name[p][0] = 0;
         copy_view(&s->stale, v);
@@ -544,6 +617,7 @@ void story_notices_frame(void)
             read_panes(group, s);
         }
     }
+    hold_box(s);
     if (group == 0 || s->black == 0)
         return;
     if (in_quest())
@@ -559,12 +633,15 @@ void story_notices_frame(void)
     if (!in_quest() || (v->phase == STORY_OFF && !v->cover)) {
         s->there = 0;
         s->extra_time = 0;
+        s->vote_done = 0;
+        s->vote_left = 0;
         copy_view(&s->last, v);
         hide(s);
         return;
     }
     read_names(s);
     edges(s, v);
+    vote_step(s, v);
     copy_view(&s->last, v);
     n = banner(s, v, s->next, &black);
     if (n == 0 && !black) {

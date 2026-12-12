@@ -323,11 +323,12 @@ class Discovery:
         return PcScan(packs, saves, pc_port.default_region(found for _, found in saves[:1]), times)
 
     @staticmethod
-    def pc_count(scan: PcScan) -> PcScan:
+    def pc_count(scan: PcScan, stop: threading.Event | None = None) -> PcScan:
         """`scan` with its packs' pictures counted: slow for a whole pack (tens of thousands of files), a worker's job
-        (B516)."""
+        (B516); `stop` ends it when the window closes (B605)."""
         from core.install import pc_port
-        return replace(scan, packs=[replace(pack, pictures=pc_port.pack_pictures(pack.folder)) for pack in scan.packs])
+        return replace(scan, packs=[replace(pack, pictures=pc_port.pack_pictures(pack.folder, stop))
+                                    for pack in scan.packs])
 
     @staticmethod
     def pc_choice(scan: PcScan, region: str | None = None) -> tuple[tuple[str, Path] | None, list[tuple[str, Path]]]:
@@ -1239,7 +1240,7 @@ class InstallPage(Page):
         """The packs' pictures counted in a worker; then the fullest pack of the game is taken (B516)."""
         if all(pack.pictures is not None for pack in scan.packs):
             return
-        task = Task(lambda report: self.finder.pc_count(scan), self)
+        task = Task(lambda report: self.finder.pc_count(scan, self._stop_search), self)
         self._tasks.append(task)
 
         def counted(result) -> None:

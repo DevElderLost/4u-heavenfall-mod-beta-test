@@ -457,8 +457,8 @@ STORY_CUTSCENES_STATE_SIZE = 796
 # texts of every language (story_notices.h struct notices_data); its state variable the panes, the lines shown, the
 # names and the message box's lines (struct notices_state)
 STORY_NOTICES = "story_notices"
-STORY_NOTICES_DATA_SIZE = 5392
-STORY_NOTICES_STATE_SIZE = 2352
+STORY_NOTICES_DATA_SIZE = 5396
+STORY_NOTICES_STATE_SIZE = 2364
 # Expeditions posted as quests (gameplay/expedition_post/expedition_post.py): the
 # Everwood's expedition on the Quest Board; after Seamless co-op's blocks (its row), so that no earlier block moves.
 # Its data block holds the row's number (expedition_post.c struct expedition_post_data); its state variable the
@@ -1640,6 +1640,12 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("map_skills_stub", MAP_SKILLS, "cheats/map_skills/map_skills_stub.s", region="ext", scene=QUEST),
     BlockSpec("map_skills", MAP_SKILLS, "cheats/map_skills/map_skills.c", region="ext", scene=QUEST),
     BlockSpec("map_skills_data", MAP_SKILLS, size=MAP_SKILLS_DATA_SIZE, region="ext", scene=QUEST),
+    # Expeditions posted as quests in the room (gameplay/expedition_post/expedition_post_net.c; docs/gameplay/
+    # expedition_post.md, "In the quest"): the quest's network gates, read as a networked quest's while the quest is a
+    # posted expedition
+    BlockSpec("expedition_post_net", EXPEDITION_POST, "gameplay/expedition_post/expedition_post_net.c", region="ext",
+              units=("gameplay/expedition_post/expedition_post_net.s",), scene=RESIDENT,
+              resident="the quest's network gates, reached by the session's sends in every scene"),
     # The Debug menu of Mod Settings: its C and its data (a build with the Debug option's only)
     BlockSpec("ultimate_debug_code", ULTIMATE_DEBUG, "gameplay/ultimate/debug_menu.c", region="ext",
               scene=RESIDENT, resident="a diagnostic build's only, never a player's"),
@@ -2584,6 +2590,7 @@ GAME_SYMBOLS |= {
     "board_update": 0x236398,          # FUN_00236398(QB): the Quest Board's frame (hellos, messages, its view)
     "board_build": 0x2363B8,           # FUN_002363b8(QB): its view built again from the records
     "board_counters": 0xEF3224,        # the posts' key counter, then this console's departures (a kind 4's count)
+    "chosen_set": 0x248A20,            # FUN_00248a20(S, player): (s8) the player's chosen set of a quest's own gear
 }
 # Village story cutscenes played together online (gameplay/story_cutscenes/story_cutscenes.c; docs/gameplay/
 # quest_cutscenes_online.md, "As built")

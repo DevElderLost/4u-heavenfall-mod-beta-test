@@ -38,7 +38,9 @@ struct notices_data {               /* the block story_notices_data (notices.py 
     u32 group_index;                /* the group's slot in the GUI manager */
     u32 layer, priority;
     float centre_width;             /* a line's middle piece as the layout has it: scaled to the text's width */
-    u16 line_time;                  /* how long a banner line shows, in LINE_TIME_UNITs (notices.py TIME_PER_SECOND) */
+    u16 line_time;                  /* how long a banner line shows, in LINE_TIME_UNITs (notices.py TIME_PER_SECOND), */
+    u16 box_time;                   /* how long the message box holds one of our entries, */
+    u16 vote_time;                  /* how long the skip vote's line stays each time it appears or its count changes */
     u16 unused;
     u16 text[NOTICE_LANGUAGES][NOTICE_TEXTS];   /* each text's start in pool */
     u16 pool[NOTICE_POOL];
@@ -67,10 +69,16 @@ struct notices_state {              /* the variable story_notices_state */
     u8 laid;                        /* a bit per line whose text was laid out since the group was found */
     u8 told;                        /* the view's `apart` the box said last (story cutscenes play apart) */
     u16 box[BOX_LINES][LINE_CHARS]; /* the message box's lines of ours, by its entry's argument */
+    u32 entry;                      /* the game's message box entry we queued last (0: none), to hold it while it shows */
+    u16 box_left;                   /* how long that entry is still held (LINE_TIME_UNITs), counted once it shows */
+    u16 vote_left;                  /* how long the vote line still shows (LINE_TIME_UNITs) */
+    u8 box_held;                    /* the entry has shown, its time is counting */
+    u8 vote_done;                   /* the vote line has shown in this cutscene: it never shows again in it */
+    u8 unused[2];
 };
 
-_Static_assert(sizeof(struct notices_data) == 5392, "blocks.py STORY_NOTICES_DATA_SIZE, notices.py data_block");
-_Static_assert(sizeof(struct notices_state) == 2352, "blocks.py STORY_NOTICES_STATE_SIZE");
+_Static_assert(sizeof(struct notices_data) == 5396, "blocks.py STORY_NOTICES_DATA_SIZE, notices.py data_block");
+_Static_assert(sizeof(struct notices_state) == 2364, "blocks.py STORY_NOTICES_STATE_SIZE");
 _Static_assert((BOX_LINES & (BOX_LINES - 1)) == 0, "box_line wraps by a mask: the build has no division helper");
 
 extern const struct notices_data story_notices_data;

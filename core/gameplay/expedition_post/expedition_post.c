@@ -439,6 +439,22 @@ static u8 *pane_named(u8 *node, u32 hash)
     return 0;
 }
 
+/* A pane by its name hash anywhere under a sibling chain, each pane before what is under it (0: none): the
+   single-screen layout puts Depart and the game's cursor inside wrapper nulls of their own */
+static u8 *pane_found(u8 *node, u32 hash)
+{
+    for (; node != 0; node = *(u8 **)(node + NODE_NEXT)) {
+        u8 *inside;
+
+        if (*(u32 *)(node + NODE_HASH) == hash)
+            return node;
+        inside = pane_found(*(u8 **)(node + NODE_CHILD), hash);
+        if (inside != 0)
+            return inside;
+    }
+    return 0;
+}
+
 static u32 float_bits(float value)
 {
     union { float value; u32 bits; } number = {value};
@@ -466,8 +482,8 @@ static int place_panes(const u8 *lobby, const float *to)
 {
     const struct expedition_post_marks *m = &expedition_post_marks;
     u32 group = kit_group(m->window_group);
-    u8 *first = group != 0 ? *(u8 **)(group + GROUP_PANES) : 0, *depart = pane_named(first, m->depart);
-    u8 *frame = depart != 0 ? pane_named(*(u8 **)(depart + NODE_CHILD), m->frame) : 0, *cursor = pane_named(first, m->cursor);
+    u8 *first = group != 0 ? *(u8 **)(group + GROUP_PANES) : 0, *depart = pane_found(first, m->depart);
+    u8 *frame = depart != 0 ? pane_named(*(u8 **)(depart + NODE_CHILD), m->frame) : 0, *cursor = pane_found(first, m->cursor);
     const u8 *region = *(u8 **)(lobby + SCENE_PANE);
     int was_squeezed = 0;
 

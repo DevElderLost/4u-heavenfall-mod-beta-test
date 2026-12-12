@@ -18,7 +18,9 @@
  *     drops a member's VISIBLE while its quest list is reloaded), announces our bits when they change, and empties the
  *     records of others whose quest needs bits we lack;
  *   * the three sends of a hunter's ticket word (kinds 1, 0xE and 2 of the hall) go member by member while our ticket is
- *     for such a quest: the members without the bits get the word with the ticket's bits cleared.
+ *     for such a quest: the members without the bits get the word with the ticket's bits cleared;
+ *   * a quest whose hunters wear its own gear dresses, in a group, a player who chose no set (the Caravan's training
+ *     quests never ask) in its first set, never in a set past the quest's (B597).
  * A member that has not told its bits counts as without them; an entry counts only while the slot's member info holds
  * the hunter id it came with (a slot another hunter took is never counted).
  *
@@ -36,6 +38,9 @@
  *             build has it)                                              -> caravan_net_answer
  *   0x2497F0  FUN_002497d4's `b 0x2498A0` (types 0x18 and up; Layered Gear's layered_net_receive_hook when the build
  *             has it)                                                     -> caravan_net_receive_hook
+ *   0x2B382C  FUN_002b3664's `bl FUN_00248a20` (the set of a quest's own gear a player wears in a group: a player with
+ *             none chosen, as in the Caravan's training quests played together, wears the first; B597)
+ *             -> caravan_net_member_set
  * The block is resident: the board runs in the hall and in a quest, the receiver on the network's path.
  *
  * Fix mode: nothing is saved and no id changes, so a repaired game has nothing of this to repair.
@@ -127,6 +132,7 @@
 #define MESSAGE_ROOM 0x88           /* the longest of the three */
 #define HUNTER_TICKET 0xA2A2        /* the player's hunter: u16, the ticket's bits */
 #define LOBBY_QUEST 0x97C4          /* the town: the quest taken (u16) */
+#define QUEST_SETS 5                /* a quest's own gear: its sets 0-4 (aArena's bound at 0x64F7B8) */
 #define SEAMLESS_EVERY 0x80000000u  /* seamless_coop.c: every member */
 
 /* The capability message */
@@ -217,6 +223,7 @@ GAME void memory_clear(void *at, u32 size);                                     
 GAME void session_send_to(u8 *session, u32 member, const u8 *buffer, u32 size);      /* FUN_0024a2a8 */
 GAME void session_send_town(u8 *session, u8 *buffer, u32 size);                      /* FUN_002466f8 */
 GAME void lobby_send(u8 *session, u8 *buffer, u32 size);                             /* FUN_00244b10 */
+GAME int chosen_set(const u8 *session, u32 player);                                  /* FUN_00248a20 */
 /* interface/mod_settings/mod_options.c: only with a row, whose build has them */
 extern int mod_option_value(int id);
 extern int mod_option_count(int id);
@@ -733,6 +740,16 @@ void caravan_net_ticket_position(u8 *session, u8 *buffer, u32 size)
     if (part(PART_SEAMLESS))
         seamless_position_mark(buffer, size);
     send_ticket(session, buffer, size, TICKET_POSITION, need, SEAMLESS_EVERY, FLAGS_POSITION);
+}
+
+/* 0x2B382C: FUN_002b3664's `bl FUN_00248a20`, the set of the quest's own gear a player wears in a group. A player who
+chose none (the Caravan's training quests never ask) wears the quest's first set, as aArena's
+ * start dresses our own hunter and as the game's choice falls back to on its timeout (FUN_00249610) */
+int caravan_net_member_set(const u8 *session, u32 player)
+{
+    int set = chosen_set(session, player);
+
+    return set >= 0 && set < QUEST_SETS ? set : 0;
 }
 
 __asm__(

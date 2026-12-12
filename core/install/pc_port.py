@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import zipfile
 import zlib
 from collections import deque
@@ -332,22 +333,32 @@ def emulator_pack(base: str | Path, title: str = titles.MH4U_USA) -> Path | None
     """The player's HD pack for the game `title` (the American one by default) in the emulator whose user folder is
     `base` (`load/textures/<title>` with any picture in it), else None."""
     folder = Path(base) / "load" / TEXTURES / title.upper()
-    try:
-        return folder if any(p.is_file() and p.suffix.lower() in (".png", ".ktx2", ".json") for p in folder.rglob("*")
-                             if GENERATED_FOLDER not in p.relative_to(folder).parts) else None
-    except OSError:
-        return None
-
-
-def pack_pictures(folder: Path) -> int:
-    """How many pictures the pack in `folder` has (our own `heavenfall_hd` ones left out): of two emulators' packs of
-    one game, the fuller is taken (an emulator can hold a few pictures, of the interface alone, beside a whole pack in
-    another)."""
-    count, folders = 0, [Path(folder)]
-    try:                        # (os.scandir: a whole pack has tens of thousands of pictures; B516)
+    folders = [folder]
+    try:                        # (os.scandir, stopping at the first picture: this runs on the window's thread, B605)
         while folders:
             with os.scandir(folders.pop()) as entries:
                 for entry in entries:
+                    if entry.is_dir():
+                        if entry.name != GENERATED_FOLDER:
+                            folders.append(Path(entry.path))
+                    elif entry.name.lower().endswith((".png", ".ktx2", ".json")) and entry.is_file():
+                        return folder
+    except OSError:
+        pass
+    return None
+
+
+def pack_pictures(folder: Path, stop: threading.Event | None = None) -> int:
+    """How many pictures the pack in `folder` has (our own `heavenfall_hd` ones left out): of two emulators' packs of
+    one game, the fuller is taken (an emulator can hold a few pictures, of the interface alone, beside a whole pack in
+    another). `stop`: an event that ends the count early, with what was counted (the window is closing: B605)."""
+    count, folders = 0, [Path(folder)]
+    try:                        # (os.scandir: a whole pack has tens of thousands of pictures; B516)
+        while folders and not (stop is not None and stop.is_set()):
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    if stop is not None and stop.is_set():          # (a folder can hold tens of thousands of files)
+                        return count
                     if entry.is_dir():
                         if entry.name != GENERATED_FOLDER:
                             folders.append(Path(entry.path))

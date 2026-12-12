@@ -51,21 +51,21 @@
    "fre": "A porter  Y essai  B retour  SELECT chercher",
    "ger": "A tragen  Y Probe  B zurück  SELECT suchen",
    "ita": "A indossa  Y prova  B indietro  SELECT cerca",
-   "spa": "A llevar  Y probar  B volver  SELECT buscar", "jpn": "Ａ：装備　Ｙ：試着　Ｂ：戻る　SELECT：検索"
+   "spa": "A llevar  Y probar  B volver  SELECT buscar", "jpn": "A:装備 Y:試着 B:戻る SELECT:検索"
   },
   "help_row_weapons": {
    "eng": "A wear  B back  SELECT search",
    "fre": "A porter  B retour  SELECT chercher",
    "ger": "A tragen  B zurück  SELECT suchen",
    "ita": "A indossa  B indietro  SELECT cerca",
-   "spa": "A llevar  B volver  SELECT buscar", "jpn": "Ａ：装備　Ｂ：戻る　SELECT：検索"
+   "spa": "A llevar  B volver  SELECT buscar", "jpn": "A:装備 B:戻る SELECT:検索"
   },
   "help_filter": {
    "eng": "Left/Right change  B back  SELECT search",
    "fre": "Gau./Dr. changer  B retour  SELECT chercher",
    "ger": "Li./Re. ändern  B zurück  SELECT suchen",
    "ita": "Sx/Dx cambia  B indietro  SELECT cerca",
-   "spa": "Izq./Der. cambiar  B volver  SELECT buscar", "jpn": "十字ボタン左右：切替　Ｂ：戻る　SELECT：検索"
+   "spa": "Izq./Der. cambiar  B volver  SELECT buscar", "jpn": "左右:切替 B:戻る SELECT:検索"
   },
   "search_line": {
    "eng": "Search: {slot}  hold SELECT clear",
@@ -165,7 +165,7 @@
   "sets_pick_layered": {"eng": "Equipment Set: {slot}\nNow select the Layered Set.", "fre": "Kit équipement : {slot}\nChoisissez le kit spécial.", "ger": "Ausrüstungsset: {slot}\nWähle jetzt das Dekorset.", "ita": "Set equip.: {slot}\nOra scegli il set stile.", "spa": "Equipo: {slot}\nAhora elige el set superpuesto.", "jpn": "装備マイセット：{slot}\n重ね着マイセットを選んでください。"},
   "sets_pick_other": {"eng": "Equipment Set: {slot}\nThis set's weapon look is\nfor another weapon type.", "fre": "Kit équipement : {slot}\nSon apparence d'arme est\npour un autre type d'arme.", "ger": "Ausrüstungsset: {slot}\nSein Waffenaussehen ist\nfür eine andere Waffenart.", "ita": "Set equip.: {slot}\nIl suo aspetto d'arma è\nper un altro tipo di arma.", "spa": "Equipo: {slot}\nSu aspecto de arma es de\notro tipo de arma.", "jpn": "装備マイセット：{slot}\nこの武器の見た目は\n別の武器種のものです。"},
   "sets_second": {"eng": "{slot} Combined Set(s) use this\nset and will be unregistered\ntoo. Continue?", "fre": "{slot} kit(s) combiné(s) l'utilisent\net seront aussi supprimés.\nContinuer ?", "ger": "{slot} Kombi-Set(s) nutzen es\nund werden auch abgemeldet.\nFortfahren?", "ita": "{slot} set combinati lo usano\ne saranno eliminati anche loro.\nContinuare?", "spa": "{slot} set(s) combinado(s) lo usan\ny también se eliminarán.\n¿Continuar?", "jpn": "このセットを使う組み合わせセット\n{slot}個も登録解除されます。\nよろしいですか？"},
-  "sets_none_both": {"eng": "Register an Equipment Set and\na Layered Set first.", "fre": "Enregistrez d'abord un kit\néquipement et un kit spécial.", "ger": "Speichere zuerst ein\nAusrüstungsset und ein Dekorset.", "ita": "Registra prima un set\nequipaggiamento e un set stile.", "spa": "Antes guarda un set de equipo\ny un set superpuesto.", "jpn": "先に装備マイセットと\n重ね着マイセットを登録してください。"},
+  "sets_none_both": {"eng": "Register an Equipment Set and\na Layered Set first.", "fre": "Enregistrez d'abord un kit\néquipement et un kit spécial.", "ger": "Speichere zuerst ein\nAusrüstungsset und ein Dekorset.", "ita": "Registra prima un set\nequipaggiamento e un set stile.", "spa": "Antes guarda un set de equipo\ny un set superpuesto.", "jpn": "装備マイセットと重ね着マイセットを\n先に登録してください。"},
   "sets_none_equipment": {"eng": "Register an Equipment Set\nfirst.", "fre": "Enregistrez d'abord un\nkit équipement.", "ger": "Speichere zuerst ein\nAusrüstungsset.", "ita": "Registra prima un set\nequipaggiamento.", "spa": "Antes guarda un\nset de equipo.", "jpn": "先に装備マイセットを\n登録してください。"},
   "sets_none_layered": {"eng": "Register a Layered Set\nfirst.", "fre": "Enregistrez d'abord un\nkit spécial.", "ger": "Speichere zuerst ein\nDekorset.", "ita": "Registra prima un\nset stile.", "spa": "Antes guarda un\nset superpuesto.", "jpn": "先に重ね着マイセットを\n登録してください。"},
   "sets_registered": {"eng": "Combined Set registered.", "fre": "Kit combiné enregistré.", "ger": "Kombi-Set gespeichert.", "ita": "Set combinato registrato.", "spa": "Set combinado guardado.", "jpn": "組み合わせセットを登録しました。"},

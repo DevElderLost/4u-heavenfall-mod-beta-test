@@ -44,12 +44,13 @@ NAME_ROOM = 10          # a hunter name's characters (the game's limit; story_no
 MESSAGE = 0xF5A0        # story_notices.h NOTICE_MESSAGE: no message of the Dialog file (it holds 34)
 MARKS = {"{name}": 1, "{member}": 2, "{count}": 3, "{area}": 4}     # story_notices.h MARK_*
 COUNT_ROOM, AREA_ROOM = 3, 2    # what {count} ("4/4") and {area} take at most
-# A banner line's time: in 16ths of a 60th of a second (story_notices.h LINE_TIME_UNIT), the unit of the game's frame
-# time the banner counts down, so a line lasts its seconds at 30 or 60 frames a second
+# A banner line's, the message box entry's and the vote line's time: in 16ths of a 60th of a second (story_notices.h
+# LINE_TIME_UNIT), the unit of the game's frame time they count down, so each lasts its seconds at 30 or 60 frames a
+# second
 TIME_PER_SECOND = 60 * 16
 DIALOG_FILL = 0xB9E3CC  # FUN_00b9e3cc(pane ref, message, argument): a box line of kind 0
 FILL_SITES = (0xB80AC4, 0xB80BB8, 0xB80CB4)     # FUN_00b80684: `bl FUN_00b9e3cc` (one line; the two-line box's two)
-HEADER = struct.Struct("<6If2H")
+HEADER = struct.Struct("<6If4H")
 
 
 class NoticesError(ValueError):
@@ -61,7 +62,7 @@ def load_tuning(path: Path = TUNING_FILE) -> dict:
     the group, the banner and the line's time; each key as its value."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     tuning = {}
-    for key in ("texts", "group", "banner", "black", "line_seconds"):
+    for key in ("texts", "group", "banner", "black", "line_seconds", "box_seconds", "vote_seconds"):
         entry = raw.get(key)
         if not isinstance(entry, dict) or "value" not in entry or not isinstance(entry.get("description"), str):
             raise NoticesError(f"{path.name}: {key} must be {{\"value\": ..., \"description\": ...}}")
@@ -83,8 +84,9 @@ def load_tuning(path: Path = TUNING_FILE) -> dict:
     group = tuning["group"]
     if not (group.get("layer") in (1, 2) and 0 <= group.get("priority", -1) <= 0xFF):
         raise NoticesError(f"{path.name}: the group's layer is 1 or 2 and its priority a byte")
-    if not 0 < tuning["line_seconds"] <= 60:
-        raise NoticesError(f"{path.name}: line_seconds is 1 to 60")
+    for key in ("line_seconds", "box_seconds", "vote_seconds"):
+        if not 0 < tuning[key] <= 60:
+            raise NoticesError(f"{path.name}: {key} is above 0 and at most 60")
     return tuning
 
 
@@ -146,8 +148,9 @@ def data_block(tuning: dict | None = None) -> bytes:
     if len(pool) > POOL:
         raise NoticesError(f"the texts take {len(pool)} characters, the pool holds {POOL}")
     line_time = round(tuning["line_seconds"] * TIME_PER_SECOND)
+    times = [round(tuning[key] * TIME_PER_SECOND) for key in ("box_seconds", "vote_seconds")]
     data = HEADER.pack(name_hash(GROUP), name_hash(BLACK), name_hash(LINES_NULL), INDEX, group["layer"],
-                       group["priority"], CENTRE_WIDTH, line_time, 0)
+                       group["priority"], CENTRE_WIDTH, line_time, *times, 0)
     data += struct.pack(f"<{len(table)}H", *table) + struct.pack(f"<{POOL}H", *pool, *[0] * (POOL - len(pool)))
     if len(data) != STORY_NOTICES_DATA_SIZE:
         raise NoticesError(f"story_notices_data holds {STORY_NOTICES_DATA_SIZE} bytes, made {len(data)}")

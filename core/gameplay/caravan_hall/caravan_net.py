@@ -2,7 +2,8 @@
 bits each console has (message 0x4D: the
 Caravan's quests visible, Multijugador total on), sends the Quest Board's messages of a post of such a quest only to
 the members with the bits (a state-0 kind 4 to the others in place of a kind 4 or a departure) and clears the ticket of
-such a quest in the hall messages to the others. This patcher places its blocks and points the sites at them.
+such a quest in the hall messages to the others; in a group, a player who chose no set of a quest's own gear (the
+Caravan's training quests) wears its first (B597). This patcher places its blocks and points the sites at them.
 
 It goes on top of Layered Gear's hooks at 0x2466D4 and 0x2497F0 and seamless co-op's at 0x2C6F34 and 0x2C7050 when the
 build has them (the block calls theirs): run it after patch_layered_equipment, patch_mod_options and
@@ -66,6 +67,9 @@ ANSWER, ANSWER_CALLEE = 0x2466D4, 0x24A2A8
 RECEIVE, RECEIVE_DONE = 0x2497F0, 0x2498A0
 LAYERED_BLOCK = "layered_selector"
 CARAVAN_LIST = "caravan_hall_list"
+# FUN_002b3664 (a quest player's info)'s `bl FUN_00248a20` (the player's chosen set of the quest's own gear): a player
+# who chose none wears the first set (the Caravan's training quests played together)
+MEMBER_SET, CHOSEN_SET = 0x2B382C, 0x248A20
 
 
 def _symbol(layout: Layout, block: str, name: str) -> int | None:
@@ -107,7 +111,7 @@ def supports_caravan_net(code: bytes, layout: Layout | None = None) -> bool:
         _layered(code, layout)
         seamless = _seamless(code, layout)
         ok = all(bl_target(code, at) == NET_SEND for at in BOARD_SENDS)
-        ok = ok and bl_target(code, TICK, COND_NE) == BOARD_UPDATE
+        ok = ok and bl_target(code, TICK, COND_NE) == BOARD_UPDATE and bl_target(code, MEMBER_SET) == CHOSEN_SET
         ok = ok and all(bl_target(code, at) == (_symbol(layout, SEAMLESS_BLOCK, theirs) if seamless and theirs else
                                                  callee) for at, (callee, _, theirs) in TICKETS.items())
         return ok and (_layered(code, layout) or (bl_target(code, ANSWER) == ANSWER_CALLEE and
@@ -170,4 +174,5 @@ def patch_caravan_net(code: bytes, layout: Layout | None = None, caravan: bool =
                 calls=layout.symbol(LAYERED_BLOCK, "layered_net_answer") if layered else ANSWER_CALLEE)
     layout.hook(out, RECEIVE, function("caravan_net_receive_hook"), link=False,
                 original=bytes(code[RECEIVE - BASE_ADDRESS:RECEIVE - BASE_ADDRESS + 4]))
+    layout.hook(out, MEMBER_SET, function("caravan_net_member_set"), calls=CHOSEN_SET)
     return bytes(out)
