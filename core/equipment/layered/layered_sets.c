@@ -698,6 +698,8 @@ GAME void hunter_load(u32 loader, u32 hunter);                       /* FUN_0065
 #define PV_MODEL 2               /* the model on, */
 #define PV_DRESS 4               /* what it wears changed: dressed again once its last load has ended */
 GAME void model_frame(void);                                         /* FUN_002727c8: ui034_model_waku and its keys */
+GAME void preview_frame_show(u32 frame, u32 mode);                   /* FUN_0059f56c: ui445's touch board; 0 hides it */
+#define TWO_SCREENS (SETS->wide_way == 0.0f)    /* the list is on the touch screen, where the board would cover it */
 #define FRAME_PRIORITY 0x22      /* ui034's groups (its binder FUN_0027fc9c) */
 #define FRAME_BOUND 0x50         /* layered_menu.c: the preview's frame widget bound (obj + OBJ_FRAME + this) */
 static const u8 status_piece[ARMOR_PARTS] = {2, 3, 4, 5, 1};   /* the status' armor records: the record's pieces */
@@ -817,6 +819,8 @@ static void preview_frame(u32 obj, u32 changed)
         int camera[4];
         sets_camera_now(camera);
         forge_preview_on(obj, camera);
+        if (TWO_SCREENS)
+            preview_frame_show(obj + OBJ_FRAME, 0);
         model_frame();
         U->preview |= PV_MODEL;
         changed = 1;
@@ -826,7 +830,7 @@ static void preview_frame(u32 obj, u32 changed)
         U->preview |= PV_DRESS;
     }
     preview_dress(obj);
-    forge_preview_controls(obj);
+    forge_preview_controls(obj, !TWO_SCREENS);
 }
 
 /* The list goes: the model and the Smithy's set-up with it */

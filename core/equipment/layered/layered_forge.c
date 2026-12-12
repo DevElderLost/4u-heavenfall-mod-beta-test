@@ -1640,7 +1640,7 @@ static void preview_update(u32 obj)
 /* The stick turns the model and moves its camera, as the forge's "try on" tab does (FUN_009fc74c). On the list L and R change
    the rank, so only the touch screen's Zoom buttons zoom: FUN_00a272b0 adds L / R to the buttons held while one is touched.
    In the camera mode all that is held counts, as in that tab. */
-static void preview_controls(u32 obj)
+static void preview_controls(u32 obj, u32 touch)
 {
     u32 hunter = *(u32 *)(obj + OBJ_PREVIEW);
     u32 *held = (u32 *)(pad_control + PAD_HELD);
@@ -1651,7 +1651,8 @@ static void preview_controls(u32 obj)
     else
         return;
     u32 before = *held;
-    preview_touch(obj);
+    if (touch)
+        preview_touch(obj);
     u32 buttons = U->sub == F_CAMERA ? *held : *held & ~before;
     camera_control_set(camera_control, camera_controls(camera_control, buttons, preview_stick(obj)));
 }
@@ -1951,9 +1952,9 @@ void forge_preview_off(u32 obj)
     P->pushed = 0;
 }
 
-void forge_preview_controls(u32 obj)
+void forge_preview_controls(u32 obj, u32 touch)
 {
-    preview_controls(obj);
+    preview_controls(obj, touch);
 }
 
 void forge_shut(u32 obj)
@@ -2004,7 +2005,7 @@ static void camera_mode(u32 obj)
 {
     facility_help(1, ITEMBOX, MSG_CAMERA_HELP);
     preview_update(obj);
-    preview_controls(obj);
+    preview_controls(obj, 1);
     if (facility_pressed(obj, BUTTON_B | BUTTON_START))
         camera_leave(obj);
 }
@@ -2200,7 +2201,7 @@ static void dye_mode(u32 obj)
 {
     facility_help(1, ITEMBOX, MSG_DYE_HELP);
     preview_update(obj);
-    preview_controls(obj);
+    preview_controls(obj, 1);
     dye_keys(obj);
 }
 
@@ -2701,7 +2702,7 @@ void forge_update(u32 obj)
         facility_help(1, MAKESHOP, help_message());
         preview_hover();
         preview_update(obj);
-        preview_controls(obj);
+        preview_controls(obj, 1);
         list_keys(obj);
     }
 }

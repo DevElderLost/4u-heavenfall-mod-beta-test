@@ -51,6 +51,7 @@ extern u8 lobby_hunter_loader[];
 #define OBJ_PREVIEW 0xB964
 #define OBJ_FRAME 0x104E8        /* the preview's frame widget */
 #define OBJ_MENU 0x98CC          /* the facility menu to show: menu, row, bright lines */
+#define MENU_GROUPS 0x98D0       /* its three groups, bound by facility_menu_open */
 #define OBJ_SHOWN 0x9A7C         /* the menu drawn; another value redraws it */
 #define HUNTER_STATUS 0xE30      /* hunter -> its status: +0x30 kind, +0x33 player index, records below */
 #define ST_ARMOR 0x70            /* 5 armor records: body, arms, waist, legs, head */
@@ -626,7 +627,7 @@ void forge_back_to_menu(u32 obj);
 void forge_shut(u32 obj);
 void forge_preview_on(u32 obj, const int *rectangle);
 void forge_preview_off(u32 obj);
-void forge_preview_controls(u32 obj);
+void forge_preview_controls(u32 obj, u32 touch);   /* touch: the board's touch buttons count too */
 u32 help_message(void);
 
 static inline void play(u32 sound)

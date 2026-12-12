@@ -548,8 +548,10 @@ void box_screens_close(u32 obj)
     forge_hide(obj);
     preview_frame_close(obj + OBJ_FRAME);
     viewport_close(camera_control);
-    facility_menu_set(obj, NO_MENU, 0, 0xFF);
-    facility_menu_draw(obj);
+    if (*(u32 *)(obj + MENU_GROUPS)) {   /* null until someone opens the menu: the sets' preview never does (B633) */
+        facility_menu_set(obj, NO_MENU, 0, 0xFF);
+        facility_menu_draw(obj);
+    }
     preview_target_drop(obj);
     *(u32 *)(obj + OBJ_PREVIEW) = 0;
     facility_gui_close(obj);
