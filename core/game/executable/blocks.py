@@ -809,7 +809,7 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     BlockSpec("layered_town", "layered_equipment", "equipment/layered/layered_menu.c", thumb=True,
               align=8, defines=("LAYERED_TOWN=1",),
               units=("equipment/layered/layered_forge.c", "equipment/layered/layered_sets.c",
-                     "equipment/layered/layered_sets_list.c", "interface/screen_kit/screen_kit.c"), scene=TOWN,
+                     "interface/screen_kit/screen_kit.c"), scene=TOWN,
               entries=("layered_menu_names", "layered_open", "layered_update", "layered_box_commands",
                        "layered_box_entry", "layered_box_remove", "layered_box_frame", "layered_box_down",
                        "sets_word_hook=sets_column_line5")),
@@ -1782,9 +1782,6 @@ VARIABLES = (
     # for the resident hooks' marks; the records the list screen reads, 40 of the game's 0x56 bytes (town only)
     VariableSpec("layered_sets_ui", "layered_equipment", 36, region="ext_vars"),
     VariableSpec("layered_sets_shadow", "layered_equipment", 40 * 0x56, region="ext_vars", scene=TOWN),
-    # Layered Sets' bigger list in a two-screen build (layered_sets_list.c struct list_big): the panes it moved and
-    # their places as the list opened (town only)
-    VariableSpec("layered_sets_list", "layered_equipment", 4 + 40 * 24, region="ext_vars", scene=TOWN),
     # rare_exchange.c's struct xui, which only it uses: the town's pack's, zeroed each time the pack loads
     VariableSpec("exchange_ui", RARE_EXCHANGE, 72, region="ext_vars", scene=TOWN),
     # Layered Gear's search (layered_forge.c struct search_state: the query, its folded masks, the results and, while

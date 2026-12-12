@@ -55,6 +55,12 @@ extern u8 lobby_hunter_loader[];
 #define HUNTER_STATUS 0xE30      /* hunter -> its status: +0x30 kind, +0x33 player index, records below */
 #define ST_ARMOR 0x70            /* 5 armor records: body, arms, waist, legs, head */
 #define ST_WEAPON 0x1C0
+/* What the hunter was asked to put on (FUN_00b0ab90, FUN_00b0af84) and the lobby's loader has not taken yet: it moves
+   it to ST_ARMOR and ST_WEAPON next frame, or once the hunter's last load has ended (FUN_0065fca8) */
+#define ST_ASKED_ARMOR 0x118     /* the five armor records, then the talisman's, as at ST_ARMOR */
+#define ST_ASKED_BITS 0x230      /* u16: those still to be taken, a bit each */
+#define ST_ASKED_WEAPON 0x1DC
+#define ST_WEAPON_IS_ASKED 0x234 /* u16: not 0 while the weapon's is still to be taken */
 #define RECORD 0x1C
 #define WEAPON_TYPE 7            /* equipment type of the first weapon class */
 #define CLASSES 14
@@ -396,7 +402,6 @@ _Static_assert(sizeof(struct fg_box_row) == 204, "box_row.py BOX_ROW");
 /* Remove Layered Gear's messages, from msg_remove (texts.py REMOVE_KEYS): the row, its help, the help of the list's
    Felynes, Weapons and Armor, the help once A took looks off, and once it found none worn. */
 enum { REMOVE_ROW, REMOVE_HELP, REMOVE_HELP_FELYNES, REMOVE_HELP_WEAPONS, REMOVE_HELP_ARMOR, REMOVE_DONE, REMOVE_NONE };
-#define SETS_LIST_GROUPS 10      /* box_row.py SETS_LIST_GROUPS */
 struct fg_sets {                 /* the item box's sets (box_row.py SETS_COLUMN, sets_data; layered_sets.c) */
     u32 column;                  /* line 5's choices (ui406_subwaku00) */
     u32 frame[2][3];             /* its frame's two sides and middle: the game's (four rows), ours (three) */
@@ -410,9 +415,6 @@ struct fg_sets {                 /* the item box's sets (box_row.py SETS_COLUMN,
     u32 preview_frame;           /* the preview's frame (ui034_model_waku: FUN_002727c8 shows it) */
     u16 msg_first;               /* E_makeshop: the first of texts.py SETS_KEYS */
     u16 pad;
-    float list_scale;            /* the touch screen's sets list drawn larger (layered_sets_list.c): a layout point p */
-    float list_at[2];            /* to list_at + list_scale * p; a scale of 0 keeps the game's (single-screen builds) */
-    u32 list_groups[SETS_LIST_GROUPS];   /* ui417's groups it takes (box_row.py SETS_LIST_GROUPS) */
     u32 title_bar[3];            /* the pieces panel's title bar under `title` (ui031_title_shita's sprites), */
     u32 name_tab[5];             /* the set's name tab over it (ui031_set_title's sprites) and its text: the tab */
     u32 name_text;               /* gives way to the list's type while ours is up (the name is on the list's plate) */
@@ -452,7 +454,7 @@ struct forge_screen {
 _Static_assert(sizeof(struct fg_mode) == 16, "menu_layout.py ROWS_RECORD");
 _Static_assert(sizeof(struct fg_dye) == 172 + 4 * DYE_HASHES, "menu_layout.py DYE_SCREEN");
 _Static_assert(sizeof(struct fg_box) == 96, "menu_layout.py BOX_SCREEN");
-_Static_assert(sizeof(struct fg_sets) == 188 + 4 * SETS_LIST_GROUPS, "box_row.py SETS");
+_Static_assert(sizeof(struct fg_sets) == 176, "box_row.py SETS");
 _Static_assert(sizeof(struct forge_screen) == 372 + 56 + 4 * FORGE_HASHES + sizeof(struct fg_dye) + sizeof(struct fg_box)
                + sizeof(struct fg_box_row) + sizeof(struct fg_sets), "menu_layout.py FORGE_SCREEN");
 
@@ -601,16 +603,15 @@ struct sets_ui {                 /* the variable layered_sets_ui */
 _Static_assert(sizeof(struct sets_ui) == 36, "layered_sets_ui size (game/executable/blocks.py)");
 extern struct sets_ui layered_sets_ui;
 
-/* The touch screen's sets list drawn larger while our list is up, two-screen builds only (layered_sets_list.c). After the
-   game's list opened (`ours`: one of our lists), and before it closes (0): the game's places back if they were moved,
-   then, for ours, the larger ones. */
-void sets_list_big(u32 ours);
-/* Each frame of the list, after its commands (the cursor's group may have moved). */
-void sets_list_frame(void);
-
 /* ----- layered_selector.c <-> layered_forge.c (the town block) ------------------------------------------------------ */
 
-/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), so the getters run with the looks of now. */
+/* The weapon of a lobby hunter's status: the one it was just asked to put on, else the one it wears. */
+static inline const u8 *weapon_on(const u8 *status)
+{
+    return status + (*(const u16 *)(status + ST_WEAPON_IS_ASKED) ? ST_ASKED_WEAPON : ST_WEAPON);
+}
+/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), the ones the game has just asked it to put on
+   included, so the getters run with the looks of now. `weapon`: this one instead of its own, or 0. */
 RESIDENT void hunter_reload(u32 hunter, const u8 *weapon);
 /* a / b for the small numbers here: the ARM11 has no divide instruction and no library is linked. */
 RESIDENT u32 small_divide(u32 a, u32 b);

@@ -308,14 +308,12 @@ ARM void sets_list_open(u32 scene, u8 *menu, u32 kind, u32 choice)
     U->panel = U->list == L_COMBINED ? PANEL_PREVIEW : PANEL_SKILLS;    /* a Combined list opens on its preview */
     sets_open = U->list != L_GAME;
     sets_list_open_game(scene, menu, kind, choice);
-    sets_list_big(U->list != L_GAME);
 }
 
 /* FUN_00a9a38c's way out of states 4 and 14, Item Sets' and Equipment Sets' list (B, or the box closed by force):
    ours down when it was up */
 ARM void sets_list_close(u32 scene, u8 *menu)
 {
-    sets_list_big(0);
     names_back();
     preview_down(scene);
     if (U->list != L_GAME || U->pick != P_NONE)
@@ -349,7 +347,7 @@ ARM void sets_register(u32 save_object, u32 data_at, u32 index)
     struct hfls_layered *l = &im->layered[index];
     u32 hunter = *(u32 *)(lobby_hunter_loader + LOBBY_HUNTERS_AT + 4 * game_control[GAME_PLAYER_AT]);
     const u8 *status = hunter ? *(const u8 **)(hunter + HUNTER_STATUS) : 0;
-    u32 type = status ? status[ST_WEAPON] : 0;
+    u32 type = status ? weapon_on(status)[0] : 0;
     layered_copy(l->armor, layered_state.armor, sizeof l->armor);
     layered_copy(l->dye, layered_state.dye, sizeof l->dye);
     l->weapon_class = type >= WEAPON_TYPE && type < WEAPON_TYPE + CLASSES ? (u8)type : 0;
@@ -1033,7 +1031,6 @@ ARM void sets_draw(u32 scene, u8 *menu)
         s[S_ACTION] = ACTION_EQUIP;
     sets_draw_game(scene, menu);
     s[S_ACTION] = (u8)action;
-    sets_list_frame();
     if (U->column != COL_ACTIONS || !image())
         return;
     names_back();
@@ -1153,20 +1150,30 @@ static void rows_back(void)
     U->rows_hidden = 0;
 }
 
-/* FUN_00a7da64's pieces (FUN_00593fc0, its command 2): the game's panel, then in a Layered list the looks' names in
-   its rows (the record's pieces are past the box: the game draws none) with their icons lit, the rows without a look
-   hidden until another list's panel (the title: sets_draw, after the game's name tab) */
+/* FUN_00a7da64's pieces (FUN_00593fc0, its command 2; `entries`: the seven pieces' box entries, the weapon's first):
+   the game's panel, then in a Layered list the looks' names in its rows (the record's pieces are past the box: the game
+   draws none) with their icons lit, the rows without a look hidden until another list's panel (the title: sets_draw,
+   after the game's name tab). A row's icon is its entry's type's, and a weapon past the box is a Great Sword there: the
+   entry says the set's weapon class while the panel is drawn. */
 ARM void sets_pieces(u32 gui, u8 *entries)
 {
-    sets_panel_pieces(gui, entries);
     struct hfls_image *im = image();
     if (!im || U->list != L_LAYERED) {
+        sets_panel_pieces(gui, entries);
         rows_back();
         return;
     }
-    u32 pieces = kit_group(SETS->pieces);
     const u8 *s = (const u8 *)U->menu + MENU_LIST;
     const struct hfls_layered *l = &im->layered[s[S_ROW] + 8 * s[S_PAGE]];
+    if (l->flags & HFLS_REGISTERED && l->weapon_class >= WEAPON_TYPE && l->weapon_class < WEAPON_TYPE + CLASSES) {
+        u8 type = entries[0];
+        entries[0] = l->weapon_class;
+        sets_panel_pieces(gui, entries);
+        entries[0] = type;                   /* the game's status panel reads the entries next */
+    } else {
+        sets_panel_pieces(gui, entries);
+    }
+    u32 pieces = kit_group(SETS->pieces);
     u32 female = ((const u8 *)data())[DATA_GENDER] != 0;
     for (u32 row = 0; row < PIECE_ROWS; row++) {
         if (piece_text(pieces, SETS->piece_texts[row], l, row, female))

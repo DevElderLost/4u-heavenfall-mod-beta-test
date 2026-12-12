@@ -73,16 +73,6 @@ SETS_NAME_TEXT = "ui031_m_title03_00"
 # tests check it against the RomFS's ui031)
 SETS_TITLE_WIDTH = 180.0
 SETS_PREVIEW_FRAME = "ui034_model_waku"     # the preview's frame (lyt\common\ui034), hidden with the preview
-# The sets list on the touch screen (lyt\\lobby\\ui417), which Layered Sets and Combined Sets draw larger in a
-# two-screen build (layered_sets_list.c): the groups of the equipment sets' list (its shadow, its five page tabs, its
-# eight rows, the cursor) and of their touch boxes (rows, tabs). The Item Sets' groups (shadow00, myset_tab00-02, tab10,
-# boundary01) keep the game's places.
-SETS_LIST_GROUPS = ("ui417_shadow01", *(f"ui417_myset_tab2{tab}" for tab in range(5)), "ui417_m_panel",
-                    "ui417_p_cursor", "ui417_boundary00", "ui417_boundary02")
-# What the drawn groups of SETS_LIST_GROUPS show as the layout loads, in the touch screen's pixels (left, top, right,
-# bottom: the reference box of core/interface/game_gui/geometry.py, which the tests check against the RomFS's ui417)
-SETS_LIST_BOX = (2, 33, 208, 186)
-TOUCH_CENTRE = (160, 120)       # layout points grow to the left and up from the touch screen's centre (geometry.py)
 
 
 class BoxRowError(ValueError):
@@ -231,40 +221,22 @@ def _hashes(names) -> Iterator[int]:
     return (name_hash(name) for name in names)
 
 
-SETS = struct.Struct(f"<I6I3I3I4i2I7III2H3f{len(SETS_LIST_GROUPS)}I3I5IIf4if")
-NO_FIT = (0.0, 0.0, 0.0)        # the game's list as it is: a scale of 0 (layered_sets_list.c)
+SETS = struct.Struct("<I6I3I3I4i2I7III2H3I5IIf4if")
 
 
-def sets_list_fit(box: tuple[float, float, float, float] | None) -> tuple[float, float, float]:
-    """The map that draws the sets list (SETS_LIST_BOX) as large as fits in `box` (pixels of the touch screen: left,
-    top, right, bottom), its proportions kept, centred in it: (scale, x, y), a layout point p going to (x, y) + scale *
-    p. NO_FIT without a box."""
-    if box is None:
-        return NO_FIT
-    x0, y0, x1, y1 = SETS_LIST_BOX
-    left, top, right, bottom = box
-    if not (left < right and top < bottom):
-        raise BoxRowError(f"the sets list's box {box} is empty")
-    scale = min((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))
-    corner = (left + (right - left - scale * (x1 - x0)) / 2, top + (bottom - top - scale * (y1 - y0)) / 2)
-    # a pixel p goes to corner + scale * (p - (x0, y0)); a layout point is centre - pixel
-    return (scale, *(centre - at - scale * (centre - start)
-                     for centre, at, start in zip(TOUCH_CENTRE, corner, (x0, y0))))
-
-
-def sets_data(msg_first: int, camera: tuple[int, int, int, int], fit: tuple[float, float, float] = NO_FIT,
+def sets_data(msg_first: int, camera: tuple[int, int, int, int],
               wide: tuple[tuple[int, int, int, int], float] | None = None) -> bytes:
     """struct fg_sets: line 5's group, its frame (the game's pieces, then ours), its fourth row, its first three rows'
     texts, the preview's rectangle (`camera`), the list's pieces panel (groups, rows' names, title), the first of
-    texts.py SETS_KEYS (E_makeshop), the larger list's map (`fit`: sets_list_fit) and groups, the panel's title bar,
+    texts.py SETS_KEYS (E_makeshop), the panel's title bar,
     name tab and title width, and the preview's rectangle on a wider picture with the aspect_side_way where it applies
     whole (`wide`: single-screen mode's wide frames B458; none: `camera` and 0)."""
     camera_wide, wide_way = wide if wide is not None else (camera, 0.0)
     return SETS.pack(name_hash(SETS_COLUMN), *_hashes((*SETS_FRAME[1], *sets_frame_panes())),
                      *_hashes(SETS_LAST_ROW), *_hashes(SETS_TEXTS), *camera, *_hashes(SETS_PIECES),
                      *_hashes(SETS_PIECE_TEXTS),
-                     name_hash(SETS_TITLE), name_hash(SETS_PREVIEW_FRAME), msg_first, 0, *fit,
-                     *_hashes(SETS_LIST_GROUPS), *_hashes(SETS_TITLE_BAR), *_hashes(SETS_NAME_TAB),
+                     name_hash(SETS_TITLE), name_hash(SETS_PREVIEW_FRAME), msg_first, 0,
+                     *_hashes(SETS_TITLE_BAR), *_hashes(SETS_NAME_TAB),
                      name_hash(SETS_NAME_TEXT), SETS_TITLE_WIDTH, *camera_wide, wide_way)
 
 

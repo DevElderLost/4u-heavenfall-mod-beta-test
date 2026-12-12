@@ -222,7 +222,7 @@
  "forge_screen": {
   "camera": [8, 21, 184, 153],
   "camera_full": [8, 21, 184, 217],
-  "sets": {"camera": [8, 21, 184, 217], "camera_single_screen": [6, 5, 125, 138], "camera_single_screen_wide": [7, 6, 183, 202], "list_box": [6, 6, 314, 234]},
+  "sets": {"camera": [8, 21, 184, 217], "camera_single_screen": [6, 5, 125, 138], "camera_single_screen_wide": [7, 6, 183, 202]},
   "box": {"camera": [8, 21, 184, 217],
           "panes": {"fg_side0": [4, 18, 3, 218], "fg_side1": [185, 18, 3, 218], "fg_naka": [7, 18, 178, 218], "fg_model": [8, 21, 176, 196]}},
   "materials": {"cut": 18, "price_widen": 24},

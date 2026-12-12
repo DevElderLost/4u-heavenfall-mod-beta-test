@@ -15,7 +15,7 @@ from collections.abc import Mapping
 
 from core.game.files import game_layout
 from core.equipment.layered.looks import STATE_WEAPONS, load_curated
-from core.equipment.layered.box_row import box_row_data, sets_data, sets_list_fit
+from core.equipment.layered.box_row import box_row_data, sets_data
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout, Pane, name_hash, parse_lyt
 from core.game.files.gui.tex import TEX_TYPE_HASH
@@ -637,12 +637,6 @@ def sets_camera_wide(screen: Mapping, single_screen: bool) -> tuple[tuple[int, i
     return tuple(screen["sets"]["camera_single_screen_wide"]), 200.0 * (frame.wide[0][0] - 1.0)
 
 
-def sets_list_box(screen: Mapping, single_screen: bool) -> tuple[int, int, int, int] | None:
-    """The box of the touch screen Layered Sets' list is drawn larger into (the curated `forge_screen.sets.list_box`),
-    in a two-screen build only: single-screen mode places the list with its frames (single_screen.json)."""
-    return None if single_screen else tuple(screen["sets"]["list_box"])
-
-
 def forge_screen_data(curated: Mapping | None = None, single_screen: bool = False) -> bytes:
     """The screens' numbers and pane hashes, as struct forge_screen in layered.h: read from the curated `forge_screen`
     only."""
@@ -676,4 +670,4 @@ def forge_screen_data(curated: Mapping | None = None, single_screen: bool = Fals
     return (head + struct.pack(f"<{len(hashes)}I", *hashes) + dye_screen_data(screen) + box_screen_data(screen)
             + box_row_data(message_id("entry"), message_id("remove"))
             + sets_data(message_id(SETS_KEYS[0]), sets_camera(screen, single_screen),
-                        sets_list_fit(sets_list_box(screen, single_screen)), sets_camera_wide(screen, single_screen)))
+                        sets_camera_wide(screen, single_screen)))
