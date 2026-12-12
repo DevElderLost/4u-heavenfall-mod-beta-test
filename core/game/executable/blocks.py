@@ -834,7 +834,8 @@ def _declared() -> tuple[tuple[str, ...], tuple[BlockSpec, ...]]:
     # layered_data, the Felyne rows, the recipes; 0x12000
     # since each look's zenny is a u32; 0x20000 since the search's index (search_index.py, 47 KB with XX's looks) is in
     # it (108 KB in all with XX's looks and no port, 116 KB with every port, December 2026; the rest for next ports).
-    BlockSpec("layered_rules", "layered_equipment", size=0x20000, scene=TOWN),
+    # 0x28000 since the run with XX's looks and every port in the pool takes 143,960 bytes (B614).
+    BlockSpec("layered_rules", "layered_equipment", size=0x28000, scene=TOWN),
     # The descriptions of the ported monsters' new hunter gear (equipment/new_gear/gear_descriptions.py): the hook of
     # the two description readers and its
     # table (a word per Exp file, 35).
