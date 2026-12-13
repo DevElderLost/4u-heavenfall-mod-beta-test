@@ -1,0 +1,165 @@
+{
+  "_comment": "How a Felyne carries MH XX's weapons (equipment/mhgen/felyne_hang.py): exactly MH XX's places and scales, none of ours. xx_records: MH XX's eleven records on the back by hang type (its pl_airou +8 per model folder), from its table 0xD2F5A8 that 0xB32434 fills: position under joint 1 and angles in degrees, turned Rz * Ry * Rx (MH XX's order; MH4U's weapon turns Ry * Rx * Rz, felyne_hang.mh4u_angles converts). xx_first: MH XX's record of type 0 (its static back record, 0xD788E0 + 0x20), the same place as MH4U's first. xx_hand: MH XX's record in the hand (joint 9; 0xD788E0), MH4U's too. xx_scale: MH XX's scale of the weapon on the back and in the hand (0xA2C378).",
+  "xx_records": {
+    "1": {
+      "position": [
+        -11,
+        21,
+        -8
+      ],
+      "rotation": [
+        144,
+        -90,
+        0
+      ]
+    },
+    "2": {
+      "position": [
+        0,
+        10,
+        0
+      ],
+      "rotation": [
+        22,
+        0,
+        0
+      ]
+    },
+    "3": {
+      "position": [
+        -11,
+        21,
+        -8
+      ],
+      "rotation": [
+        90,
+        -5,
+        132
+      ]
+    },
+    "4": {
+      "position": [
+        -11,
+        21,
+        -8
+      ],
+      "rotation": [
+        110,
+        0,
+        40
+      ]
+    },
+    "5": {
+      "position": [
+        -11,
+        21,
+        -14
+      ],
+      "rotation": [
+        80,
+        -5,
+        54
+      ]
+    },
+    "6": {
+      "position": [
+        -11,
+        12,
+        -14
+      ],
+      "rotation": [
+        -82,
+        20,
+        -121
+      ]
+    },
+    "7": {
+      "position": [
+        -16,
+        26,
+        -9
+      ],
+      "rotation": [
+        117,
+        -5,
+        56
+      ]
+    },
+    "8": {
+      "position": [
+        -11,
+        21,
+        -12
+      ],
+      "rotation": [
+        90,
+        -20,
+        54
+      ]
+    },
+    "9": {
+      "position": [
+        -5,
+        29,
+        -8
+      ],
+      "rotation": [
+        90,
+        -5,
+        54
+      ]
+    },
+    "10": {
+      "position": [
+        -11,
+        21,
+        -5
+      ],
+      "rotation": [
+        90,
+        -5,
+        35
+      ]
+    },
+    "11": {
+      "position": [
+        -5,
+        21,
+        -16
+      ],
+      "rotation": [
+        128,
+        56,
+        97
+      ]
+    }
+  },
+  "xx_first": {
+    "position": [
+      -11,
+      21,
+      -8
+    ],
+    "rotation": [
+      90,
+      -5,
+      54
+    ]
+  },
+  "xx_hand": {
+    "position": [
+      -4.5,
+      -1,
+      0
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ]
+  },
+  "xx_scale": {
+    "back": 0.8,
+    "hand": 1.0
+  }
+}

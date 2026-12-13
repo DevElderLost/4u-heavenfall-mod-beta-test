@@ -6,10 +6,11 @@
 // `keys`: the player's key files (aes_keys.txt or 3dskeys.txt, maybe seeddb.bin) as an array of Files, empty for none:
 // an encrypted game is read with them.
 //   in:   start {build}; check {file, language}; checkXx {file, language};
-//         build {file, xx, personal, language, gameLanguage}
+//         build {file, xx, personal, language, gameLanguage}; letters {file, picture}
 //   out:  started {seconds}; checked {result}; checkedXx {result}; stage {stage};
-//         built {result, blob, seconds, memory, read: {pieces, bytes} of the game files}; failed {message}
-import { Engine, GAME_FOLDER, XX_FOLDER } from "./engine.js";
+//         built {result, blob, seconds, memory, read: {pieces, bytes} of the game files}; lettered {result, blob};
+//         failed {message}
+import { Engine, GAME_FOLDER, LETTERS_FOLDER, XX_FOLDER } from "./engine.js";
 
 let engine;
 
@@ -62,7 +63,16 @@ function build({ file, xx, keys, personal, language, gameLanguage = null }) {
                      memory: engine.memory(), read: { ...engine.read } });
 }
 
-const HANDLERS = { start, checkKeys, check, checkXx, build };
+// `picture`: the pack's picture of the update's letters, a File
+function letters({ file, picture, keys }) {
+  useKeys(keys);
+  const { result, bytes } = engine.letters(mounted(file), mounted(picture, LETTERS_FOLDER));
+  const blob = bytes && new Blob([bytes], { type: "image/png" });
+  self.postMessage({ type: "lettered", result, blob });
+}
+
+const HANDLERS = { start, checkKeys, check, checkXx, build, letters };
+
 let queue = Promise.resolve();
 
 self.onmessage = ({ data }) => {

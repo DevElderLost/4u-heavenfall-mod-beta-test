@@ -32,7 +32,7 @@ from core.game.executable.version_hooks import in_hole
 STUB, CODE, DATA = "quest_layouts_stub", "quest_layouts_code", "quest_layouts_data"
 STUB_G, CODE_G = "quest_layouts_stub_g", "quest_layouts_code_g"      # MH4G's: its loader has no file loader
 LABELS_G = {"quest_frame_hook": "quest_frame_hook_g", "quest_loader": "quest_loader_g", "quest_free": "quest_free_g"}
-ENTRIES, PATH = 6, 24           # quest_layouts.c ENTRIES, PATH
+ENTRIES, PATH = 12, 24           # quest_layouts.c ENTRIES, PATH
 ENTRY = struct.Struct(f"<2I{PATH}s")
 
 # The hooks: (address, the word the game has, the stub's label)
@@ -52,8 +52,8 @@ class QuestLayout:
     """A feature's entry: its frame function (an address of its code block), its group's slot in the GUI manager and
     its layout's path in core_quest.arc without the language (the entry's name is "<lang>\\" + it). An empty path is a
     frame only (FRAME_ONLY: no layout, so no slot is loaded or freed; its index is 0). A frame function in a pack
-    (code_space.pack_of) gets its pack's slot + 1 in the index's high half: quest_layouts.c skips the entry while the
-    pack is out."""
+    (code_space.pack_of) gets its pack's slot + 1 in the index word's bits 16-23: quest_layouts.c skips the entry while
+    the pack is out."""
     frame: int
     index: int
     path: str

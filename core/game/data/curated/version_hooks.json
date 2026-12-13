@@ -1,6 +1,15 @@
 {
   "_doc": "The hooks of a version whose function differs from the update's (core/game/executable/version_hooks.py). Each site gives the canonical address of the word a patcher hooks (the update's executable), what it is, and for each version that has the function elsewhere and changed (a hole of its map: the word there is the trap word) its own address and its original word there; the rebase checks that word and writes the branch to the version's own stub. \"names\" are the coverage names of the site's constants, \"variant\" in the version's map instead of \"hole\": the feature does not need the update's word there.",
   "sites": [
+    {"site": "0x696368", "what": "FUN_00696120, a cat's weapon on its back: ldr r1, =positions once the record is picked (MH4G's FUN_00672b1c, the same code eight bytes shorter)",
+     "names": ["equipment.mhgen.felyne_pack.HANG_SITE"],
+     "versions": {"jpn_base": ["0x672D5C", "0xE59F1058"]}},
+    {"site": "0x1A113C", "what": "FUN_001a0ab8, a cutscene cat: mov r3, r5 before its helm's FUN_006997c4, the helm's model in r6 (MH4G's FUN_001a0ab8 at 0x19A4BC, the same instructions around it)",
+     "names": ["equipment.mhgen.felyne_pack.COAT_SCENE_HELM"],
+     "versions": {"jpn_base": ["0x19A4BC", "0xE1A03005"]}},
+    {"site": "0x1A15E8", "what": "FUN_001a0ab8: mov r3, r5 before its body's FUN_006997c4, the body's model in r1 (MH4G's at 0x19A898, after its ldr r1, [sp, #4])",
+     "names": ["equipment.mhgen.felyne_pack.COAT_SCENE_BODY"],
+     "versions": {"jpn_base": ["0x19A898", "0xE1A03005"]}},
     {"site": "0xC10430", "what": "FUN_00c1017c, after the stage map: ldr r7, =extra layout paths (MH4G's FUN_00be8e94: ldr r8)",
      "names": ["interface.hud.code_patch.LOADER_HOOK"],
      "versions": {"jpn_base": ["0xBE90D8", "0xE59F8074"]}},
@@ -12,7 +21,13 @@
      "versions": {"jpn_base": ["0x67C090", "0xEB15B774"]}},
     {"site": "0x947C40", "what": "FUN_00947bf0, a large monster's maximum health (mode 1): b FUN_00934060 (MH4G's FUN_00924588 works the maximum out itself, int(the stat table's hp x the base), with no Caravan factor, stores it and leaves with pop {r4, r5, r6, pc}, r4 the monster)",
      "names": ["gameplay.difficulty.difficulty.HEALTH_TAIL", "gameplay.difficulty.difficulty.ENEMY_MAX_HEALTH"],
-     "versions": {"jpn_base": ["0x924608", "0xE8BD8070"]}}
+     "versions": {"jpn_base": ["0x924608", "0xE8BD8070"]}},
+    {"site": "0xACD45C", "what": "FUN_00accd24, the quest result scene: bl FUN_00ab8c70, which builds the rewards pages' cells (MH4G's FUN_00aa8e30 calls FUN_00a94de8 at 0xAA9578)",
+     "names": ["gameplay.ultimate.heart.REWARD_CALL"],
+     "versions": {"jpn_base": ["0xAA9578", "0xEBFFAE1A"]}},
+    {"site": "0x9E3124", "what": "FUN_009e2b20 case 10, the Wyporium trade list's rows: bl FUN_00a7cb7c, a grey row, r0 the lobby object, r1 the row (MH4G's FUN_009bf1f8, the same instructions at +0x604, its call to MH4G's FUN_00a58ee0)",
+     "names": ["gameplay.wyporium.trade_icons.SITE"],
+     "versions": {"jpn_base": ["0x9BF7FC", "0xEB0265B7"]}}
   ],
   "symbols": {
     "_doc": "GAME_SYMBOLS only the update's variant of a feature names: the version's own blocks never do (coverage \"variant\").",

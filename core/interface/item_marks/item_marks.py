@@ -1,8 +1,10 @@
 """Item marks: a star on the icon of an upgraded consumable, everywhere, inside the
-icon's square, and the rare materials' highlight on the quest rewards screen. The options are the START menu's (Mod
-Settings > Interface > Item Icons: Show Upgrade Stars, Star Colour, Rare Rewards; the page's only: on, Yellow, on), so a
-mod with that page carries the code and a character's choice acts at once. The art is a texture of its own (art.py),
-which the C binds into the last texture slot of each group it adds marks to (item_marks.c marks_slot).
+icon's square, the rare materials' highlight on the quest rewards screen and the keepsake's glow (the Dalamadur Heart:
+a pulsing halo and twinkles over its icon wherever it is shown, whatever the options say). The options are the START
+menu's (Mod Settings > Interface > Item Icons: Show Upgrade Stars, Star Colour, Rare Rewards; the page's only: on,
+Yellow, on), so a mod with that page carries the code and a character's choice acts at once. The art is a texture of
+its own (art.py), which the C binds into the last texture slot of each group it adds marks to (item_marks.c
+marks_slot).
 
 These game functions change, in the update's executable (canonical; the version maps carry them to the base games):
 
@@ -32,8 +34,8 @@ from core.game.executable.version_hooks import hook as version_hook
 from core.game.executable.version_hooks import in_hole
 from core.game.files.gui.lyt import name_hash
 from core.interface.item_marks import art
-from core.interface.item_marks.data import (STAR_COLOURS, Marks, back_shift, load_marks, rare_ids, star_colours,
-                                             upgrade_levels)
+from core.interface.item_marks.data import (KEEPSAKE_LEVEL, STAR_COLOURS, Marks, back_shift, load_marks, rare_ids,
+                                             star_colours, upgrade_levels)
 from core.interface.quest_layouts.quest_layouts import add_quest_layout, frame_only, supports_quest_layouts
 
 STUB, CODE, DATA, STATE = "item_marks_stub", "item_marks_code", "item_marks_data", "item_marks_state"
@@ -60,7 +62,7 @@ TWINKLE_NAME, HALO_NAME = "hf_mark_twinkle", "hf_mark_halo"
 REWARDS_GROUP, REWARDS_GRID = "ui209_l_housyu", "ui209_icon_s_housyu"
 PAGE_CELLS = (0x4A, 0x10A)          # the result scene's cells of pages 1 and 2
 PHASES = 64                         # item_marks.c PHASES
-MAX_UPGRADES, MAX_RARE = 64, 128    # item_marks.c
+MAX_UPGRADES, MAX_RARE = 64, 128    # item_marks.c (the upgrades' table holds the keepsakes too)
 HIDDEN = 0xFF                       # a twinkle's cell when it is not shown
 FRAMES_PER_SECOND = 30              # the frame's time unit (game_main + 0x5C: 1.0 a 30th of a second)
 ITEM_LIMIT = 0x1000                 # item_marks.c ITEM_LIMIT
@@ -79,11 +81,12 @@ def _rgb(colour) -> int:
     return colour[0] | colour[1] << 8 | colour[2] << 16
 
 
-def phase_tables(look: dict) -> tuple[list[int], list[int]]:
+def phase_tables(look: dict, alpha_key: str = "halo_alpha") -> tuple[list[int], list[int]]:
     """The halo's alpha (0-255) and a twinkle's cell (art.STAR_SIZES index, HIDDEN) at each of PHASES steps of a
-    cycle: the halo pulses on a sine between halo_alpha's low and high; a twinkle grows and shrinks through
-    twinkle_sizes, each size for the same time, over twinkle_life of the cycle."""
-    low, high = look["halo_alpha"]
+    cycle: the halo pulses on a sine between `alpha_key`'s low and high (halo_alpha: the rare rewards'; keepsake_alpha:
+    the keepsake's, lower, over its icon); a twinkle grows and shrinks through twinkle_sizes, each size for the same
+    time, over twinkle_life of the cycle."""
+    low, high = look[alpha_key]
     sizes, life = look["twinkle_sizes"], look["twinkle_life"]
     alpha, cells = [], []
     for i in range(PHASES):
@@ -116,6 +119,7 @@ def data_block(marks: Marks | None = None, ported: bool = True) -> bytes:
         if size not in art.STAR_SIZES:
             raise ItemMarksError(f"item_marks.json: no star cell of {size} texels (art.STAR_SIZES)")
     alpha, cells = phase_tables(look)
+    keep_alpha, _ = phase_tables(look, "keepsake_alpha")
     sides = [look["star_size"]["16"], look["star_size"]["24"]]
     data = struct.pack("<3I", *(OPTION_IDS[key] for key in (*OPTIONS, COLOUR_OPTION)))
     data += struct.pack("<4I", *(name_hash(n) for n in (*STAR_NAMES, TWINKLE_NAME, HALO_NAME)))
@@ -134,7 +138,7 @@ def data_block(marks: Marks | None = None, ported: bool = True) -> bytes:
     data += struct.pack("<2I", look["reserve"]["panes"], look["reserve"]["sprites"])
     data += struct.pack("<2I", name_hash(REWARDS_GROUP), name_hash(REWARDS_GRID))
     data += struct.pack("<2H", *PAGE_CELLS) + struct.pack("<2H", len(levels), len(rare))
-    data += bytes(alpha) + bytes(cells)
+    data += bytes(alpha) + bytes(cells) + bytes(keep_alpha)
     ids = list(levels)
     data += struct.pack(f"<{MAX_UPGRADES}H", *ids, *[0] * (MAX_UPGRADES - len(ids)))
     data += bytes([levels[i] for i in ids] + [0] * (MAX_UPGRADES - len(ids)))
@@ -186,7 +190,8 @@ def patch_item_marks(code: bytes, layout: Layout | None = None, ported: bool = T
     return bytes(out)
 
 
-__all__ = ["CODE", "COLOUR_OPTION", "DATA", "FRAME", "HALO_NAME", "HIDDEN", "ItemMarksError", "LDMIA", "OPTIONS",
+__all__ = ["CODE", "COLOUR_OPTION", "DATA", "FRAME", "HALO_NAME", "HIDDEN", "ItemMarksError", "KEEPSAKE_LEVEL", "LDMIA",
+           "OPTIONS",
            "PAGE_CELLS", "PHASES", "REWARDS_GRID", "REWARDS_GROUP", "SEEN_HOOKS", "SETTER_HOOKS", "SHAPE_WRITER",
            "SITES", "STAR_NAMES", "STATE", "STMDB", "STUB", "TWINKLE_NAME", "VERTICES", "data_block",
            "patch_item_marks", "phase_tables", "supports_item_marks"]

@@ -343,6 +343,8 @@ typedef enum {
      * to_mh4u.h): the title's whole save copied in, a slot of it taken to MH4U's save and MH4U's put back */
     HT_BETA_SAVES_STATE, HT_BETA_TO_STATE, HT_BETA_TO_SHARED, HT_BETA_TO_NOT_CLEAN, HT_BETA_TO_ASK,
     HT_BETA_TO_SHARED_ASK, HT_BETA_TO_BACK, HT_BETA_TO_DONE, HT_BETA_TO_BAD_FILE, HT_BETA_UNDO_ASK, HT_TO_MH4U_DIFFER,
+    /* the online patch missing on a console (uimodel.h, hf_home's online_offer): the home's line and its button */
+    HT_HOME_ONLINE_HINT, HT_BTN_ONLINE_PATCH,
     HT_COUNT
 } HfText;
 

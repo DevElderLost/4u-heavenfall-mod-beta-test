@@ -50,7 +50,7 @@ typedef short s16;
 #define ACTION 0x14             /* mod_settings.py ACTION */
 #define KIND 0x2F               /* mod_settings.py KIND */
 #define MAX_LISTS 24            /* mod_settings.py MAX_LISTS */
-#define MAX_TABLE 96            /* mod_settings.py MAX_TABLE */
+#define MAX_TABLE 112           /* mod_settings.py MAX_TABLE */
 #define SUBLIST_ROWS 5          /* mod_settings.py SUBLIST_ROWS: the game's own lines of its small list */
 #define PAGE_LIST_ROWS 10       /* mod_settings.py LIST_PAGE_ROWS: a page of a small list */
 #define BIG_GAME_ROWS 8         /* the game's own lines of its big list; ui020 has two more (ten_rows.py) */
@@ -182,10 +182,10 @@ struct mod_settings_data {      /* the curated table (mod_settings.py settings_d
                                    (mod_options.c mod_cheats_allowed): 0 but in a 3DS title, which has the gate */
     u8 pad;
 };
-_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1226, "mod_settings.py settings_data");
-_Static_assert(sizeof(struct mod_settings_data) == 1228, "blocks.py MOD_SETTINGS_DATA_SIZE");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 1100, "blocks.py MOD_SETTINGS_PANE_HASHES");
-_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1216, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, cheats_rows) == 1386, "mod_settings.py settings_data");
+_Static_assert(sizeof(struct mod_settings_data) == 1388, "blocks.py MOD_SETTINGS_DATA_SIZE");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, panes) == 1260, "blocks.py MOD_SETTINGS_PANE_HASHES");
+_Static_assert(__builtin_offsetof(struct mod_settings_data, raise) == 1376, "blocks.py MOD_SETTINGS_PANE_HASHES");
 
 enum { LEVEL_LIST, LEVEL_SCREEN, LEVEL_TOUCH, LEVEL_CLOSE };
 #define CLOSE_MENU 3            /* a sub-screen frame's return value: FUN_005f6ae4 closes the menu (+0 = 3) */
@@ -254,6 +254,7 @@ int option_screen_open(int option, int title, int help);        /* option_list.c
 int option_screen_frame(u32 pressed, u32 keys);                 /* option_list.c */
 int mod_cheats_allowed(void);                                   /* mod_options.c: the gate's flag allowed them */
 int mod_launcher_off(unsigned int bits);                        /* mod_options.c: the launcher turned them all off */
+int mod_row_hidden(unsigned int bits);                           /* mod_options.c: ENTRY_HIDDEN and the option On */
 int radial_editor_open(int title);                              /* radial_editor.c, the item wheel's block: only */
 int radial_editor_frame(char *menu, u32 pressed, u32 keys);     /* called from its row, which a mod has with it */
 void radial_editor_leave(void);                                 /* ... and from the close, only with its screen open */
@@ -479,7 +480,7 @@ static const struct mod_list *current_list(void)
 /* The row of `entry` is on the page: none of the launcher's options took it off */
 static int entry_shown(const struct mod_entry *entry)
 {
-    return !mod_launcher_off(entry->launcher);
+    return !mod_launcher_off(entry->launcher) && !mod_row_hidden(entry->launcher);
 }
 
 /* The entry of the list's shown row `row` (the rows the launcher's options took off are skipped) */

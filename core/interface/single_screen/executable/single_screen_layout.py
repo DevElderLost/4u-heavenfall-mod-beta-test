@@ -1,6 +1,5 @@
-"""Single-screen mode: the new game's touch-panel layout choice (A / B) is skipped and B is always taken, and a save
-that holds another layout gets B when a quest loads.
-B keeps the Map on the top HUD, which the mode needs.
+"""Single-screen mode: the new game's touch-panel layout choice (A / B) is skipped and B is always taken, and a quest
+uses B whatever layout the save holds, the save left as it is. B keeps the Map on the top HUD, which the mode needs.
 
 The title scene's mode 2 (FUN_00b79b98) asks the question between the Felyne step and the save-slot list. Two sites
 of the canonical executable, every word checked first:
@@ -105,34 +104,41 @@ def patch_layout_choice(code: bytes) -> bytes:
     return bytes(out)
 
 
-# ----- layout B on every save --------------------------------------------------------------------------------------
+# ----- layout B in every quest -------------------------------------------------------------------------------------
 #
 # The quest HUD's init, FUN_00b892f0 (from FUN_00b823d4 when a quest loads), asks FUN_00c1cc9c(save, 0) for the saved
-# touch-panel record and copies it into the runtime object. A save made before the question was skipped may hold layout
-# A (the Map on the touch screen) or an arrangement of the player's. The call goes through the block
-# `single_screen_panels` (single_screen_panels.c), which writes layout B first when the record is not B.
+# touch-panel record and copies it into the runtime object. A save made before the question was skipped, or on a 3DS,
+# may hold layout A or an arrangement of the player's. The call goes through the block `single_screen_panels`
+# (single_screen_panels.c), which hands the HUD layout B when the record is not B and never writes the save
+# (B564). The HUD's other reader of the saved record, FUN_00b860cc's search for the slot of panel kind 1
+# or 2, gets the runtime copy from the block instead (its load of the save, `ldr r0, [sb]`, becomes a call), so the
+# panel is placed in the quest's layout.
 
 LOAD_SITE = 0xB8931C                 # in FUN_00b892f0: bl FUN_00c1cc9c(save, 0)
 LOAD_CALLEE = 0xC1CC9C
+SEARCH_SITE = 0xB86180               # in FUN_00b860cc: `ldr r0, [sb]`, the save its search of record 0 starts from
+LDR_R0_SB = 0xE5990000               # ldr r0, [sb]
 
 
 def supports_layout_load(code: bytes) -> bool:
-    """True if the call of the saved record in the quest HUD's init is the game's own (the canonical executable,
-    unpatched)."""
+    """True if the call of the saved record in the quest HUD's init and the search's load of the save are the game's
+    own (the canonical executable, unpatched)."""
     try:
-        return bl_target(code, LOAD_SITE) == LOAD_CALLEE
+        return bl_target(code, LOAD_SITE) == LOAD_CALLEE and _word(code, SEARCH_SITE) == LDR_R0_SB
     except struct.error:
         return False
 
 
 def patch_layout_load(code: bytes, layout: Layout | None = None) -> bytes:
-    """`code` (extended) where the quest HUD's load of the saved touch panels takes layout B first when the saved one is
-    not B (block `single_screen_panels`)."""
+    """`code` (extended) where the quest HUD's load of the saved touch panels gets layout B when the saved one is not B,
+    and its search of record 0 reads that runtime copy, the save left untouched (block `single_screen_panels`)."""
     layout = layout or load_layout()
     if not supports_layout_load(code):
-        raise CodeSpaceError(f"layout load: the call at {LOAD_SITE:#x} is not the update's (another executable, or "
-                             "already patched)")
+        raise CodeSpaceError(f"layout load: the call at {LOAD_SITE:#x} or the load at {SEARCH_SITE:#x} is not the "
+                             "update's (another executable, or already patched)")
     out = bytearray(code)
     layout.place(out, "single_screen_panels")
     layout.hook(out, LOAD_SITE, "single_screen_panels", calls=LOAD_CALLEE)
+    layout.hook(out, SEARCH_SITE, layout.symbol("single_screen_panels", "panels_search_hook"),
+                original=struct.pack("<I", LDR_R0_SB))
     return bytes(out)

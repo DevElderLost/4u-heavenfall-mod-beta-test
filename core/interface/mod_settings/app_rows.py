@@ -25,7 +25,7 @@ from core.interface.mod_settings.mod_options import (
     HUD_REQUEST, HUD_VIEW, MAILBOX, MAILBOX_OPTIONS, OPTION_IDS, ZONE_BYTES, default_value, load_options, option_half,
     page_gates, wide_options,
 )
-from core.interface.mod_settings.mod_settings import SCREENS, ModSettingsError, load_settings, load_zone
+from core.interface.mod_settings.mod_settings import ENTRY_HIDDEN, SCREENS, ModSettingsError, load_settings, load_zone
 from core.interface.mod_settings.mod_texts import load_texts, message_indices
 from core.save.files import LAUNCHER_OFF_LAYERED, LAUNCHER_OFF_QOL
 
@@ -139,7 +139,9 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
         return {app: " ".join(found[language].split("\n")) for app, language in LANGUAGES}
 
     def needs(row: dict, number: int | None = None) -> list[str]:
-        bits = row.get("launcher", 0)
+        # a row the game hides behind a row of its own page (hidden_by: the START row while Seamless Co-op, a card-zone
+        # row the app does not have, is On) needs no switch: the app cannot read that row, and the game's rule applies
+        bits = row.get("launcher", 0) & ~ENTRY_HIDDEN
         switches = [switch for bit, switch in SWITCHES.items() if bits & bit]
         if bits & ~sum(SWITCHES) or len(switches) > 1:
             raise ModSettingsError(f"a row the launcher's options {bits:#x} take off: the app has no one switch for it")
@@ -151,7 +153,7 @@ def app_rows(settings: Any, available: Collection[str], wheel: bool = False, che
         half = option_half(number)
         count = len(option["values"])
         return {"kind": "option", "id": option["key"], "option": number, "name": text(option["name"]),
-                "help": text(option["help"]), "values": [text(value["name"]) for value in option["values"]],
+                "help": text(option["help"]), "values": [text(value["label"]) for value in option["values"]],
                 "default": default_value(option, settings),
                 "zone": _field(half >> 1, (half & 1) * HALF, 0xF, list(range(1, count + 1)), wide.get(option["key"])),
                 "needs": needs(row, number)}

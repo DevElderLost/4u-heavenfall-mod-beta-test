@@ -14,10 +14,12 @@ add a line to the selector and their own hooks (FELYNE_CALLS). Update's executab
 
 import struct
 from collections.abc import Collection, Mapping
+from functools import partial
 from typing import TYPE_CHECKING
 
 from core.equipment.layered.felyne_looks import MESSAGES, NO_LOOKS, FelyneLooks, felyne_data
 from core.equipment.layered.layered_rules import Relics, layered_rules, relic_trim
+from core.equipment.layered.layered_sets_save import place_layered_sets_save
 from core.equipment.layered.looks import NO_ARMOR as NO_ARMOR      # layered_state's "no model" (tests read it here)
 from core.equipment.layered.looks import NOTHING_KEY, STATE_PARTS, STATE_WEAPONS, Looks, load_looks
 from core.equipment.layered.menu_layout import forge_screen_data
@@ -27,6 +29,7 @@ from core.equipment.layered.texts import (
 )
 from core.equipment.tables.tables import EquipmentTables
 from core.game.executable import save_base, session
+from core.game.executable.blocks import ENTRY_STUBS
 from core.game.executable.canonical import TRAP
 from core.game.executable.code_space import (
     BASE_ADDRESS, CodeSpaceError, Layout, bl_target, branch_word, encode_branch, load_layout,
@@ -254,6 +257,40 @@ BOX_WORDS = {0xA20690: ("layered_box_other", 0xE5C4000A), 0xA4672C: ("layered_bo
 # Layered Gear, opens its list).
 BOX_JUMPS = {0x9CA0C0: ("layered_box_open", 0x9CA31C), 0x9C9F64: ("layered_box_state", 0x9CA580),
              0x9CA28C: ("layered_box_remove_pick", 0x9CA31C)}
+# Layered Sets and Combined Sets (equipment/layered/layered_sets.c): calls in the item box's Equipment Sets screens that
+# go to the town block's functions (the box is
+# in the town scenes only, so the town's pack is in), each calling the game's own function unless our list is up.
+# The readers of the game's sets (FUN_00c1b028, FUN_00c1e1b4), Equip's status (FUN_00aa35d0), the writers (register
+# FUN_00c1f8e0, swap FUN_00c1e1e0, clear FUN_00c1cb34), the equip (FUN_00a8c884), the box menu's "any set"
+# (FUN_00c22ab0), the list's opening (FUN_00a55d78), its draw (FUN_00a7da64), Register's and Unregister's frames
+# (FUN_00a86324, FUN_00a85c94), the skills' and status' panels (FUN_00595608, FUN_00595610) and line 5's B test
+# (FUN_009ac3a4).
+SETS_CALLS = {
+    **{at: ("sets_record", 0xC1B028) for at in (0xA5608C, 0xA7D2E8, 0xA7D95C, 0xA7DA9C, 0xA7E078, 0xA85CC0, 0xA8621C,
+                                                0xA86350, 0xA868A0, 0xA869D4, 0xA86FCC, 0xAA3620)},
+    **{at: ("sets_registered", 0xC1E1B4) for at in (0xA7DD7C, 0xA7E0E8, 0xA7E448, 0xA85D60, 0xAA3600)},
+    **{at: ("sets_status", 0xAA35D0) for at in (0xA56064, 0xA7D388, 0xA7D4D8)},
+    **{at: ("sets_any", 0xC22AB0) for at in (0xA468F8, 0xA55C28, 0xA92288)},
+    0xA86600: ("sets_register", 0xC1F8E0), 0xA86CCC: ("sets_swap", 0xC1E1E0), 0xA86008: ("sets_clear", 0xC1CB34),
+    0xA7D68C: ("sets_equip", 0xA8C884), 0x9CA264: ("sets_list_open", 0xA55D78), 0x9FD954: ("sets_draw", 0xA7DA64),
+    0xA7455C: ("sets_equip_screen", 0xA7D2C0), 0xA74578: ("sets_register_screen", 0xA86324),
+    0xA74594: ("sets_reorder_screen", 0xA869A8), 0xA745B0: ("sets_unregister_screen", 0xA85C94),
+    0xA7DB84: ("sets_skills_shown", 0x595608), 0xA7DB90: ("sets_status_shown", 0x595610),
+    0xA7DD48: ("sets_pieces", 0x593FC0),
+    0xA469A0: ("sets_back_hook", 0x9AC3A4),
+}
+# FUN_00a9a38c's cases 4 and 14 (Item Sets' and Equipment Sets' list: `b FUN_00a60450`, the list's way out; its
+# table starts at 0xA9A39C, so case 13's `b FUN_00a745c8` at 0xA9A448 is another screen's, B448): the town block's,
+# which calls it
+SETS_JUMPS = {0xA9A450: ("sets_list_close", 0xA60450)}
+# FUN_00a46694's store of the choices' count of lines 2, 3 and 5 (`strb r0, [r4, #0xB]`): the type column's three
+SETS_WORDS = {0xA4675C: ("sets_count_hook", 0xE5C4000B)}
+# FUN_00a46694's A switch of a line's choices: line 5's word, through its resident entry stub (no game word names a
+# pack)
+SETS_TABLE_WORD, SETS_TABLE_TARGET = 0xA468BC, 0xA468E0
+# Resident (layered_sets_box.c): the game clearing an equipment set outside the screens, a piece sold (FUN_00c24270's
+# `bl FUN_00c1b7c8`) or the load's cleanup (FUN_005dd7bc's `bl FUN_00c1cb34`)
+SETS_RESIDENT = {0xC24370: ("sets_sale_hook", 0xC1B7C8), 0x5DD9E0: ("sets_load_hook", 0xC1CB34)}
 # FUN_00a9a38c's default `bx lr` (the box's way out of a state: back to its menu, or closed by force): a `b` to the
 # stub, which takes the screens down when the state is ours and returns as the game does.
 BOX_OUT = 0xA9A398
@@ -398,7 +435,9 @@ def supports_layered_equipment(code: bytes) -> bool:
     if any(code[at - BASE_ADDRESS:at - BASE_ADDRESS + 4] != branch_word(at, callee)
            for at, (_, callee) in {**GAME_JUMPS, **BOX_JUMPS, BOX_KEY_DEFAULT: (None, BOX_KEY_CHOICES)}.items()):
         return False
-    if any(_word(code, at) != word for at, (_, word) in BOX_WORDS.items()) or _word(code, BOX_OUT) != BX_LR:
+    if any(_word(code, at) != word for at, (_, word) in BOX_WORDS.items()):
+        return False
+    if _word(code, BOX_OUT) != BX_LR:
         return False
     receive = ONLINE_RECEIVE - BASE_ADDRESS
     if code[receive:receive + 4] != branch_word(ONLINE_RECEIVE, ONLINE_DONE):
@@ -406,6 +445,20 @@ def supports_layered_equipment(code: bytes) -> bool:
     counts = code[MENU_COUNTS - BASE_ADDRESS:MENU_COUNTS - BASE_ADDRESS + GAME_MENUS]
     return all(counts[menu] == lines and _word(code, _line(menu, lines)) == 0 for menu, lines in SMITHY_MENUS.items())
 
+
+
+def supports_layered_sets(code: bytes | bytearray) -> bool:
+    """Every site of Layered Sets and Combined Sets holds the game's call, jump or word (docs/equipment/
+    layered_equipment.md, "Layered Sets and Combined Sets"): else the patch leaves them out and Equipment Sets is the
+    game's (a version whose map has one in a hole; MH4G's are paired by hand)."""
+    if any(bl_target(code, at) != callee for at, (_, callee) in {**SETS_CALLS, **SETS_RESIDENT}.items()):
+        return False
+    if any(code[at - BASE_ADDRESS:at - BASE_ADDRESS + 4] != branch_word(at, target)
+           for at, (_, target) in SETS_JUMPS.items()):
+        return False
+    if any(_word(code, at) != word for at, (_, word) in SETS_WORDS.items()):
+        return False
+    return _word(code, SETS_TABLE_WORD) == SETS_TABLE_TARGET
 
 def _line(menu: int, line: int) -> int:
     return MENU_LINES + menu * MENU_SIZE + line * LINE_SIZE
@@ -595,7 +648,7 @@ def _gen_records(looks: Looks, gen: "GenLooks", shown: Mapping[str, int]) -> tup
 
 def layered_data(code: bytes, looks: Looks | None = None, gen: "GenLooks | None" = None,
                  curated: Mapping | None = None, relics: Relics | None = None,
-                 prices: Mapping | None = None) -> bytes:
+                 prices: Mapping | None = None, single_screen: bool = False) -> bytes:
     """The block layered_data: header (with the game's per-menu tables extended to menu 18) and the screens' numbers,
     then MH4U's catalog (armor looks, the weapon looks of every class) and, with `gen`, XX's. `relics`: the free looks
     cut down (default: relic_trim of the price table); `prices`: the price table, whose records may move a look up a
@@ -608,7 +661,7 @@ def layered_data(code: bytes, looks: Looks | None = None, gen: "GenLooks | None"
     classes = [t - 7 for t in _menu_types(code, WEAPON_MENUS)]
     if sorted(classes) != list(range(len(STATE_WEAPONS))):
         raise CodeSpaceError("the game's weapon category menus are not what the screens expect")
-    screen = forge_screen_data(curated)
+    screen = forge_screen_data(curated, single_screen)
     start = SCREEN_AT + len(screen)
     colours = Colours()
     with_gen = gen is not None and not gen.empty
@@ -637,7 +690,7 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
                             item_ids: Mapping[str, int] | None = None, prices: Mapping | None = None,
                             ported: Collection[str] | None = None, by_rank: bool = True,
                             switch: int | None = None, launcher: bool = False,
-                            smithy_skip: int | None = None) -> bytes:
+                            smithy_skip: int | None = None, single_screen: bool = False) -> bytes:
     """`code` (the update's executable, with the ported monsters' gear if the run has it) with the Smithy's Layered Gear
     line and its screens; `gen`: XX's looks, when its pack is in the run; `felynes`: the Felynes' looks, when their
     models are; `item_ids`: the new items of the ported monsters in the run by English name, which a look's recipe may
@@ -659,7 +712,7 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     resolved = looks or load_looks()
     prices = prices if prices is not None else load_prices()
     relics = relic_trim(resolved, gen, prices)
-    data = layered_data(code, resolved, gen, relics=relics, prices=prices)
+    data = layered_data(code, resolved, gen, relics=relics, prices=prices, single_screen=single_screen)
     size = len(layout.block("layered_data").data)
     if len(data) > size:
         raise CodeSpaceError(f"the look lists take {len(data)} bytes, more than the block layered_data ({size}): "
@@ -745,6 +798,19 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
     for at, (stub, target) in BOX_JUMPS.items():
         layout.hook(out, at, symbol(stub), link=False, original=branch_word(at, target))
     layout.hook(out, BOX_OUT, symbol("layered_box_out"), link=False, original=struct.pack("<I", BX_LR))
+    # Layered Sets and Combined Sets: the town block's calls, its word, and the resident marks; none where a site is
+    # not the game's (a version whose map has it in a hole: Equipment Sets stays the game's, Layered Gear works on)
+    if supports_layered_sets(out):
+        town = partial(layout.symbol, "layered_town")
+        for at, (function, callee) in SETS_CALLS.items():
+            layout.hook(out, at, town(function), calls=callee)
+        for at, (function, target) in SETS_JUMPS.items():
+            layout.hook(out, at, town(function), link=False, original=branch_word(at, target))
+        for at, (function, word) in SETS_WORDS.items():
+            layout.hook(out, at, town(function), original=struct.pack("<I", word))
+        struct.pack_into("<I", out, SETS_TABLE_WORD - BASE_ADDRESS, layout.symbol(ENTRY_STUBS, "sets_word_hook"))
+        for at, (stub, callee) in SETS_RESIDENT.items():
+            layout.hook(out, at, symbol(stub), calls=callee)
     # noted (encode_branch): a version whose map moves the two by different deltas gets the branch re-encoded (B245)
     out[BOX_KEY_DEFAULT - BASE_ADDRESS:BOX_KEY_DEFAULT - BASE_ADDRESS + 4] = encode_branch(BOX_KEY_DEFAULT,
                                                                                           BOX_KEY_TAKEN)
@@ -761,4 +827,7 @@ def patch_layered_equipment(code: bytes, layout: Layout | None = None, looks: Lo
         for at in SMITHY_CURSORS:
             layout.hook(out, at, symbol("layered_smithy_cursor"), calls=CURSOR_INIT)
         layout.reserve(out, LAUNCHER_OPTIONS)
+    # The Layered Sets and Combined Sets' save: their files at the card's save and load (layered_sets_save.py; its
+    # hooks only where both sites are the update's)
+    place_layered_sets_save(out, layout)
     return bytes(out)

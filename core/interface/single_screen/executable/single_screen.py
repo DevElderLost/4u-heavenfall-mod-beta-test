@@ -66,7 +66,7 @@ from core.interface.single_screen.executable import single_screen_world_map as w
 from core.interface.single_screen.executable import single_screen_others as others
 from core.interface.single_screen.executable import single_screen_facilities as facilities
 from core.interface.single_screen.executable import single_screen_palico as palico
-from core.interface.single_screen.executable.single_screen_frames import patch_frames
+from core.interface.single_screen.executable.single_screen_frames import patch_frames, patch_frames_late
 from core.interface.single_screen.executable import single_screen_multiplayer as multiplayer
 from core.interface.single_screen.executable import single_screen_monnyan as monnyan
 from core.interface.single_screen.executable.single_screen_map_hint import patch_map_hint
@@ -241,14 +241,17 @@ def quiet_word(kind: int, file: int, message: int) -> int:
 HELP_PLACES = 24                     # the most places the curated "help_top" may list (the block's help_places room)
 PLACE_BITS = range(2, 30)            # the scan bits the places' when and unless lists share (place_masks)
 HELP_SCAN = 128                      # the most distinct group names the block's scan table holds
-HELP_EXTRAS = 16                     # the most (place, other ui006 group) shifts the block's extra table holds
+HELP_EXTRAS = 20                     # the most (place, other ui006 group) shifts the block's extra table holds
+                                     # (16 until Layered Sets' place, B452)
 PLACE_SIZE = 16                      # a place's record: when mask, unless mask, x, y (float)
 EXTRA_SIZE = 16                      # an extra's record: place index, ui006 table index, x, y (float)
 BIT_MENU, BIT_STAY = 1, 2            # a creation menu group, a group that keeps the panel on the touch screen
 BIT_NO_MENU = 1 << 30                # a group of creation_prompt.unless: no creation menu while it is shown
 NO_PANEL = 1 << 31                   # in a place's unless word (never a scan bit): the place leaves the panel down
 HELP_FLAGS = ("screens_open",)    # the variable flag a place's unless may read: a forge-style screen is on
-HELP_WHEN_FLAGS = ("mod_settings.open",)   # the variable flag a place's when may read (mod_settings_state + the next)
+# the variable flags a place's when may read: Mod Settings open (mod_settings_state + the next), Layered Sets' or
+# Combined Sets' list up (the word sets_open, layered_sets.c; B452)
+HELP_WHEN_FLAGS = ("mod_settings.open", "sets_open")
 MOD_SETTINGS_OPEN = 5                # struct mod_settings_state's `open`: the START menu's Mod Settings is open
 GAME_MODES = 32                      # the game modes (the game control's byte +0x2B) quest_kinds has a bit for
 
@@ -368,7 +371,7 @@ class HelpTables:
     there are, which ui006 table entries are the panel (bit n: entry n), the bits the variable flag sets and the extra
     table (place index, ui006 table index, x, y per record) with its count; the quest words: bit n of `quest_kinds` for
     game mode n a quest, bit i of `quest_places` for place i one a quest may take; the bits an open Mod Settings
-    sets."""
+    sets, and those the sets lists' flag sets."""
     scan: bytes
     places: bytes
     count: int
@@ -379,6 +382,7 @@ class HelpTables:
     quest_kinds: int = 0
     quest_places: int = 0
     open_mask: int = 0
+    sets_mask: int = 0
 
 
 def help_tables(code: bytes, top: HelpTop, menu: creation.CreationPrompt) -> HelpTables:
@@ -399,7 +403,7 @@ def help_tables(code: bytes, top: HelpTop, menu: creation.CreationPrompt) -> Hel
         bits[name_hash(name)] = bits.get(name_hash(name), 0) | BIT_NO_MENU
     for name in top.stay_bottom:
         bits[name_hash(name)] = bits.get(name_hash(name), 0) | BIT_STAY
-    records, extras, flag_mask, open_mask = [], [], 0, 0
+    records, extras, flag_mask, open_mask, sets_mask = [], [], 0, 0, 0
     masks = place_masks(top.places)
     for index, place in enumerate(top.places):
         seen = set()
@@ -424,7 +428,10 @@ def help_tables(code: bytes, top: HelpTop, menu: creation.CreationPrompt) -> Hel
             if flag not in HELP_WHEN_FLAGS:
                 raise CodeSpaceError(f"help_top, place {place.name}: no flag {flag!r} (the block reads "
                                      f"{HELP_WHEN_FLAGS})")
-            open_mask |= when
+            if flag == "sets_open":
+                sets_mask |= when
+            else:
+                open_mask |= when
         # 0.0 - n: no negative zero for a shift of 0 (the block compares the floats' bits to the group's)
         records.append(struct.pack("<IIff", when, unless | (0 if place.panel else NO_PANEL),
                                    0.0 - place.shift[0], 0.0 - place.shift[1]))
@@ -436,7 +443,7 @@ def help_tables(code: bytes, top: HelpTop, menu: creation.CreationPrompt) -> Hel
     return HelpTables(scan.ljust(8 * (HELP_SCAN + 1), b"\0"), b"".join(records).ljust(PLACE_SIZE * HELP_PLACES, b"\0"),
                       len(records), help_mask, flag_mask, b"".join(extras).ljust(EXTRA_SIZE * HELP_EXTRAS, b"\0"),
                       len(extras), sum(1 << mode for mode in set(top.quest_scenes)),
-                      sum(1 << index for index, place in enumerate(top.places) if place.quest), open_mask)
+                      sum(1 << index for index, place in enumerate(top.places) if place.quest), open_mask, sets_mask)
 
 
 def prompt_stay_mask(code: bytes, names) -> int:
@@ -562,6 +569,7 @@ def patch_prompt_screen(code: bytes, stay_bottom=(), layout: Layout | None = Non
     put("help_mask", struct.pack("<I", tables.help_mask))
     put("flag_mask", struct.pack("<I", tables.flag_mask))
     put("open_mask", struct.pack("<I", tables.open_mask))
+    put("sets_mask", struct.pack("<I", tables.sets_mask))
     put("help_count", struct.pack("<I", tables.count))
     put("menu_shift", shift)
     put("help_places", tables.places)
@@ -657,8 +665,9 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     interface/single_screen/layout/single_screen.priority_offsets of the placed layouts) drawn in front, ui006 on the
     top screen while a prompt is open (the key hint left down in a sort question: `prompt_quiet`), the touch menu bar's
     shift at 0, the choose-character models moved right, the
-    new game's touch-panel layout choice skipped (B: interface/single_screen/executable/single_screen_layout.py) and a
-    save's layout replaced by B when a quest loads (interface/single_screen/executable/single_screen_panels.c), the
+    new game's touch-panel layout choice skipped (B: interface/single_screen/executable/single_screen_layout.py) and
+    layout B in a quest whatever the save holds, the save untouched (interface/single_screen/executable/
+    single_screen_panels.c), the
     Canteen's pay choice moving with the
     pad's left / right, the name keyboard on the top screen with the pad's virtual finger, X for the world map and its
     "[X] Map" hint, the town minimap on the top screen with its button and hint, and the frames of the Palico menus
@@ -692,6 +701,8 @@ def patch_single_screen(code: bytes, offsets: dict[int, int], layout: Layout | N
     out = patch_card_info(out, PAD_UPDATE_HOOK, layout)
     if engine_table is not None:
         out = patch_game_gui(out, engine_table, layout, PAD_UPDATE_HOOK)
+        # the frames' pass in front of the engine, after the game moved its groups (B462)
+        out = patch_frames_late(out, layout)
         # the box's View Mode draws only the curated groups on the top screen (the engine's view decides it)
         out = view_mode.patch_view_mode(out, view_mode.view_mode_keep(), layout)
     return out

@@ -34,7 +34,7 @@ EXT_START = 0x111E000
 # code. When the blocks outgrow it,
 # tools/build/build_code_space.py names the size to write and what to rebuild (the version maps' identity runs end
 # at the extension's variables' end). Its history:
-EXT_SIZE = 0x8F000
+EXT_SIZE = 0xA4000
 PAGE = 0x1000                   # the extension grows by whole pages (the exheader counts .data in pages)
 # The extension's variables: pages after the extension, in
 # the file as zeros (zero at boot) and left read-write, since the bootstrap's range stops before them. A build that
@@ -48,8 +48,11 @@ PAGE = 0x1000                   # the extension grows by whole pages (the exhead
 # 64 more for the RAM manager's probe log (256 KB; a diagnostics run's
 # only).
 # Eleven more for Heavenfall Beta's sidecars, their state and two card images, in the tail stage before the
-# diagnostics.
-EXT_VARS_SIZE = 299 * PAGE
+# diagnostics. Three more for Layered Sets and Combined Sets (the list's 40
+# records and the hunter's sets). Four more for
+# Layered Gear's search state (20,320 bytes, a town scene's), and
+# one for the two together (each had used the other's last free bytes).
+EXT_VARS_SIZE = 307 * PAGE
 EXTENDED_SIZE = EXT_START + EXT_SIZE + EXT_VARS_SIZE - BASE_ADDRESS     # the most an extended code.bin takes
 # The executable's entry starts with `bl clear_bss`; the extension's bootstrap takes its place.
 ENTRY_HOOK = 0x100000
@@ -186,10 +189,10 @@ def encode_bl(at: int, target: int) -> bytes:
     return encode_branch(at, target, link=True)
 
 
-def bl_target(code: bytes, at: int) -> int | None:
-    """Target of the ARM `bl` (always) at `at`, or None if there is none."""
+def bl_target(code: bytes, at: int, cond: int = COND_ALWAYS) -> int | None:
+    """Target of the ARM `bl` at `at` (of condition `cond`: always by default), or None if there is none."""
     word = struct.unpack_from("<I", code, at - BASE_ADDRESS)[0]
-    if word >> 24 != 0xEB:
+    if word >> 24 != (cond << 4 | 0xB):
         return None
     delta = word & 0xFFFFFF
     if delta & 0x800000:
@@ -398,7 +401,7 @@ class Layout:
         out (packs.opening_stub; "As built: code manager step 3")."""
         offset = at - BASE_ADDRESS
         if original is not None and bytes(code[offset:offset + 4]) != original or \
-                calls is not None and bl_target(code, at) != calls:
+                calls is not None and bl_target(code, at, cond) != calls:
             raise CodeSpaceError(f"unexpected instruction at {at:#x}: already patched, or not the update's "
                                  "executable")
         address = target if isinstance(target, int) else self.address(target)

@@ -28,7 +28,8 @@
 @ scan_table (hash, bits; a 0 hash ends it, the patcher's: at most 128 names), the bits of what is shown are or'd, plus
 @ flag_mask when the word screens_open (a forge-style screen is on) is set, and open_mask without the stay bit when
 @ the byte mod_settings_state + MOD_SETTINGS_OPEN is (the START menu's Mod Settings is open, which has a place of its
-@ own, in a quest too); the places and the modes are decided from that mask alone.
+@ own, in a quest too), and sets_mask when the word sets_open is (Layered Sets' or Combined Sets' list is up, whose help
+@ line has a place of its own B452); the places and the modes are decided from that mask alone.
 @ The owner is the static object prompt_owner: +0x00..+0x24 the groups (in the order of the binder table
 @ prompt_binder_table, 12-byte entries, name hash first), +0x1F8 + 2 * slot the button kinds, +0x21F set once they are bound. A group is
 @ moved only when its hash is its table entry's and its screen differs, the binder's way: bits 14-17 of group + 0x44
@@ -202,6 +203,11 @@ flag:
     ldrne   r0, open_mask
     orrne   r9, r9, r0
     bicne   r9, r9, #BIT_STAY
+    ldr     r0, =sets_open            @ Layered Sets' or Combined Sets' list is up (layered_sets.c)
+    ldr     r0, [r0]
+    cmp     r0, #0
+    ldrne   r0, sets_mask
+    orrne   r9, r9, r0
     tst     r9, #BIT_MENU
     beq     not_menu
     tst     r9, #BIT_NO_MENU          @ the Palico board's base: its clothes chooser is the creation's ui415
@@ -304,6 +310,9 @@ flag_mask:
     .global open_mask
 open_mask:
     .word   0                         @ the patcher's: the scan bits an open Mod Settings sets
+    .global sets_mask
+sets_mask:
+    .word   0                         @ the patcher's: the scan bits the sets lists' flag sets
     .global help_count
 help_count:
     .word   0                         @ the patcher's: how many places help_places holds
@@ -333,7 +342,7 @@ extra_count:
     .word   0                         @ the patcher's: how many entries extra_table holds
     .global extra_table
 extra_table:
-    .space  256                       @ the patcher's: up to 16 {place index, ui006 table index, float x, y} (16 bytes each)
+    .space  320                       @ the patcher's: up to 20 {place index, ui006 table index, float x, y} (16 bytes each)
     .global scan_table
 scan_table:
     .space  1032                      @ the patcher's: up to 128 {name hash, bits} and a 0 hash (8 bytes each)

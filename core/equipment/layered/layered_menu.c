@@ -459,7 +459,7 @@ static void row_shown(u32 plates, u32 texts, const u32 *panes, u32 shown, u32 me
 
 /* The panes as the menu wants them: our row at the line, the game's row there hidden under it, our taller frame in place
    of the game's when the line is one past it; with no line, the game's alone. Hidden panes of the frame the box does
-   not show cost nothing: their null is hidden. */
+   not show cost nothing: their null is hidden. Line 5 is called Sets while it opens the type column (layered_sets.c). */
 static void panes_for(const u8 *menu)
 {
     const struct fg_box_line *at = box_line_of(menu);
@@ -474,7 +474,7 @@ static void panes_for(const u8 *menu)
         }
     }
     for (u32 row = 0; row < BOX_GAME_ROWS; row++)
-        row_shown(plates, texts, BR->rows[row], !at || at->line != row, 0);
+        row_shown(plates, texts, BR->rows[row], !at || at->line != row, row == SETS_LINE ? sets_line_message() : 0);
     for (u32 i = 0; i < BOX_PLACES; i++)
         row_shown(plates, texts, BR->lines[i].panes, &BR->lines[i] == at, BR->msg_entry);
 }
@@ -499,6 +499,8 @@ ARM void layered_box_commands(u32 scene, u8 *menu)
         panes_for(menu);
     if (cursor && !menu[MENU_COLUMN] && layered_box_is_line(menu, menu[MENU_LINE]) && menu[MENU_FRAME] & HELP_SHOWN)
         facility_help(HELP_LINE, MAKESHOP, D->msg_desc);
+    if (!layered_gone())
+        sets_column_commands(menu, choices, choice);
     /* Change Appearance's list: its Remove Layered Gear row's text (the game writes its five), the row's help (the
        game's table has no sixth: FUN_00a920d0 wrote another message just before) */
     if (menu[MENU_LINE] != APPEARANCE_LINE || layered_box_is_line(menu, APPEARANCE_LINE))
@@ -546,8 +548,10 @@ void box_screens_close(u32 obj)
     forge_hide(obj);
     preview_frame_close(obj + OBJ_FRAME);
     viewport_close(camera_control);
-    facility_menu_set(obj, NO_MENU, 0, 0xFF);
-    facility_menu_draw(obj);
+    if (*(u32 *)(obj + MENU_GROUPS)) {   /* null until someone opens the menu: the sets' preview never does (B633) */
+        facility_menu_set(obj, NO_MENU, 0, 0xFF);
+        facility_menu_draw(obj);
+    }
     preview_target_drop(obj);
     *(u32 *)(obj + OBJ_PREVIEW) = 0;
     facility_gui_close(obj);

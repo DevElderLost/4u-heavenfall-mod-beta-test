@@ -58,7 +58,8 @@ SUBLIST_ROWS = 5                # the game's own rows of its small list (FUN_006
 LIST_PAGE_ROWS = 10             # a page of a small list: the game's rows and ui020's five more (ten_rows.py)
 MAX_ROWS = 2 * LIST_PAGE_ROWS   # a list's rows: two pages, with the page numbers in the menu's title bar
 MAX_LISTS = 24                  # the small lists the data block has room for (mod_settings.c)
-MAX_TABLE = 96                  # their rows, together: the top list and four full lists below it
+MAX_TABLE = 112                 # their rows, together: the top list and five full lists below it, with room left
+ENTRY_HIDDEN = 0x40             # an entry's launcher byte: the row leaves the page while hide_by's option is On
 NO_LIST = 0xFF                  # in a list: it has no parent; in an entry: it opens a screen
 # The screens an entry can open, by their number in mod_settings.c: the aspect ratios (aspect_list.c), an option's
 # values (option_list.c), the item wheel's (radial_editor.c), HUD Layout's editor of one element (hud_editor.c) and none
@@ -193,6 +194,8 @@ def load_settings(path: Path = SETTINGS_FILE, available: Collection[str] | None 
             bits = (launcher_rows or {}).get(option["key"], 0)
             if not 0 <= bits < 0x100:
                 raise ModSettingsError(f"the launcher's options of {option['key']!r} do not fit a byte")
+            if option.get("hidden_by") and (available is None or option["hidden_by"] in available):
+                bits |= ENTRY_HIDDEN       # the row leaves the page while the option `hidden_by` is On
             return {**made, "launcher": bits} if bits else made
         if (entry.get("aspect") and not aspect) or (entry.get("wheel") and not wheel):
             return None

@@ -5,6 +5,7 @@
   {"texture": "hf_wt_marks_BM_NOMIP", "picture": "interface/weapon_tree/art/marks_hd.png"},
   {"texture": "hf_dmg_GSM_NOMIP", "picture": "interface/damage_numbers/art/damage_numbers_4x.png"},
   {"texture": "hf_wheel_GSM_NOMIP", "picture": "interface/radial_menu/art/radial_menu_4x.png"},
+  {"texture": "hf_ult_ID", "picture": "gameplay/ultimate/art/ring_4x.png"},
   {"texture": "hf_dpad_ID", "picture": "interface/hud/art/dpad_4x.png", "beside": "qst00_ID"},
   {"texture": "hf_marks_GSM_NOMIP", "picture": "interface/item_marks/art/marks_4x.png", "beside": "cmn_icon_GSM_NOMIP"},
   {"texture": "cmn_micon_BM_MQ_NOMIP", "picture": "interface/monster_icons/art/em089_hd.png", "region": [108, 396, 36, 36]}
@@ -20,7 +21,7 @@
   "m2[89](a\\d+)?d[-_][\\w-]*": "Misty Peaks' stage (maps 28 and 29): MH XX's 3D art, which no pack of this game has",
   "m03d_[\\w-]+": "Misty Peaks' pit traps: map 3's own textures copied unchanged, so a pack's pictures of them apply",
   "em\\d+_[\\w-]+": "the ported monsters' models: MH XX's 3D art",
-  "cm\\d+_\\w+": "the ported monsters' effects: MH XX's art",
+  "cm\\d+_\\w+": "the ported monsters' effects and the Long Sword Ultimate Move's: MH XX's art, read from the player's XX",
   "env_\\w+": "the ported models' environment maps: MH XX's art",
   "(f|m)_((arm|body|helm|leg|wst)\\d+|skin)_BM": "the ported gear's armour (and Layered Gear's): MH XX's 3D art",
   "(axe|bow|gaxe|gun|ham|hbg|hue|lan|lbg|one|rod|sou|swo|two)\\d+_BM": "the ported gear's weapons: MH XX's 3D art",

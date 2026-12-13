@@ -11,6 +11,10 @@ patch found by core/install/launcher/c/
 #include <stddef.h>
 
 int hf_friends_status(char *msg, size_t n);
+/* 1 when the patch is installable (status 2) on a console whose module's .ips holds Nimbus' records: Pretendo is set
+ * up and ours is missing (never installed, or a Nimbus update replaced the file), so the game cannot log in. The home
+ * screen's offer (uimodel.h HF_ONLINE_MISSING). */
+int hf_friends_missing(void);
 /* Installs or brings the patch up to date; returns the status after (1 when done). */
 int hf_friends_install(char *msg, size_t n);
 /* Takes our records out of the module's .ips (Nimbus' file given back byte for byte, or the file deleted when it held

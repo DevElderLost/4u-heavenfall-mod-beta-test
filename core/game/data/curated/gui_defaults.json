@@ -2,6 +2,7 @@
   "hud_scale": "70",
   "touchless_target": true,
   "hold_a": true,
+  "scene_skip": true,
   "fast_text": true,
   "camera_speed": 10,
   "camera_distance": "100",

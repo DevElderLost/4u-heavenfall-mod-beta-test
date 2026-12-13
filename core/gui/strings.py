@@ -36,7 +36,7 @@ LOG_PRESET_SAVED = T("Preset guardado: {path}", "Preset saved: {path}")
 ERROR_PRESET = T("No se pudo cargar el preset:\n{error}", "Could not load the preset:\n{error}")
 
 
-GAME = T("PARTIDA", "GAME")
+GAME = T("Partida", "Game")
 LOAD_GAME = T("Cargar partida…", "Load game…")
 LOAD_GAME_TIP = T("El settings_<semilla>.json de la partida: el de tu carpeta del mod o el que te envíe tu amigo "
                   "después de un arreglo.",
@@ -46,9 +46,9 @@ NO_GAME = T("Ninguna partida cargada.", "No game loaded.")
 GAME_INFO = T("Semilla {seed}\nRevisión {revision} · código {code}\nVersión {version}",
               "Seed {seed}\nRevision {revision} · code {code}\nVersion {version}")
 NO_CODE = T("sin código", "no code")
-PREVIEW = T("PREVISUALIZAR", "PREVIEW")
+PREVIEW = T("Previsualizar", "Preview")
 PREVIEWING = T("Comprobando…", "Checking…")
-APPLY_FIX = T("APLICAR ARREGLO", "APPLY FIX")
+APPLY_FIX = T("Aplicar arreglo", "Apply fix")
 APPLYING = T("Aplicando…", "Applying…")
 
 REROLL_ALL = T("Re-sortear todas las misiones", "Reroll all quests")
@@ -60,11 +60,12 @@ REROLL_ALL_DESCRIPTION = T("Si las misiones en general no os gustan.",
                            "Use this if you are not happy with the quests overall.")
 REROLL_TIMES = T("Veces", "Times")
 REROLL_QUEST = T("Re-sortear una misión", "Reroll one quest")
-REROLL_QUEST_DESCRIPTION = T(
-    "Para una misión imposible o que no os gusta: solo esa misión sale de nuevo; las demás y el equipo quedan "
-    "igual. Se puede repetir (cada vez sale distinta) y deshacer.",
-    "For a quest that is impossible or that you do not like: only that quest is drawn again; the other quests and "
-    "the equipment stay the same. You can repeat it (each time gives a different result) and undo it.")
+REROLL_QUEST_DESCRIPTION = T("Solo esa misión sale de nuevo; las demás y el equipo quedan igual.",
+                             "Only that quest is drawn again; the other quests and the equipment stay the same.")
+REROLL_QUEST_MORE = T("Para una misión imposible o que no os gusta. Se puede repetir (cada vez sale distinta) y "
+                      "deshacer.",
+                      "For a quest that is impossible or that you do not like. You can repeat it (each time gives a "
+                      "different result) and undo it.")
 QUEST_SEARCH_TIP = T("Escribe el número o parte del nombre (en inglés) de la misión y elige una de la lista.",
                      "Type the quest number or part of its name, then choose it from the list.")
 REROLL = T("Re-sortear", "Reroll")
@@ -74,10 +75,12 @@ HISTORY = T("Historial", "History")
 HISTORY_DESCRIPTION = T("Los arreglos aplicados a esta partida.", "Fixes applied to this game.")
 NO_HISTORY = T("Sin arreglos todavía.", "No fixes yet.")
 BACKUPS = T("Copias de seguridad", "Backups")
-BACKUPS_DESCRIPTION = T("El mod tal como estaba antes de cada arreglo (carpeta backups/). Restaurar una copia guarda "
-                        "antes el mod actual, así que también se puede deshacer.",
-                        "The mod as it was before each fix (in the backups/ folder). Restoring a backup saves the "
-                        "current mod first, so it can also be undone.")
+BACKUPS_DESCRIPTION = T("El mod tal como estaba antes de cada arreglo.", "The mod as it was before each fix.")
+BACKUPS_MORE = T("Están en la carpeta backups/. Restaurar una copia guarda antes el mod actual, así que también se "
+                 "puede deshacer.",
+                 "They are in the backups/ folder. Restoring a backup saves the current mod first, so it can also be "
+                 "undone.")
+HISTORY_AND_BACKUPS = T("Historial y copias", "History and backups")
 NO_BACKUPS = T("Sin copias todavía.", "No backups yet.")
 RESTORE = T("Restaurar", "Restore")
 BACKUP_LABEL = T("{name} · código {code}", "{name} · code {code}")
@@ -271,6 +274,81 @@ INSTALL_ERRORS = [
     (r"the mod cannot be built for this game version: (?P<detail>.+)",
      T("el mod no se puede construir para esta versión del juego: {detail}",
        "the mod cannot be built for this game version: {detail}")),
+    # The PC port's target (install/pc_port.py)
+    (r"(?P<folder>.*) is not a folder: choose a folder for the PC port",
+     T("{folder} no es una carpeta: elige una carpeta para el port de PC",
+       "{folder} is not a folder: choose a folder for the PC port")),
+    (r"(?P<path>.+) holds other files and no (?P<exe>MH4UHeavenfallPC\.exe): choose an empty folder for the PC port, "
+     r"or the folder of the one you have",
+     T("{path} tiene otros archivos y no tiene {exe}: elige una carpeta vacía para el port de PC, o la del port que ya "
+       "tienes",
+       "{path} holds other files and no {exe}: choose an empty folder for the PC port, or the folder of the one you "
+       "have")),
+    (r"the PC port could not be downloaded: (?P<reason>.+)",
+     T("no se pudo descargar el port de PC: {reason}", "the PC port could not be downloaded: {reason}")),
+    (r"the PC port could not be written to (?P<folder>.+) \((?P<reason>.+)\)",
+     T("no se pudo escribir el port de PC en {folder} ({reason})",
+       "the PC port could not be written to {folder} ({reason})")),
+    (r"(?P<name>[^:]+) is in a format the port cannot read: use the (?P<formats>.+) file, decrypted",
+     T("{name} está en un formato que el port no lee: usa el archivo {formats}, descifrado",
+       "{name} is in a format the port cannot read: use the {formats} file, decrypted")),
+    (r"(?P<name>[^:]+) is not a game file the port can read \((?P<reason>.+)\)",
+     T("{name} no es un archivo de juego que el port pueda leer ({reason})",
+       "{name} is not a game file the port can read ({reason})")),
+    (r"(?P<name>[^:]+) cannot be read \((?P<reason>.+)\)",
+     T("no se puede leer {name} ({reason})", "{name} cannot be read ({reason})")),
+    (r"(?P<name>[^:]+) is not the European or American Monster Hunter 4 Ultimate",
+     T("{name} no es el Monster Hunter 4 Ultimate europeo ni el americano",
+       "{name} is not the European or American Monster Hunter 4 Ultimate")),
+    (r"(?P<name>[^:]+) is not the European or American 1\.1 update \(its code is another version\)",
+     T("{name} no es la actualización 1.1 europea ni la americana (su código es de otra versión)",
+       "{name} is not the European or American 1.1 update (its code is another version)")),
+    (r"(?P<name>[^:]+) is not the European or American 1\.1 update",
+     T("{name} no es la actualización 1.1 europea ni la americana",
+       "{name} is not the European or American 1.1 update")),
+    (r"(?P<game>[^:]+) is the European game but (?P<update>[^:]+) is the American update: choose a game and an "
+     r"update of the same region",
+     T("{game} es el juego europeo pero {update} es la actualización americana: elige un juego y una actualización "
+       "de la misma región",
+       "{game} is the European game but {update} is the American update: choose a game and an update of the same "
+       "region")),
+    (r"(?P<game>[^:]+) is the American game but (?P<update>[^:]+) is the European update: choose a game and an "
+     r"update of the same region",
+     T("{game} es el juego americano pero {update} es la actualización europea: elige un juego y una actualización "
+       "de la misma región",
+       "{game} is the American game but {update} is the European update: choose a game and an update of the same "
+       "region")),
+    (r"(?P<name>[^:]+) is encrypted: the port needs the decrypted file",
+     T("{name} está cifrado: el port necesita el archivo descifrado",
+       "{name} is encrypted: the port needs the decrypted file")),
+    (r"(?P<folder>.+) already holds another game file \((?P<name>.+)\): remove it, the port takes the first one it "
+     r"finds",
+     T("{folder} ya tiene otro archivo de juego ({name}): quítalo, el port usa el primero que encuentra",
+       "{folder} already holds another game file ({name}): remove it, the port takes the first one it finds")),
+    (r"(?P<folder>.+) already holds a file named (?P<name>.+) that this installer did not put there: move it "
+     r"elsewhere, or choose that file",
+     T("{folder} ya tiene un archivo llamado {name} que este instalador no puso: muévelo a otro sitio, o elige ese "
+       "archivo",
+       "{folder} already holds a file named {name} that this installer did not put there: move it elsewhere, or "
+       "choose that file")),
+    (r"(?P<folder>.+) needs (?P<need>\d+) MB free for copies of your game files and has (?P<free>\d+) MB: put the "
+     r"port on the disk of your game files, or free some space",
+     T("{folder} necesita {need} MB libres para las copias de tus archivos del juego y tiene {free} MB: pon el port en "
+       "el disco de tus archivos del juego o libera espacio",
+       "{folder} needs {need} MB free for copies of your game files and has {free} MB: put the port on the disk of "
+       "your game files, or free some space")),
+    (r"(?P<folder>.+) needs (?P<need>\d+) MB free for copies of your game files and has (?P<free>\d+) MB: choose "
+     r"Link, or free some space",
+     T("{folder} necesita {need} MB libres para las copias de tus archivos del juego y tiene {free} MB: elige "
+       "Enlazar o libera espacio",
+       "{folder} needs {need} MB free for copies of your game files and has {free} MB: choose Link, or free some "
+       "space")),
+    (r"(?P<name>[^:]+) could not be copied to (?P<folder>.+) \((?P<reason>.+)\)",
+     T("no se pudo copiar {name} a {folder} ({reason})", "{name} could not be copied to {folder} ({reason})")),
+    (r"the PC program is running: close it first",
+     T("el programa del port está abierto: ciérralo primero", "the PC program is running: close it first")),
+    (r"the PC program stopped: (?P<reason>.+)",
+     T("el programa del port se detuvo: {reason}", "the PC program stopped: {reason}")),
 ]
 
 

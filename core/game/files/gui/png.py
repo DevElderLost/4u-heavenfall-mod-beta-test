@@ -5,6 +5,8 @@ Pixels are RGBA bytes, row by row from the top-left corner.
 
 import struct
 import zlib
+from collections.abc import Iterable, Iterator
+from typing import BinaryIO
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 # Colour type -> (channels, allowed bit depths): grey, RGB, palette, grey + alpha, RGBA.
@@ -81,9 +83,41 @@ def _samples(row: bytes, depth: int, count: int) -> list[int]:
 def read_png(data: bytes) -> tuple[int, int, bytes]:
     """(width, height, RGBA bytes) of a PNG: greyscale, RGB, palette, with or without alpha or tRNS, 1 to 16
     bits per sample, not interlaced (what image editors write by default)."""
+    width, height, rows = png_rows(data, whole=True)
+    return width, height, b"".join(rows)
+
+
+# The most bytes inflated at once while reading row by row: a run of transparent rows compresses a thousandfold.
+INFLATE_STEP = 1 << 20
+
+
+def _inflated(chunks: list[bytes], whole: bool) -> Iterator[bytes]:
+    """The zlib stream split over `chunks`, inflated a piece at a time. `whole`: a stream that ends early raises as
+    zlib.decompress does (a reader that stops at the rows it needs never reaches that check)."""
+    stream = zlib.decompressobj()
+    for chunk in chunks:
+        while chunk:
+            out = stream.decompress(chunk, INFLATE_STEP)
+            chunk = stream.unconsumed_tail
+            if out:
+                yield out
+            if stream.eof:
+                return
+    tail = stream.flush()
+    if tail:
+        yield tail
+    if whole and not stream.eof:
+        raise zlib.error("Error -5 while decompressing data: incomplete or truncated stream")
+
+
+def png_rows(data: bytes, whole: bool = False) -> tuple[int, int, Iterator[bytes]]:
+    """(width, height, its rows): `read_png`'s pixels one row of RGBA bytes at a time, from the top of the file,
+    inflated and decoded only as they are asked for, so a big picture never sits in memory whole and a reader that
+    needs its first rows stops there. The header is checked at once; a row's error comes with that row. `whole`: the
+    stream must also end where the rows do (read_png)."""
     if not data.startswith(SIGNATURE):
         raise PngFormatError("not a PNG file")
-    pos, header, idat, palette, trns = len(SIGNATURE), None, bytearray(), b"", b""
+    pos, header, idat, palette, trns = len(SIGNATURE), None, [], b"", b""
     while pos + 8 <= len(data):
         length, kind = struct.unpack_from(">I4s", data, pos)
         body = data[pos + 8:pos + 8 + length]
@@ -94,7 +128,7 @@ def read_png(data: bytes) -> tuple[int, int, bytes]:
         elif kind == b"tRNS":
             trns = body
         elif kind == b"IDAT":
-            idat += body
+            idat.append(body)
         elif kind == b"IEND":
             break
         pos += 12 + length
@@ -107,25 +141,36 @@ def read_png(data: bytes) -> tuple[int, int, bytes]:
         raise PngFormatError("interlaced PNGs are not supported: save it without interlacing")
     if colour == 3 and not palette:
         raise PngFormatError("palette PNG without a palette")
+    return width, height, _rows(_inflated(idat, whole), width, height, depth, colour, palette, trns)
+
+
+def _rows(inflated: Iterator[bytes], width: int, height: int, depth: int, colour: int, palette: bytes,
+          trns: bytes) -> Iterator[bytes]:
     channels = COLOUR_TYPES[colour][0]
     bpp = max(1, channels * depth // 8)                 # bytes per pixel for the filters
     stride = (width * channels * depth + 7) // 8
-    raw = zlib.decompress(bytes(idat))
     scale = 255 // ((1 << depth) - 1) if depth < 8 else 1  # greyscale sample -> 0..255
     key = struct.unpack(f">{len(trns) // 2}H", trns) if colour in (0, 2) and trns else None
     prev = bytearray(stride)
-    pixels = bytearray()
-    for y in range(height):
-        kind = raw[y * (stride + 1)]
-        row = _unfiltered(kind, bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)]), prev, bpp, stride)
+    buffer, at = b"", 0
+    for _ in range(height):
+        while len(buffer) - at < stride + 1:
+            piece = next(inflated, None)
+            if piece is None:
+                break
+            buffer, at = buffer[at:] + piece, 0
+        kind = buffer[at]                               # no byte left: IndexError, as a short stream always gave
+        row = _unfiltered(kind, bytearray(buffer[at + 1:at + stride + 1]), prev, bpp, stride)
+        at += stride + 1
         prev = row
         if key is None and depth == 8 and colour in (2, 6):   # the bytes are the pixels already (RGB: alpha added)
-            pixels += row if colour == 6 else _opaque(row, width)
+            yield bytes(row) if colour == 6 else _opaque(row, width)
             continue
         if key is not None:  # a colour key compares full samples, before 16 bits are cut to 8
             full = (_samples(row, depth, width * channels) if depth < 16
                     else list(struct.unpack(f">{width * channels}H", row)))
         values = _samples(row, depth, width * channels)
+        pixels = bytearray()
         for x in range(width):
             v = values[x * channels:(x + 1) * channels]
             if colour == 3:
@@ -140,4 +185,27 @@ def read_png(data: bytes) -> tuple[int, int, bytes]:
             if key is not None and tuple(full[x * channels:(x + 1) * channels]) == key[:channels]:
                 alpha = 0
             pixels += rgb + bytes((alpha,))
-    return width, height, bytes(pixels)
+        yield bytes(pixels)
+    for _ in inflated:          # read_png's stream must end too (`whole`); a partial reader never gets here
+        pass
+
+
+def write_png_rows(target: BinaryIO, width: int, height: int, rows: Iterable[bytes], level: int = 9) -> None:
+    """`write_png` of `height` RGBA rows given one at a time, written to `target` as they come: a big picture is never
+    in memory whole."""
+    stride = width * 4
+    target.write(SIGNATURE + _chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)))
+    stream, count = zlib.compressobj(level), 0
+    pending = bytearray()
+    for row in rows:
+        if len(row) != stride:
+            raise PngFormatError(f"a row of {len(row)} bytes in a {width}x{height} RGBA image")
+        pending += stream.compress(b"\0" + row)
+        count += 1
+        if len(pending) >= INFLATE_STEP:
+            target.write(_chunk(b"IDAT", bytes(pending)))
+            pending.clear()
+    if count != height:
+        raise PngFormatError(f"{count} rows for a {width}x{height} RGBA image")
+    pending += stream.flush()
+    target.write(_chunk(b"IDAT", bytes(pending)) + _chunk(b"IEND", b""))

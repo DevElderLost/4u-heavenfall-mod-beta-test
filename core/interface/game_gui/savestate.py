@@ -113,11 +113,21 @@ class StateMemory:
             raise NotAState("too few heap objects in .bss: the game was not running")
         low, high = self.rodata
         first = self.base % PAGE - ((min(pointers) - HEAP) // PAGE + 1) * PAGE
+        best = (0, None)
         for at in range(first, len(self.state), PAGE):
-            heads = [at + p - HEAP for p in pointers]
-            if all(0 <= h <= len(self.state) - 4 and low <= self._at(h) < high and not self._at(h) % 4
-                   for h in heads):
-                return at
+            found = 0
+            for p in pointers:
+                head = at + p - HEAP
+                if 0 <= head <= len(self.state) - 4 and low <= self._at(head) < high and not self._at(head) % 4:
+                    found += 1
+            if found > best[0]:
+                best = (found, at)
+                if found == len(pointers):
+                    break
+        # a stale anchor (an object freed or overwritten since, as the HUD's after a quest ends) costs one and loses
+        # nothing: the offset where the most reach a vtable, at least HEAP_MIN_ANCHORS and all but one of the pointers
+        if best[0] >= max(HEAP_MIN_ANCHORS, len(pointers) - 1):
+            return best[1]
         raise NotAState("the main heap was not found in this state")
 
     def _find_linear(self) -> int | None:

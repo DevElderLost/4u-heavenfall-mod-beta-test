@@ -38,6 +38,7 @@ OTHER_OBJECTS: dict[str, str] = {
     "mizutsune_code": "a monster's object",
     "nargacuga_code": "a monster's object",
     "valstrax_code": "a monster's object",
+    "thunderlord_code": "a monster's object (and the stack's frame: sp-based stores)",
     "mhgen_port_code": "a monster's object",
     "xx_gimmick": "a monster's object",
     "trio_diag_code": "a monster's object (a probe's log)",
@@ -48,16 +49,19 @@ OTHER_OBJECTS: dict[str, str] = {
     "jukebox": "its own state",
     "beta_sidecar_code": "its own state",
     "meownster_scrap": "the lobby's byte at +0x9246 (an add of 0x9000 first)",
+    "seamless_coop": "the lobby's hunter pointers (lobby_hunter_loader + 0x123C + 4 * index, read from a fixed base)",
     "mod_settings_code": "another object's (r4 = the word at +0x1C4 of the menu's object)",
 }
 # the matches that are another object's in a block that also reads the GUI object's fields (or that has the offsets of
 # the table): block -> {offset: (count, whose)}
 _OWNER = "ui006's owner (prompt_owner): the button kinds are bound at +0x21F"
-_MARKS = "its own state: the cells' marks, 0x14 bytes each from +0x208"
+_MARKS = ("its own state (item_marks.c marks_state): the tracked icons' stars and keepsake glow, 0x24 bytes each from "
+          "+0x208")
 ELSEWHERE: dict[str, dict[int, tuple[int, str]]] = {
     "single_screen_prompt": {0x21F: (1, _OWNER)},
     "single_screen_frames": {0x21F: (1, _OWNER)},
-    "item_marks_code": {0x214: (4, _MARKS), 0x218: (2, _MARKS)},
+    "item_marks_code": {0x214: (4, _MARKS), 0x218: (2, _MARKS), 0x21C: (2, _MARKS), 0x220: (1, _MARKS),
+                        0x224: (1, _MARKS), 0x228: (1, _MARKS)},
 }
 GUI_RANGE = (0x214, 0x248)             # the GUI object's fields the table may need: its end is MH4U's 0x248
 PC = 15

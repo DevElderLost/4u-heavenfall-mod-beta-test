@@ -19,6 +19,7 @@ from core.gui.qt.install_page import (
 from core.gui.qt.option_widgets import SettingsForm
 from core.gui.qt.page import Page
 from core.gui.qt.state import AppState
+from core.gui.qt.widgets import tooltip
 
 TITLE = T("Opciones", "Options")
 T_NOTE = T("Estas opciones se aplican en la próxima instalación o actualización y en cada partida randomizada.",
@@ -28,6 +29,12 @@ T_APPLY_NOTE = T(f"Actualiza ahora el {edition().name} ya instalado con estas op
                  f"Updates the {edition().name} already installed with these options now.")
 T_APPLIED = T("Listo. Reinicia la emulación para ver los cambios.", "Done. Restart the emulation to see the changes.")
 T_FAILED = T("No se pudo aplicar.", "Could not apply.")
+T_NOTE_PORT = T("Estas son las opciones que tiene el port de PC: se escriben al instalar. Las demás son del emulador.",
+                "These are the options the PC port has: they are written when you install. The others belong to the "
+                "emulator.")
+T_NOTE_PORT_MORE = T("Se escriben con el botón de la página Instalar; después el port las cambia en sus propios "
+                     "ajustes.",
+                     "The Install page's button writes them; afterwards the port changes them in its own settings.")
 
 
 def raw(value):
@@ -39,6 +46,7 @@ class OptionsPage(Page):
     title = TITLE
     note = T_NOTE
     state_key = "personal"      # the AppState value this page owns (the Debug page's is "debug")
+    for_port = True             # the PC port target shows only the options the port has (curated/pc_port.json)
 
     def sections(self):
         """The tabs of the page's form."""
@@ -68,6 +76,10 @@ class OptionsPage(Page):
         layout.setSpacing(10)
         layout.addWidget(label(self.title, "title"))
         layout.addWidget(label(self.note, "muted"))
+        self.port_note = label(T_NOTE_PORT, "muted")
+        tooltip(self.port_note, T_NOTE_PORT_MORE)
+        self.port_note.hide()
+        layout.addWidget(self.port_note)
         self.form = SettingsForm(self.sections())
         self.form.set_values({**self.defaults(), **self.stored()})
         self.form.changed.connect(self._edited)
@@ -76,7 +88,8 @@ class OptionsPage(Page):
         self.apply_button = button(T_APPLY, "primary")
         self.apply_button.clicked.connect(self.apply_now)
         row.addWidget(self.apply_button)
-        row.addWidget(label(T_APPLY_NOTE, "muted"), 1)
+        self.apply_note = label(T_APPLY_NOTE, "muted")
+        row.addWidget(self.apply_note, 1)
         layout.addLayout(row)
         self.job = InstallJob(state, runner or Jobs(), self)
         self.progress = ProgressPanel(with_log=False)
@@ -91,6 +104,15 @@ class OptionsPage(Page):
     def set_platform(self, console: bool) -> None:
         super().set_platform(console)
         self.form.set_platform(console)
+        self._update_button()
+
+    def set_target(self, platform: str) -> None:
+        super().set_target(platform)
+        port = platform == "pc_port" and self.for_port
+        if port:
+            from core.install.pc_port import option_fields
+        self.form.show_only(option_fields() if port else None)
+        self.port_note.setVisible(port)
         self._update_button()
 
     def on_shown(self) -> None:
@@ -114,6 +136,8 @@ class OptionsPage(Page):
     # -- Apply now
     @property
     def can_apply(self) -> bool:
+        if self.platform == "pc_port":
+            return False        # the port is made by the Install page's button, and updates itself
         try:
             request = resolve_request(self.state, self.finder)
         except jobs.NoTarget:
@@ -122,6 +146,7 @@ class OptionsPage(Page):
 
     def _update_button(self) -> None:
         self.apply_button.setVisible(self.can_apply)
+        self.apply_note.setVisible(self.can_apply)         # (it speaks of the button)
         self.apply_button.setEnabled(not self.state.busy)
 
     def apply_now(self) -> None:

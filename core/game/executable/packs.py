@@ -512,6 +512,29 @@ class _Blocks:
         return self._blocks[i] if i >= 0 and address < self._blocks[i].end else None
 
 
+LDR_PC_TABLE, LDR_PC_TABLE_MASK = 0x079FF100, 0x0FFFFFF0     # ldr<c> pc, [pc, rM, lsl #2]: a jump table's dispatch
+JUMP_TABLE_WORDS = 256      # the farthest a table's word is looked for behind its dispatch, in words
+
+
+def _jump_table(canonical: bytes, at: int) -> int | None:
+    """The address of the game's `ldr<c> pc, [pc, rM, lsl #2]` whose table holds the word at `at`, or None: the
+    canonical words from the table's start (the dispatch + 8) up to `at` are all addresses of the game (its cases),
+    and the word before the table's start, the instruction after the dispatch, is none."""
+    a = at
+    for _ in range(JUMP_TABLE_WORDS):
+        if a - 4 < BASE_ADDRESS + 4:
+            return None
+        w = struct.unpack_from("<I", canonical, a - BASE_ADDRESS)[0]
+        if w & 3 or not is_game_address(w):
+            if a == at:
+                return None
+            dispatch = a - 4
+            word = struct.unpack_from("<I", canonical, dispatch - BASE_ADDRESS)[0]
+            return dispatch if word & LDR_PC_TABLE_MASK == LDR_PC_TABLE and word >> 28 != 0xF else None
+        a -= 4
+    return None
+
+
 def check(patched: bytes, canonical: bytes, packs: Mapping[str, bytes], layout: Layout, entries: EntryWords,
           reaches: Mapping[str, Iterable[str]], *, values: Iterable[str] | Mapping[str, Iterable[str]] = (),
           code: Iterable[str] = ()) -> CheckReport:
@@ -594,8 +617,16 @@ def check(patched: bytes, canonical: bytes, packs: Mapping[str, bytes], layout: 
         span = allowed.get(holder.name) if holder else None
         if at in entries.words or span is not None and span[0] <= at - holder.address < span[1]:
             continue
+        if holder is None and is_game_address(at) and (dispatch := _jump_table(canonical, at)) is not None:
+            for value, how, pack in found:          # never read_in's (B398)
+                report.leaks.append(f"{where(at)} {how} into pack {pack} ({value:#x}): a word of the game's jump table "
+                                    f"of {dispatch:#x}, which a recompiler that does not read the mod's manifest "
+                                    "takes whole when it builds, and stops the game at the jump. Point it at a "
+                                    "declared entry's resident stub (BlockSpec.entries; layout.symbol(ENTRY_STUBS, "
+                                    "label))")
+            continue
         if holder is None and is_game_address(at):    # a game word: its block declares where the game reads it
-            unread = [hit for hit in found if not _read_in(blocks.holder(hit[0] & ~1), hit[2])]
+            unread =[hit for hit in found if not _read_in(blocks.holder(hit[0] & ~1), hit[2])]
             if not unread:
                 report.count("a game word into a pack its readers' scenes cover (read_in)")
                 continue

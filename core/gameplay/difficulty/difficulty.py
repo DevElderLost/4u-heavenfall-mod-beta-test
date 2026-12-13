@@ -7,7 +7,8 @@ registers and what to edit:
 These functions change, in the update's executable (canonical):
 
 - FUN_0069b384(qm), the quest scene's setup: its call of FUN_006a92d0 (QUEST_SETUP_CALL), after the quest's player
-  count gm+0x2D is set, also takes the quest's snapshot (difficulty_quest_start);
+  count gm+0x2D is set, also takes the quest's snapshot (difficulty_quest_start), which asks the town the hunter
+  departs from (FUN_002b5ad8, gm+0x2F8A: a Caravan quest played from a Gathering Hall, rule 9);
 - FUN_00947bf0(monster, mode): its tail call of FUN_00934060 (HEALTH_TAIL, mode 1, a large monster's setup) also
   scales the maximum health it sets (difficulty_health); FUN_0091b7f8 sets the current health from it. The small
   monsters' calls of FUN_00934060 stay the game's;
@@ -64,7 +65,7 @@ SXTH_R6_R9 = struct.pack("<I", 0xE6BF6079)
 # The game's functions difficulty.c and its stub name (blocks.py GAME_SYMBOLS), checked against the addresses above
 GAME_NAMES = {"quest_scene_copy": QUEST_SCENE_COPY, "enemy_max_health": ENEMY_MAX_HEALTH, "quest_header": 0x69DCC4,
               "quest_is_guild": 0x6A2664, "game_online": 0x2B5AC8, "online_mode": 0x2B1040,
-              "game_control": 0xFB6B7C, "quest_manager_4u": 0xFBEFFC}
+              "game_control": 0xFB6B7C, "quest_manager_4u": 0xFBEFFC, "lobby_stage": 0x2B5AD8}
 # The quest manager's fields difficulty.c reads (its words difficulty_qm_fields: the quest's id, a Guild Quest's
 # level), where a version keeps them other than the update's +0xAD50 and +0xE1F2: MH4G's quest id is the word its
 # FUN_00924b40 (the update's FUN_00948174) hands the Caravan test, and the level the byte its FUN_00677bf0

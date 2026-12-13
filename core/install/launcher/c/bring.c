@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "hf_save_files.h"
+#include "../../../save/c/layered_sets_core.h"   /* the Layered Sets files' header (hfls_owned) */
 
 /* A hunter's fields in a plain `userN` (core/save/hunter.py: the name, 12 UTF-16 letters, and the rank, at the save
  * data, which starts at 8). */
@@ -21,6 +22,7 @@
 #define LACKS_MAGIC 0x484Cu                 /* "lacks" */
 #define CARD_MARK_AT (HF_FILE_CARD1_SIZE - 4u)  /* the card's "not joined" word (extras.py CARD_MARK_AT, CARD_MARK) */
 #define CARD_MARK 0x4A4E4648u               /* "HFNJ" */
+#define IDENTITY_AT 0x12794u                /* extras.py USER_IDENTITY_AT: the hunter's identity in the plain user file */
 
 
 typedef HfBringChange Change;
@@ -34,6 +36,9 @@ void hf_bring_card_extras(int slot, int generation, char out[HF_BRING_NAME]) {
 }
 
 void hf_bring_heav_extras(int slot, char out[HF_BRING_NAME]) { snprintf(out, HF_BRING_NAME, HF_SIDECAR_HEAV_FMT, slot); }
+void hf_bring_set_name(int slot, int generation, char out[HF_BRING_NAME]) {
+    snprintf(out, HF_BRING_NAME, HF_LAYERED_SETS_FMT, slot, generation ? 'b' : 'a');
+}
 
 static void name_of(char out[HF_BRING_NAME], const char *base, int number) {
     snprintf(out, HF_BRING_NAME, "%s%d", base, number);
@@ -149,16 +154,17 @@ int hf_bring_slot_info(const HfSaveIo *io, const HfBlowfish *bf, int source, int
 #define JOURNAL_MAGIC "HFJ1"
 #define JOURNAL_MAX 2048u
 
-/* The journal's text: "HFJ1\n<stamp>\nSTARTED <k>\n" then "<name> <existed> <size> <hash>\n" for each change, then
- * "END\n"; k is how many files' writes have begun (the last of them may be half written). Its length, 0 when it does
- * not fit. */
+/* The journal's text: "HFJ1\n<stamp>\nSTARTED <k>\n" then "<name> <existed> <size> <hash>\n" for each change (a
+ * deletion's line ends " D"), then "END\n"; k is how many files' writes have begun (the last of them may be half
+ * written). Its length, 0 when it does not fit. */
 static uint32_t journal_text(const HfSaveIo *io, const Change *changes, int n, int started, char *out, size_t cap) {
     size_t at = (size_t)snprintf(out, cap, "%s\n%s\nSTARTED %d\n", JOURNAL_MAGIC, io->stamp ? io->stamp : "", started);
     int i;
     for (i = 0; i < n && at < cap; i++)
-        at += (size_t)snprintf(out + at, cap - at, "%s %d %lu %016llx\n", changes[i].name, changes[i].existed,
+        at += (size_t)snprintf(out + at, cap - at, "%s %d %lu %016llx%s\n", changes[i].name, changes[i].existed,
                                (unsigned long)changes[i].size,
-                               (unsigned long long)fnv64(changes[i].bytes, changes[i].size));
+                               (unsigned long long)fnv64(changes[i].bytes, changes[i].size),
+                               changes[i].remove ? " D" : "");
     if (at < cap) at += (size_t)snprintf(out + at, cap - at, "END\n");
     return at < cap ? (uint32_t)at : 0;
 }
@@ -169,6 +175,7 @@ typedef struct {
     struct {
         char name[HF_BRING_NAME];
         int existed;
+        int remove;               /* the Bring deletes it */
         uint32_t size;
         uint64_t hash;
     } file[HF_BRING_MAX_CHANGES];
@@ -197,15 +204,18 @@ static int journal_read(const HfSaveIo *io, Journal *j) {
         while (line && (line = strtok(NULL, "\n"))) {
             unsigned long long hash;
             unsigned long sz;
-            int existed;
-            char name[HF_BRING_NAME];
+            int existed, got;
+            char name[HF_BRING_NAME], mark = 0;
             if (!strcmp(line, "END")) {
                 whole = 1;
                 break;
             }
-            if (j->count >= HF_BRING_MAX_CHANGES || sscanf(line, "%15s %d %lu %llx", name, &existed, &sz, &hash) != 4) break;
+            if (j->count >= HF_BRING_MAX_CHANGES ||
+                (got = sscanf(line, "%15s %d %lu %llx %c", name, &existed, &sz, &hash, &mark)) < 4)
+                break;
             memcpy(j->file[j->count].name, name, HF_BRING_NAME);
             j->file[j->count].existed = existed != 0;
+            j->file[j->count].remove = got == 5 && mark == 'D';
             j->file[j->count].size = (uint32_t)sz;
             j->file[j->count++].hash = hash;
         }
@@ -253,8 +263,8 @@ static int recover_one(const HfSaveIo *io, const HfBlowfish *bf, const Journal *
         /* already as it was */
     } else if (got == 1) {
         restore = j->file[i].existed;   /* gone: back from the backup (a file the Bring made is not wanted) */
-    } else if ((size == j->file[i].size && fnv64(cur, size) == j->file[i].hash) ||
-               (checkable(name) ? damaged(bf, name, cur, size) : i == j->started - 1)) {
+    } else if (!j->file[i].remove && ((size == j->file[i].size && fnv64(cur, size) == j->file[i].hash) ||
+                                      (checkable(name) ? damaged(bf, name, cur, size) : i == j->started - 1))) {
         /* what the Bring wrote, or half of it: a user or card file that does not decrypt, any other file that was the
          * write running at the cut (a file with other content that decrypts is the game's: kept) */
         restore = 1;
@@ -293,7 +303,9 @@ int hf_bring_recover(const HfSaveIo *io, const HfBlowfish *bf, HfBringRecovery *
         uint32_t size = 0;
         int got = hf_save_load(io, HF_BRING_HEAVENFALL, j->file[i].name, &cur, &size);
         if (got > 1 || got < 0) out->code = got;
-        else if (got == 1 || size != j->file[i].size || fnv64(cur, size) != j->file[i].hash) all_new = 0;
+        else if (j->file[i].remove ? got != 1
+                                   : got == 1 || size != j->file[i].size || fnv64(cur, size) != j->file[i].hash)
+            all_new = 0;
         free(cur);
         if (out->code) snprintf(out->failed, sizeof out->failed, "%s", j->file[i].name);
     }
@@ -306,7 +318,8 @@ int hf_bring_recover(const HfSaveIo *io, const HfBlowfish *bf, HfBringRecovery *
 }
 
 /* The changes into Heavenfall's extdata: every file it holds now copied into the backup first (none written before
- * all are), the journal written (each file with what it will hold), then the writes in order; a write that fails
+ * all are), the journal written (each file with what it will hold), then the writes (a deletion for a change that
+ * removes) in order; a write that fails
  * puts back what was written, from the backup, and deletes a file that was not there. The journal goes when the Bring
  * ended (all written, or all put back); a cut leaves it for hf_bring_recover. The changes' buffers are freed. */
 int hf_bring_apply(const HfSaveIo *io, Change *changes, int n, HfBringResult *out) {
@@ -338,7 +351,9 @@ int hf_bring_apply(const HfSaveIo *io, Change *changes, int n, HfBringResult *ou
         char text[JOURNAL_MAX];
         uint32_t len = journal_text(io, changes, n, k + 1, text, sizeof text);   /* this write is the one running */
         if (len && !io->write(io->ctx, HF_BRING_STATE, HF_BRING_JOURNAL, (const uint8_t *)text, len) &&
-            !io->write(io->ctx, HF_BRING_HEAVENFALL, changes[k].name, changes[k].bytes, changes[k].size)) {
+            !(changes[k].remove ? io->remove(io->ctx, HF_BRING_HEAVENFALL, changes[k].name)
+                                : io->write(io->ctx, HF_BRING_HEAVENFALL, changes[k].name, changes[k].bytes,
+                                            changes[k].size))) {
             out->written++;
             continue;
         }
@@ -474,12 +489,76 @@ int hf_bring_prepare(const HfSaveIo *io, const HfBlowfish *bf, int source, int s
     return 0;
 }
 
+/* ---- the Layered Sets' files (bring.h, HfBringSet) ---- */
+
+int hf_bring_identity(const HfBlowfish *bf, const uint8_t *user, uint32_t size, uint8_t identity[HF_BRING_IDENTITY]) {
+    uint8_t *plain;
+    int bad;
+    if (!bf || !user || size < IDENTITY_AT + HF_BRING_IDENTITY || !(plain = (uint8_t *)malloc(size))) return -1;
+    memcpy(plain, user, size);
+    bad = hf_save_decrypt(bf, plain, size, 0, NULL) != 0;
+    if (!bad) memcpy(identity, plain + IDENTITY_AT, HF_BRING_IDENTITY);
+    free(plain);
+    return bad ? -1 : 0;
+}
+
+int hf_bring_set_changes(const HfSaveIo *io, int from, int to, int slot, const uint8_t identity[HF_BRING_IDENTITY],
+                         HfBringSet out[2], int *n, char failed[HF_BRING_NAME]) {
+    uint8_t *found[2] = {NULL, NULL};
+    uint32_t sizes[2] = {0, 0};
+    int g, rc = 0, any = 0;
+    *n = 0;
+    memset(out, 0, 2 * sizeof *out);
+    for (g = 0; g < 2 && !rc; g++) {   /* the hunter's files in `from`: their header names him and the slot */
+        char name[HF_BRING_NAME];
+        hf_bring_set_name(slot, g, name);
+        rc = hf_save_load(io, from, name, &found[g], &sizes[g]);
+        if (rc == 1) {
+            rc = 0;
+        } else if (rc) {
+            snprintf(failed, HF_BRING_NAME, "%s", name);
+        } else if (sizes[g] < HFLS_HEADER_SIZE || !hfls_owned(found[g], identity, (uint32_t)slot)) {
+            free(found[g]);
+            found[g] = NULL;
+        } else {
+            any = 1;
+        }
+    }
+    for (g = 0; g < 2 && !rc && any; g++) {   /* each written, or deleted where `to` has a generation `from` lacks */
+        HfBringSet *s = &out[*n];
+        uint32_t size = 0;
+        int there;
+        hf_bring_set_name(slot, g, s->name);
+        if (found[g]) {
+            s->bytes = found[g];
+            s->size = sizes[g];
+            found[g] = NULL;
+            (*n)++;
+        } else if ((there = io->size(io->ctx, to, s->name, &size)) == 0) {
+            s->remove = 1;
+            (*n)++;
+        } else if (there < 0) {
+            snprintf(failed, HF_BRING_NAME, "%s", s->name);
+            rc = HF_BRING_E_READ;
+        }
+    }
+    for (g = 0; g < 2; g++) free(found[g]);
+    if (rc) {
+        for (g = 0; g < *n; g++) free(out[g].bytes);
+        memset(out, 0, 2 * sizeof *out);
+        *n = 0;
+        return rc == HF_BRING_E_MEMORY ? rc : HF_BRING_E_READ;
+    }
+    return 0;
+}
+
 int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot, unsigned flags, HfBringResult *out) {
-    Change changes[2];
+    Change changes[4];
     HfBringSide here;
-    uint8_t *user, *card;
+    HfBringSet sets[2];
+    uint8_t *user, *card, identity[HF_BRING_IDENTITY];
     uint32_t user_size, card_size;
-    int rc, n = 0;
+    int rc, n = 0, k, count = 0;
     if (!out) return HF_BRING_E_ARG;
     memset(out, 0, sizeof *out);
     if (!io || !bf || slot < 1 || slot > HF_SAVE_SLOTS) return fail(out, HF_BRING_E_ARG);
@@ -487,11 +566,24 @@ int hf_bring_slot(const HfSaveIo *io, const HfBlowfish *bf, int source, int slot
     if ((rc = hf_bring_side(io, bf, HF_BRING_HEAVENFALL, slot, &here))) return fail(out, rc);
     if (!(flags & HF_BRING_REPLACE) && hf_bring_taken(&here)) return fail(out, HF_BRING_E_TAKEN);
     if ((rc = hf_bring_prepare(io, bf, source, slot, &user, &user_size, &card, &card_size, out))) return fail(out, rc);
+    if (!hf_bring_identity(bf, user, user_size, identity) &&   /* his Layered Sets files, MH4U's extdata's */
+        (rc = hf_bring_set_changes(io, HF_BRING_MH4U_EXTDATA, HF_BRING_HEAVENFALL, slot, identity, sets, &count,
+                                   out->failed))) {
+        free(user);
+        free(card);
+        return fail(out, rc);
+    }
     memset(changes, 0, sizeof changes);
     if (card) {   /* the card first: a cut before the userN file leaves the slot's hunter as it was */
         name_of(changes[n].name, "card", slot);
         changes[n].bytes = card;
         changes[n++].size = card_size;
+    }
+    for (k = 0; k < count; k++) {   /* the sets with the card they go with, before the user file */
+        memcpy(changes[n].name, sets[k].name, HF_BRING_NAME);
+        changes[n].bytes = sets[k].bytes;
+        changes[n].size = sets[k].size;
+        changes[n++].remove = sets[k].remove;
     }
     name_of(changes[n].name, "user", slot);
     changes[n].bytes = user;

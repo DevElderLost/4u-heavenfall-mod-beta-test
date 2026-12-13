@@ -3,9 +3,9 @@
 In MH XX a Felyne has no head of its own under the gear: the head is a mesh of the helm (`o_face`; the bare head is
 helm 0) and so is the body, both textured with the placeholder `common/o_skin000_BM`, a copy of the file the arc of the
 cat's coat holds (`otomo/mod/skin/<coat>`: `common/o_skin<coat>_BM`, only a texture and its material), which the game
-evidently swaps in; the eyes and the ears are models of their own (`eye/<coat>`, `ear/<coat>`). MH4U has no such swap:
-the placeholder is XX's cream skin, whatever the coat, and the helm's patch is a copy of XX's head, which differs a
-little from MH4U's.
+swaps in when the piece is set up; the eyes and the ears are models of their own (`eye/<coat>`, `ear/<coat>`). In MH4U
+a piece that keeps its patch carries the coats' textures (carry_coats) and felyne_coat.c makes the swap; the helm's
+patch is a copy of XX's head, which differs a little from MH4U's.
 
 MH4U's head, eyes and ears are meshes of the base Felyne model (data/otomo001..006, one per coat), drawn before the
 gear, and each eye is two layers on the head's surface: an opaque surround (a cell of the coat's own texture, painted
@@ -23,7 +23,7 @@ import bisect
 import math
 import struct
 import zlib
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from core.game.data.tuning import tuning
 from core.game.files.arc import Arc, ArcEntry, parse_arc
@@ -190,6 +190,45 @@ def hide_meshes(mod: bytes, meshes: Collection[int]) -> bytes:
     return bytes(out)
 
 
+def draws(mod: bytes, mesh: int) -> bool:
+    """Whether mesh `mesh` of MOD v0xE6 `mod` draws a triangle with area: hide_meshes (every vertex its first) and
+    collapse_strips (every index of its strip one) leave it none. A mesh whose positions are not three floats
+    (FLOAT_POSITIONS) draws when its strip has a triangle of three vertices."""
+    at = struct.unpack_from("<I", mod, MOD_MESHES)[0] + MESH_SIZE * mesh
+    stride = mod[at + 0x0A]
+    _, buffer, fmt, first, length = struct.unpack_from("<5I", mod, at + 0x0C)
+    strip = struct.unpack_from(f"<{length}H", mod, struct.unpack_from("<I", mod, MOD_INDICES)[0] + 2 * first)
+    vertices = struct.unpack_from("<I", mod, MOD_VERTICES)[0] + buffer
+    for k in range(len(strip) - 2):
+        a, b, c = strip[k:k + 3]
+        if a == b or b == c or a == c:
+            continue
+        if fmt not in FLOAT_POSITIONS:
+            return True
+        pa, pb, pc = (struct.unpack_from("<3f", mod, vertices + stride * i) for i in (a, b, c))
+        ab, ac = [pb[j] - pa[j] for j in range(3)], [pc[j] - pa[j] for j in range(3)]
+        if (ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) != (0, 0, 0):
+            return True
+    return False
+
+
+def carry_coats(arc: Arc, records: dict[int, str], coats: Sequence[ArcEntry]) -> bool:
+    """Give a converted piece whose skin patch still draws (skin_patch_meshes, draws: a patch hide_skin_patch or
+    felyne_body.show_base hid does not) the textures `coats`, MH XX's skins of MH4U's coats in order (felyne_pack.
+    coat_textures): its material list names each one and the archive carries the ones it lacks. The game gives the
+    patch the cat's coat from them while it runs (felyne_coat.c).
+    True when the piece keeps a patch. `records`: MH4U's shader package's."""
+    for entry in arc.entries:
+        mrl = material_list(arc, entry) if entry.type_hash == convert.MOD else None
+        if mrl is None or not any(draws(entry.data, m) for m in skin_patch_meshes(entry.data, mrl.data, records)):
+            continue
+        mrl.data = convert.name_textures(mrl.data, [coat.name for coat in coats])[0]
+        carried = {e.name for e in arc.entries if e.type_hash == convert.TEX}
+        arc.entries[0:0] = [ArcEntry(c.name, c.type_hash, c.data, c.flags) for c in coats if c.name not in carried]
+        return True
+    return False
+
+
 def hide_skin_patch(arc: Arc, records: dict[int, str]) -> None:
     """Hide the skin patches (skin_patch_meshes) of the model in archive `arc` (a converted helm; `records`: MH4U's
     shader package's): a helm that shows the base head's skin needs no patch, XX's cream skin and copy of XX's head
@@ -205,15 +244,27 @@ def hide_skin_patch(arc: Arc, records: dict[int, str]) -> None:
 # ----- the additive shells ------------------------------------------------------------------------------------------
 
 
-def additive_meshes(mod: bytes, mrl: bytes, records: dict[int, str], keep: Collection[int] = ()) -> list[int]:
+def additive_meshes(mod: bytes, mrl: bytes, records: dict[int, str], keep: Collection[int] = (),
+                    groups: Collection[int] | None = None) -> list[int]:
     """The numbers of the meshes of `mod` drawn with an additive material of `mrl` (any class, convert.is_additive of
-    its blend state; `records`: the shader package's), masked or not: a converted piece keeps no glow. `keep`: material
-    classes whose additive meshes are
-    left out of the list (the painted glows of "Painted glows kept")."""
+    its blend state; `records`: the shader package's), masked or not: a converted hunter's piece keeps no glow. `keep`:
+    material classes whose additive meshes are
+    left out of the list (the painted glows of "Painted glows kept"); `groups`: only meshes of these mesh groups (a
+    Felyne's piece: the one MH XX draws only in a status, "Felyne effects")."""
     classes = convert.material_classes(mrl) if keep else {}
     additive = {name_hash for name_hash, (_, blend) in convert.material_blends(mrl, records).items()
                 if convert.is_additive(blend) and classes.get(name_hash) not in keep}
-    return [mesh for mesh, name_hash in enumerate(_mesh_materials(mod)) if name_hash in additive]
+    in_groups = _mesh_groups(mod)
+    return [mesh for mesh, name_hash in enumerate(_mesh_materials(mod))
+            if name_hash in additive and (groups is None or in_groups[mesh] in groups)]
+
+
+def _mesh_groups(mod: bytes) -> list[int]:
+    """Per mesh of `mod`, its mesh group (the low 12 bits of its u16 at +4; the game draws group i by bit i of the
+    model's +0x108)."""
+    meshes_at = struct.unpack_from("<I", mod, MOD_MESHES)[0]
+    return [struct.unpack_from("<H", mod, meshes_at + MESH_SIZE * mesh + 4)[0] & 0xFFF
+            for mesh in range(struct.unpack_from("<H", mod, 8)[0])]
 
 
 def _vertex_users(mod: bytes, mesh: int) -> tuple[int, set[int]]:
@@ -281,11 +332,13 @@ def material_list(arc: Arc, mod: ArcEntry) -> ArcEntry | None:
     return next((e for e in mrls if e.name == mod.name), mrls[0] if mrls else None)
 
 
-def hide_additive(arc: Arc, records: dict[int, str], keep: Collection[int] = ()) -> int:
+def hide_additive(arc: Arc, records: dict[int, str], keep: Collection[int] = (),
+                  groups: Collection[int] | None = None) -> int:
     """Hide the additive meshes (additive_meshes) of each model in archive `arc`, read in its own material list
-    (`records`: MH4U's shader package's; hide_apart): an additive pass over a converted piece is a white veil and a halo
-    at any strength of its colours, masked or not,
-    but for the material classes of `keep` (the painted glows of a curated weapon, "Painted glows kept").
+    (`records`: MH4U's shader package's; hide_apart): an additive pass over a converted hunter's piece is a white veil
+    and a halo at any strength of its colours, masked or not, but for the material classes of `keep` (the painted glows
+    of a curated weapon, "Painted glows kept");
+    `groups`: only those of these mesh groups (a Felyne's piece, "Felyne effects").
     Returns how many meshes. ValueError when a mesh that stays reads a vertex or a strip place of one that is hidden
     (hiding would damage it): that happens in no piece of MH XX's gear."""
     hidden = 0
@@ -293,7 +346,7 @@ def hide_additive(arc: Arc, records: dict[int, str], keep: Collection[int] = ())
         mrl = material_list(arc, entry) if entry.type_hash == convert.MOD else None
         if mrl is None:
             continue
-        shells = additive_meshes(entry.data, mrl.data, records, keep)
+        shells = additive_meshes(entry.data, mrl.data, records, keep, groups)
         if shells:
             entry.data = hide_apart(entry.data, shells, "additive")
             hidden += len(shells)
@@ -347,38 +400,6 @@ def second_form_meshes(mod: bytes) -> list[int]:
     if not forms or max(forms) == min(groups):
         return []
     return [m for m, group in enumerate(groups) if group == max(forms)]
-
-
-def sheathed_form_meshes(mod: bytes, gone: Collection[int] = ()) -> list[int]:
-    """The meshes of a weapon's sheathed form in `mod`: group 2 when the meshes it draws (not `gone`, the shells already
-    hidden, nor the shadow's copy) have groups 1 and 2. Group 1 is the drawn form: MH4U clears it at rest for its own
-    weapons 0x48 and 0xAC, and F Fairy Tail Blade's sword is there, its wings in group 2. Nothing for one form."""
-    table = struct.unpack_from("<I", mod, MOD_MESHES)[0]
-    drawn = {}
-    for m in range(struct.unpack_from("<H", mod, MOD_COUNTS + 2)[0]):
-        kind, _, tag = struct.unpack_from("<3H", mod, table + MESH_SIZE * m)
-        if m not in gone and kind != SHADOW_KIND:
-            drawn[m] = tag & MESH_GROUP
-    if not set(FORM_GROUPS) <= set(drawn.values()):
-        return []
-    return [m for m, group in drawn.items() if group == max(FORM_GROUPS)]
-
-
-def hide_sheathed_form(arc: Arc, records: dict[int, str]) -> list[int]:
-    """Hide sheathed_form_meshes of the weapon in archive `arc` (`records`: MH4U's shader package's, to leave out its
-    additive shells): the game switches a weapon's forms only for its own ids, so both were drawn at once, and the
-    drawn form is the one kept. Returns the meshes.
-    ValueError as hide_additive."""
-    hidden = []
-    for entry in arc.entries:
-        if entry.type_hash == convert.MOD:
-            mrl = material_list(arc, entry)
-            shells = additive_meshes(entry.data, mrl.data, records) if mrl is not None else []
-            meshes = sheathed_form_meshes(entry.data, shells)
-            if meshes:
-                entry.data = hide_apart(entry.data, meshes, "sheathed form's")
-                hidden += meshes
-    return hidden
 
 
 def display_meshes(mod: bytes, groups: Collection[int]) -> list[int]:
@@ -700,20 +721,141 @@ def lift_off(mod: bytes, samples: Collection[Sample], skip: Collection[int] = ()
     under the helm; or the base body under a body, felyne_body) moved in front of its own surface, more each time
     (`lifts`) until it clears them all: a surface that hugs the base would share its depth with it and win pixels
     frame by frame. `samples` also holds the eyes and ears, so that a lift never lands on them. A mesh no depth clears
-    keeps the one that left it the fewest samples."""
+    keeps the one that left it the fewest samples. A mesh that lies on a lifted one moves with it (riders, ride)."""
     out = mod
     wanted = [i for i in range(struct.unpack_from("<H", mod, 8)[0]) if i not in skip]
+    lifted: dict[int, float] = {}
     for mesh in coplanar_counts(mod, samples, only=wanted):
-        best, fewest = out, coplanar_counts(out, samples, only=[mesh]).get(mesh, 0)
+        best, fewest, chosen = out, coplanar_counts(out, samples, only=[mesh]).get(mesh, 0), 0.0
         for depth in lifts:
             trial = sink_meshes(out, [mesh], -depth)
             left = coplanar_counts(trial, samples, only=[mesh]).get(mesh, 0)
             if left < fewest:
-                best, fewest = trial, left
+                best, fewest, chosen = trial, left, depth
             if not left:
                 break
         out = best
+        if chosen:
+            lifted[mesh] = chosen
+    rides = riders(mod, lifted, wanted)
+    if not rides:
+        return out
+    moved = ride(mod, out, rides)
+    # A rider that would land on the base or on an eye or ear (`samples`) stays where it was, with what rides on it.
+    landed = {mesh for mesh, n in coplanar_counts(moved, samples, only=list(rides)).items()
+              if n > coplanar_counts(out, samples, only=[mesh]).get(mesh, 0)}
+    if not landed:
+        return moved
+    kept = {mesh: under for mesh, under in rides.items() if not landed & {mesh, *_chain(rides, mesh)}}
+    return ride(mod, out, kept) if kept else out
+
+
+def riders(mod: bytes, lifted: Mapping[int, float], wanted: Collection[int]) -> dict[int, int]:
+    """Mesh of `mod` (of `wanted`, not itself `lifted`) -> the mesh it rides on: a lifted mesh (`lifted`: mesh -> depth)
+    or a rider of one, on whose surface it lies (nearer than that lift and COPLANAR, facing its way) for a larger share
+    of its own surface than that mesh lies on it; of several, the most lifted. Left where it is, it would sink into the
+    lifted surface."""
+    meshes = world_meshes(mod, wanted)
+    samples: dict[int, list[Sample]] = {}
+
+    def share(mesh: int, under: int, margin: float) -> float:
+        if mesh not in samples:
+            samples[mesh] = []
+            triangle_samples(meshes[mesh][1], meshes[mesh][2], set(), samples[mesh])
+        found = samples[mesh]
+        return coplanar_counts(mod, found, margin, only=[under]).get(under, 0) / len(found) if found else 0.0
+
+    depth, out = dict(lifted), {}
+    changed = True
+    while changed:
+        changed = False
+        for mesh in wanted:
+            if mesh in out or mesh in lifted:
+                continue
+            best = None
+            for under, lift in depth.items():
+                if under == mesh or (best is not None and lift <= depth[best]) or mesh in _chain(out, under):
+                    continue
+                on = share(mesh, under, lift + COPLANAR)
+                if on and on > share(under, mesh, lift + COPLANAR):
+                    best = under
+            if best is not None:
+                out[mesh], depth[mesh], changed = best, max(depth[best], depth.get(mesh, 0.0)), True
     return out
+
+
+def _chain(rides: Mapping[int, int], mesh: int) -> list[int]:
+    """The meshes `mesh` rides on, nearest first."""
+    out = []
+    while mesh in rides:
+        mesh = rides[mesh]
+        out.append(mesh)
+    return out
+
+
+def ride(mod: bytes, out: bytes, rides: Mapping[int, int]) -> bytes:
+    """MOD `out` (`mod` with its lifted meshes moved) with each rider of `rides` (riders) moved as the surface under it
+    moved, vertex by vertex (each takes the move of the under mesh's vertex nearest to it), so what lay in front of
+    that surface stays in front of it as much."""
+    before = world_meshes(mod)
+    for mesh in sorted(rides, key=lambda m: len(_chain(rides, m))):
+        under = rides[mesh]
+        start, now = before[under][1], world_meshes(out, [under])[under][1]
+        nearest = _nearest_points(start)
+        points = []
+        for p in before[mesh][1]:
+            k = nearest(p)
+            points.append(tuple(p[i] + now[k][i] - start[k][i] for i in range(3)))
+        out = _set_world_points(out, mesh, points)
+    return out
+
+
+def _nearest_points(points: Sequence[Vec]):
+    """A function: point -> the index of the nearest of `points` (a grid of CELL, searched ring by ring)."""
+    grid: dict[tuple[int, int, int], list[int]] = {}
+    for k, p in enumerate(points):
+        grid.setdefault(tuple(math.floor(c / CELL) for c in p), []).append(k)
+
+    def nearest(p: Vec) -> int:
+        cx, cy, cz = (math.floor(c / CELL) for c in p)
+        best, best_d, ring = -1, math.inf, 0
+        while ring <= 1 + 200 / CELL:
+            for x in range(cx - ring, cx + ring + 1):
+                for y in range(cy - ring, cy + ring + 1):
+                    for z in range(cz - ring, cz + ring + 1):
+                        if max(abs(x - cx), abs(y - cy), abs(z - cz)) != ring:
+                            continue
+                        for k in grid.get((x, y, z), ()):
+                            d = sum((p[i] - points[k][i]) ** 2 for i in range(3))
+                            if d < best_d:
+                                best, best_d = k, d
+            if best >= 0 and math.sqrt(best_d) <= ring * CELL:
+                return best
+            ring += 1
+        return best
+    return nearest
+
+
+def _set_world_points(mod: bytes, mesh: int, points: Sequence[Vec]) -> bytes:
+    """MOD v0xE6 `mod` with the positions of mesh `mesh` set to `points` (in the skeleton's unit, as world_meshes
+    gives them); every other byte stays."""
+    bone_count = struct.unpack_from("<H", mod, MOD_COUNTS)[0]
+    bones, table, vertices = (struct.unpack_from("<I", mod, at)[0] for at in (MOD_BONES, MOD_MESHES, MOD_VERTICES))
+    local = struct.unpack_from("<3f", mod, bones + BONE_SIZE * bone_count + 48)
+    inverse = bones + (BONE_SIZE + MATRIX_SIZE) * bone_count
+    scale = struct.unpack_from("<f", mod, inverse)[0]
+    shift = struct.unpack_from("<3f", mod, inverse + 48)
+    offset = tuple(a + b for a, b in zip(local, shift))
+    at = table + MESH_SIZE * mesh
+    count, stride = struct.unpack_from("<H", mod, at + 2)[0], mod[at + 0x0A]
+    base, buffer, fmt = struct.unpack_from("<3I", mod, at + 0x0C)
+    if fmt not in FLOAT_POSITIONS or len(points) != count:
+        raise ValueError(f"mesh {mesh}: format {fmt:#x}, {count} vertices, {len(points)} points")
+    out = bytearray(mod)
+    for k, p in enumerate(points):
+        struct.pack_into("<3f", out, vertices + buffer + stride * (base + k),
+                         *((p[i] - offset[i]) / scale for i in range(3)))
+    return bytes(out)
 
 
 def fit_head(arc: Arc, records: dict[int, str], samples: Collection[Sample], skin: bool,

@@ -157,6 +157,7 @@ static int option(u32 id);
 #define EM_POSITION 0x198
 #define EM_SPECIES 0x1C0
 #define EM_HP 0x3E8
+#define EM_RATE 0x400           /* em: the quest's damage rate (FUN_0092bf98 multiplies a hit by it) */
 #define ENEMY_SLOTS 0x18        /* sEnemy: uEnemy *[MONSTERS] */
 #define HIT_SPOT 0x20           /* the hit record: where it landed (the shapes' meeting point) */
 #define HIT_QUALITY 0x06        /* 0 a melee hit that bounced */
@@ -240,19 +241,13 @@ static s32 hitzone_of(u32 hit, u32 frame)
     return NO_HITZONE;
 }
 
-/* damage_numbers_stub.s, after FUN_00be9c64's call of FUN_00921f74: `dealt` is what it added to the monster's damage of
- * the frame (the hit's final damage), `frame` FUN_00be9c64's stack frame */
-void dmg_hit(u32 enemy, u32 region, s32 dealt, u32 hit, u32 hunter, u32 frame)
+/* A hit that dealt `dealt` to the monster `em` is a number: shown when this player made it (or with Show All Damage),
+ * at the spot it landed, in its colour. The caller counted `dealt` against the health first (account) */
+static void show_hit(u32 em, s32 dealt, u32 hit, u32 hunter, u32 frame)
 {
-    u32 em = enemy != 0 ? W(enemy, EM) : 0, by, flags = 0;
-    int owner;
+    u32 by, flags = 0;
+    int owner = whose(hit, hunter);
 
-    (void)region;
-    dealt = (s16)dealt;
-    if (em == 0 || hit == 0 || dealt <= 0)
-        return;
-    account(em, dealt);         /* counted whoever made it: it never comes back as damage no hit explains */
-    owner = whose(hit, hunter);
     if (owner == FELYNES || (owner == OTHERS && option(damage_numbers_data.option_other) == 0))
         return;                 /* not this player's: shown only with Show All Damage */
     by = B(hit, HIT_OBJECT);
@@ -261,6 +256,45 @@ void dmg_hit(u32 enemy, u32 region, s32 dealt, u32 hit, u32 hunter, u32 frame)
     if (by == BY_HUNTER && !(W(hit, HIT_FLAGS) & 1) && B(hit, HIT_QUALITY) == 0)
         flags |= FLAG_BOUNCE;
     push(em, (const float *)(hit + HIT_SPOT), dealt, hitzone_of(hit, frame), KIND_HIT, flags);
+}
+
+/* damage_numbers_stub.s, after FUN_00be9c64's call of FUN_00921f74: `dealt` is what it added to the monster's damage of
+ * the frame (the hit's final damage), `frame` FUN_00be9c64's stack frame */
+void dmg_hit(u32 enemy, u32 region, s32 dealt, u32 hit, u32 hunter, u32 frame)
+{
+    u32 em = enemy != 0 ? W(enemy, EM) : 0;
+
+    (void)region;
+    dealt = (s16)dealt;
+    if (em == 0 || hit == 0 || dealt <= 0)
+        return;
+    account(em, dealt);         /* counted whoever made it: it never comes back as damage no hit explains */
+    show_hit(em, dealt, hit, hunter, frame);
+}
+
+/* A hit of kind 8 or more on a class's kept parts (the Ahtal-Neset's obstacles: em087/runners_4u.c
+ * em087_kind_hook_4u, which takes the hit before FUN_00921f74's body) adds nothing to the region's damage, so
+ * dmg_hit_hook sees none. The class tells it here with the amount its slot 193 is given (Damage Dealt's already): the
+ * part takes that times the monster's rate, at least 1 (the slot's own `health`), which is the number. The health
+ * counts the larger of the two as seen, so that whichever of them reaches the monster's health never comes back as
+ * other damage at the monster */
+void dmg_kept(u32 enemy, u32 kind, s32 amount, u32 hit, u32 hunter, u32 frame)
+{
+    u32 em = enemy != 0 ? W(enemy, EM) : 0;
+    float rate;
+    s32 dealt;
+
+    (void)kind;
+    if (em == 0 || hit == 0 || amount <= 0)
+        return;
+    rate = F(em, EM_RATE);
+    dealt = (s32)(rate * (float)amount);
+    if (dealt < 1)
+        dealt = 1;
+    if (dealt > 0x7FFF)
+        dealt = 0x7FFF;
+    account(em, amount > dealt ? amount : dealt);
+    show_hit(em, dealt, hit, hunter, frame);
 }
 
 /* damage_numbers_stub.s: a poison tick, a blast or the mount's finish took `value` off the monster `enemy`. The game

@@ -283,15 +283,28 @@ class Orders:
     felyne: list[int]
 
 
-def run_orders(facts: ListFacts, curated: Mapping) -> Orders:
-    """The screens' order of every list of `facts`, by the curated `monster_order`, `monster_of` and words; on MH4G,
-    with the monsters of its own looks (mh4g_looks.monster_of: MH4U's English names are not theirs)."""
+def _monster_rules(curated: Mapping) -> tuple[MonsterOrder, dict[str, dict[str, str]], Namer]:
+    """The curated `monster_order`, `monster_of` and words; on MH4G, with the monsters of its own looks
+    (mh4g_looks.monster_of: MH4U's English names are not theirs)."""
     from core.equipment.layered import mh4g_looks
     order = monster_order(curated)
     overrides = monster_overrides(curated)
     if mh4g_looks.on_mh4g():
         overrides = mh4g_looks.monster_of(overrides)
-    found = namer(curated, order)
+    return order, overrides, namer(curated, order)
+
+
+def run_monsters(facts: ListFacts, curated: Mapping) -> dict[tuple[str, int, int, int], str | None]:
+    """The monster of every look of `facts` (look_monster: what orders the lists), by its `where`."""
+    _, overrides, found = _monster_rules(curated)
+    return {look.where: look_monster(look, overrides, found)
+            for looks in (facts.armor, *facts.weapons, facts.felyne) for look in looks}
+
+
+def run_orders(facts: ListFacts, curated: Mapping) -> Orders:
+    """The screens' order of every list of `facts`, by the curated `monster_order`, `monster_of` and words
+    (_monster_rules)."""
+    order, overrides, found = _monster_rules(curated)
 
     def entries(looks: list[LookFacts]) -> list[int]:
         return order_entries(sorted_looks(looks, overrides, found, order),

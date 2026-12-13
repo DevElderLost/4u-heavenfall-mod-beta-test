@@ -46,8 +46,8 @@ BOOT_CALL = 0x104700                         # FUN_001046d0's `bl FUN_00105acc` 
 QUEST_LARGE_SLOTS = 5                        # the quest load's archive slots for large monsters (memory_manager.md)
 
 
-def patch(code: bytearray, layout: Layout) -> None:
-    """The loader's block and the entries' stubs into `code` (the extended executable), FUN_0068fd94's call of
+def patch(code: bytearray, layout: Layout, plans: Iterable[str] | None = None) -> None:
+    """The loader's block and the entries' stubs (for the run's packs, `plans`) into `code`, FUN_0068fd94's call of
     FUN_00682cc8 through the loader, the scene gate at GATE_SITE and the boot's read at BOOT_CALL, with their
     variables. Refuses an executable whose instructions are not there (already patched, or not the update's)."""
     layout.place(code, BLOCK)
@@ -66,7 +66,7 @@ def place(code: bytearray, layout: Layout, plans: dict[str, packs.PackPlan], id_
     and the loader with the gate (`patch`)."""
     layout.reserve(code, packs.STATE)
     layout.place(code, packs.TABLE, packs.pack_table(layout, plans, id_packs or {}, FIRST_NEW_ID, NEW_IDS))
-    patch(code, layout)
+    patch(code, layout, plans)
 
 
 def run_plans(layout: Layout, notes: session.Session | None) -> dict[str, packs.PackPlan]:

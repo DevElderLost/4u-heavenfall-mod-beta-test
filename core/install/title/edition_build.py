@@ -155,14 +155,15 @@ def android_run(name: str, variant: str | None = None):
 
 def make_android_mod(rom: Path, mod: Path, name: str, update: Path, xx_rom: Path | None = None,
                      variant: str | None = None) -> Edition:
-    """Run edition `name`'s own run for the recompiled game over the decrypted American base game `rom` into the folder
-    `mod`: the edition's emulator form (single screen as its defaults have it), built from the update's executable
-    `update` (a decrypted .cia or its NCCH, USA v1.3.0) with `recomp.json` and `mod.json` for the recompiler, the
-    installer options of `android_settings()` over the edition's defaults.
-    Not a title build: the settings are the emulator's own, but the run has the sidecars and, like a title, the Cheats
+    """Run edition `name`'s own run for the recompiled game over the decrypted base game `rom` (American or European)
+    into the folder `mod`: the edition's emulator form (single screen as its defaults have it), built from the
+    update's executable `update` (a decrypted .cia or its NCCH, the game's own: USA v1.3.0 or EUR v1.1.0) with
+    `recomp.json` and `mod.json` for the recompiler, the installer options of
+    `android_settings()` over the edition's defaults. Not a title build: the settings are the emulator's own,
+    but the run has the sidecars and, like a title, the Cheats
     group behind the `hfcheat` flag file (hidden and inert until the app writes it), leaves out the rows of
     `android_left_out()`, keeps `android_keep()` (the lock-on in the two-screen
-    mod) and sets `android_fields()` in every variant (no Autotarget row). `xx_rom`: MH XX's decrypted .3ds, for the
+    mod) and sets `android_fields()` in every variant (none today). `xx_rom`: MH XX's decrypted .3ds, for the
     mod with its Layered Gear (the run then writes the provenance file, `mhxx_sources.txt`). `variant`: one of
     `android_variants` (its options over the default's). Returns the edition. The run's `android`: the game reads the
     app's options file, which turns the Jukebox or Layered Gear off without another build."""

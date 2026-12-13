@@ -18,7 +18,7 @@ from core.equipment.mhgen.gear_data import GameSet, GenGame, GenItem, MonsterGea
 from core.equipment.mhgen.gear_recipes import GenRecipe
 from core.equipment.new_gear.new_texts import CommonTexts, NewTextError, fit_description, tidy_names
 from core.equipment.ported_gear.curated import (
-    MAX_ITEM_SLOTS, ORDER, RANKS, CuratedError, ItemSpec, MonsterRecord, item_ids, mh4u_item_rarities,
+    MAX_ITEM_SLOTS, ORDER, RANKS, CuratedError, ItemSpec, MonsterRecord, item_ids, mh4u_item_rarities, parse_recipe,
 )
 
 if TYPE_CHECKING:
@@ -100,7 +100,7 @@ class ItemBook:
             self.english[MATERIALS, item.name] = row[1]["eng"]
             self.new[slot] = (row[0], tidy_names(row[1], "item"), row[2], row[3])
             self.ids[MATERIALS, item.name] = FIRST_NEW_ID + slot
-        for scrap in materials.scraps if materials else ():
+        for scrap in (*materials.scraps, *materials.extras) if materials else ():
             slot = materials.first_id + scrap.slot - FIRST_NEW_ID
             name = scrap.names["eng"]
             if slot in taken or not MAX_ITEM_SLOTS <= slot < MAX_NEW_ITEMS:
@@ -271,6 +271,18 @@ class ItemBook:
             raise CuratedError(f"{monster}: the {rank} rank forge recipe holds no material of his of that rank")
         quantity = dict(flat.materials)
         return Flat(tuple((item, quantity[item]) for item in order), True)
+
+    def with_extra(self, monster: str, flat: Flat, text: str) -> Flat:
+        """`flat` with one more material, `text` ("<quantity> <item name>", the curated `weapons.forge_extra` and
+        `armor.extra`), last (the gate stays first); the quantity adds to the item's if the recipe has it. Raises
+        CuratedError when the recipe would pass the four materials of a recipe."""
+        (name, qty, _), = parse_recipe(text)
+        item = self.resolve(monster, name)
+        merged = dict(flat.materials)
+        merged[item] = merged.get(item, 0) + qty
+        if len(merged) > 4:
+            raise CuratedError(f"{monster}: {name} would be a fifth material of a recipe")
+        return Flat(tuple(merged.items()), flat.gated)
 
     def parse(self, monster: str, terms: Sequence[tuple[str, int, bool]],
               substitutes: Mapping[str, str | None] | None = None) -> Flat:

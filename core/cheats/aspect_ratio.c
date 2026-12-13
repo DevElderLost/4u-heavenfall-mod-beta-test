@@ -87,6 +87,7 @@ extern const struct anchors aspect_anchors;
 extern struct rect aspect_state;
 extern float aspect_way;        /* what game_gui_engine.c adds to a place at the side: the way past the installer's */
 extern float aspect_rise;       /* the same at the top and the bottom; with aspect_way, HUD Layout's bound (B366) */
+extern float aspect_side_way;   /* what aspect_group_x moves a group to a side: the single-screen frames' way (B450) */
 extern u32 save_control;        /* the variable holding the save object */
 extern const volatile u8 mod_options_state[];   /* interface/mod_settings/mod_options.c: values[] first, a byte each */
 
@@ -185,6 +186,7 @@ void aspect_gui_sizes(float *sizes)
         sizes[0] *= ratio->gui_height;
         sizes[1] *= ratio->gui_width;
         aspect_way = CENTRE_X * (ratio->gui_width - installed()->gui_width);
+        aspect_side_way = CENTRE_X * (ratio->gui_width - 1.0f);
         aspect_rise = CENTRE_Y * (ratio->gui_height - installed()->gui_height);
     }
 }

@@ -11,7 +11,7 @@ Both games use the same MT Framework formats; what differs:
 
 import struct
 import zlib
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 
 from core.game.files.arc import Arc, ArcEntry
@@ -35,6 +35,14 @@ MHGEN_TEX_VERSION = 0xA6
 MOD_MESH_COUNT, MOD_MESHES, MOD_FLAGS = 0x08, 0x34, 0x78  # MOD v0xE6 header: u16, u32 offset, u32
 MOD_GEN_FLAG = 0x80000000  # set in nearly every MH Generations model, in no MH4U one
 MESH_SIZE = 0x30
+# The skeleton: u16 bone count (+0x06), u32 offset of the bones (+0x28), 24 bytes each: joint id, parent bone (NO_PARENT
+# for a root), two bytes, f32 reach (the farthest vertex from the joint at rest), f32 length (the distance to the
+# parent), three f32 rest place under the parent; then a rest matrix and an inverse bind matrix per bone, 64 bytes each
+# (row vectors: the translation is floats 12-14; the inverse bind matrix also scales and shifts the stored positions).
+MOD_BONE_COUNT, MOD_BONES = 0x06, 0x28
+BONE_SIZE, BONE_PARENT, BONE_REACH, BONE_LENGTH, BONE_PLACE = 0x18, 1, 4, 8, 0x0C
+NO_PARENT = 0xFF
+MATRIX_SIZE = 64
 # Mesh kind (+0x00) MHGen -> MH4U, from the meshes of the ~2,000 equipment models both games share and
 # Alatreon's tail. Any other kind 0xC... is its 0xE... twin (C_KIND).
 MESH_KINDS = {0xC6C8: 0xE6C8, 0xEEDA: 0xE6C8, 0xECF3: 0xECD3}
@@ -96,6 +104,71 @@ def convert_mod(data: bytes) -> bytes:
     for m in range(struct.unpack_from("<H", data, MOD_MESH_COUNT)[0]):
         at = meshes + MESH_SIZE * m
         struct.pack_into("<H", out, at, mesh_kind(struct.unpack_from("<H", data, at)[0]))
+    return bytes(out)
+
+
+Matrix = tuple[float, ...]       # 4x4, row-major, for row vectors (the translation is floats 12-14)
+IDENTITY = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+
+
+def _product(a: Matrix, b: Matrix) -> Matrix:
+    return tuple(sum(a[4 * i + k] * b[4 * k + j] for k in range(4)) for i in range(4) for j in range(4))
+
+
+def _rigid_inverse(m: Matrix) -> Matrix:
+    """The inverse of a turn and a move: the turn's transpose, the move turned back and negated."""
+    out = [0.0] * 15 + [1.0]
+    for i in range(3):
+        for j in range(3):
+            out[4 * i + j] = m[4 * j + i]
+        out[12 + i] = -sum(m[12 + k] * m[4 * i + k] for k in range(3))
+    return tuple(out)
+
+
+def _worlds(rests: list[Matrix], parents: list[int]) -> list[Matrix]:
+    """Each bone's rest matrix in the model: its own, then its parent's."""
+    out: list[Matrix | None] = [None] * len(rests)
+
+    def of(bone: int) -> Matrix:
+        if out[bone] is None:
+            parent = parents[bone]
+            out[bone] = rests[bone] if parent == NO_PARENT else _product(rests[bone], of(parent))
+        return out[bone]
+    return [of(b) for b in range(len(rests))]
+
+
+def rooted_at_origin(data: bytes) -> bytes:
+    """MOD v0xE6 `data` with each root bone (no parent) at rest at the model's origin, unturned, and drawn where it
+    was: its rest matrix becomes the identity, its rest
+    place and length zero, and the inverse bind matrix of every bone it carries takes the old rest pose in, so each
+    vertex lies at rest where it lay. The reach of a bone grows by the distance its joint moved (a bound: the joints
+    moved, the vertices did not)."""
+    count = struct.unpack_from("<H", data, MOD_BONE_COUNT)[0]
+    bones = struct.unpack_from("<I", data, MOD_BONES)[0] if count else 0
+    rests = bones + BONE_SIZE * count
+    inverses = rests + MATRIX_SIZE * count
+    parents = [data[bones + BONE_SIZE * b + BONE_PARENT] for b in range(count)]
+    before = [struct.unpack_from("<16f", data, rests + MATRIX_SIZE * b) for b in range(count)]
+    roots = [b for b in range(count) if parents[b] == NO_PARENT and before[b] != IDENTITY]
+    if not roots:
+        return data
+    after = [IDENTITY if b in roots else rest for b, rest in enumerate(before)]
+    worlds, moved = _worlds(before, parents), _worlds(after, parents)
+    out = bytearray(data)
+    for root in roots:
+        record = bones + BONE_SIZE * root
+        struct.pack_into("<f", out, record + BONE_LENGTH, 0.0)
+        struct.pack_into("<3f", out, record + BONE_PLACE, 0.0, 0.0, 0.0)
+        struct.pack_into("<16f", out, rests + MATRIX_SIZE * root, *IDENTITY)
+    for bone in range(count):
+        if worlds[bone] == moved[bone]:
+            continue
+        inverse = struct.unpack_from("<16f", data, inverses + MATRIX_SIZE * bone)
+        struct.pack_into("<16f", out, inverses + MATRIX_SIZE * bone,
+                         *_product(_product(inverse, worlds[bone]), _rigid_inverse(moved[bone])))
+        reach = bones + BONE_SIZE * bone + BONE_REACH
+        distance = sum((a - b) ** 2 for a, b in zip(worlds[bone][12:15], moved[bone][12:15])) ** 0.5
+        struct.pack_into("<f", out, reach, struct.unpack_from("<f", data, reach)[0] + distance)
     return bytes(out)
 
 
@@ -287,6 +360,37 @@ def fit_felyne_materials(data: bytes, records: dict[int, str]) -> bytes:
     return bytes(out)
 
 
+MATERIAL_ID = 0x18      # a material record's word whose bits 23-30 are its id (the loader, 0xBE7930, keeps them)
+DYED_MATERIAL = 3       # the id FUN_00b05ae4 colours on a dye (hunter armor; MH XX's Felyne helms and bodies)
+INVERSE_255 = struct.unpack("<f", struct.pack("<I", 0x3B808081))[0]   # FUN_00b05ae4's float 1/255
+
+
+def material_group(data: bytes, index: int) -> int:
+    """The id of material `index` of MRL v0x20 `data` (bits 23-30 of its record's MATERIAL_ID word): FUN_00b05ae4
+    colours the materials of the id it is given."""
+    table = struct.unpack_from("<I", data, 0x18)[0]
+    return struct.unpack_from("<I", data, table + 60 * index + MATERIAL_ID)[0] >> 23 & 0xFF
+
+
+def _f32(value: float) -> float:
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
+def dye_materials(data: bytes, records: dict[int, str], rgb: int) -> bytes:
+    """MRL v0x20 `data` (converted, shader package `records`) with colour `rgb` (0xRRGGBB) in the albedo colour of
+    each MaterialStd of id DYED_MATERIAL, as MH4U's FUN_00b05ae4 would put it there (each byte times the float 1/255,
+    alpha 255; MaterialStd's vt+0x20 writes CBMaterialStd's albedo colour and the combiner's constant made from it):
+    MH XX's default dye of a Felyne piece. Everything else
+    stays."""
+    colour = [_f32(byte * INVERSE_255) for byte in (rgb >> 16 & 0xFF, rgb >> 8 & 0xFF, rgb & 0xFF, 0xFF)]
+    out = bytearray(data)
+    at = 4 * 4 * STD_COLOURS.index("albedo")
+    for material in std_materials(data, records):
+        if material_group(data, material.index) == DYED_MATERIAL:
+            struct.pack_into("<4f", out, material.values + at, *colour)
+    return bytes(out)
+
+
 def _texture_fields(data: bytes) -> list[int]:
     count, table = struct.unpack_from("<I", data, 0x0C)[0], struct.unpack_from("<I", data, 0x14)[0]
     records = (table + MRL_TEXTURE_SIZE * i for i in range(count))
@@ -319,30 +423,44 @@ def bare_materials(data: bytes, records: dict[int, str]) -> list[int]:
     return [m.index for m in std_materials(data, records) if not m.albedo and not is_additive(m.blend)]
 
 
-def give_albedo(data: bytes, records: dict[int, str], materials: Collection[int], path: str) -> bytes:
-    """MRL v0x20 `data` with the tAlbedoMap of its materials numbered `materials` naming the texture `path`. A path the
-    file has no record of gets one: the table, which grows, is written again at the file's end, and the header follows
-    it; no other byte moves. ValueError for a material with no tAlbedoMap to fill, or a file with no texture record
-    to copy the new one's words from."""
+def name_textures(data: bytes, paths: Sequence[str]) -> tuple[bytes, list[int]]:
+    """MRL v0x20 `data` naming each texture of `paths`, and the number of each one's record (1 the first). A path the
+    file has no record of gets one, after the others in the order of `paths`: the table, which grows, is written again
+    at the file's end, and the header follows it; no other byte moves. ValueError for a path too long, or a file with
+    no texture record to copy the new ones' words from. A path is its field up to its first zero: MH XX's files keep
+    bytes of other paths after it."""
     count, table = struct.unpack_from("<I", data, 0x0C)[0], struct.unpack_from("<I", data, 0x14)[0]
     entries = [table + MRL_TEXTURE_SIZE * i for i in range(count)]
     named = [at for at in entries if struct.unpack_from("<I", data, at)[0] == MRL_TEXTURE]
-    encoded = path.encode("ascii")
-    if len(encoded) >= MRL_PATH_SIZE:
-        raise ValueError(f"texture path too long: {path}")
-    field = encoded.ljust(MRL_PATH_SIZE, b"\x00")
-    number = next((entries.index(at) + 1 for at in named
-                   if data[at + MRL_TEXTURE_PATH:at + MRL_TEXTURE_PATH + MRL_PATH_SIZE] == field), None)
+    numbers = {data[at + MRL_TEXTURE_PATH:at + MRL_TEXTURE_PATH + MRL_PATH_SIZE].split(b"\x00", 1)[0]:
+               entries.index(at) + 1 for at in reversed(named)}
+    added = []
+    for path in paths:
+        encoded = path.encode("ascii")
+        if len(encoded) >= MRL_PATH_SIZE:
+            raise ValueError(f"texture path too long: {path}")
+        if encoded not in numbers:
+            numbers[encoded] = count + len(added) + 1
+            added.append(encoded)
     out = bytearray(data)
-    if number is None:
+    if added:
         if not named:
             raise ValueError("the file has no texture record")
         out += bytes(-len(out) % MRL_TABLE_ALIGN)
         struct.pack_into("<I", out, 0x14, len(out))
         out += data[table:table + MRL_TEXTURE_SIZE * count]
-        out += data[named[0]:named[0] + MRL_TEXTURE_PATH] + field
-        number = count + 1
-        struct.pack_into("<I", out, 0x0C, number)
+        for encoded in added:
+            out += data[named[0]:named[0] + MRL_TEXTURE_PATH] + encoded.ljust(MRL_PATH_SIZE, b"\x00")
+        struct.pack_into("<I", out, 0x0C, count + len(added))
+    return bytes(out), [numbers[path.encode("ascii")] for path in paths]
+
+
+def give_albedo(data: bytes, records: dict[int, str], materials: Collection[int], path: str) -> bytes:
+    """MRL v0x20 `data` with the tAlbedoMap of its materials numbered `materials` naming the texture `path` (a path the
+    file has no record of gets one: name_textures). ValueError for a material with no tAlbedoMap to fill, or a file
+    with no texture record to copy the new one's words from."""
+    named, (number,) = name_textures(data, [path])
+    out = bytearray(named)
     first = struct.unpack_from("<I", data, 0x18)[0]
     for material in materials:
         slots = [at for at, a, _, _ in _descriptors(data, first + 60 * material, records)[0]

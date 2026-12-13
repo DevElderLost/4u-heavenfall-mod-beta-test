@@ -216,13 +216,15 @@ whose values carry a float (`floats` in `curated/mod_settings.json`); the block 
 
 The touch screen's menu bar turns its third button into Skip while the game lets the player skip something: an event
 camera whose kind is flagged skippable (FUN_00d0ccb4), or in a quest a cutscene whose skip flag is set (FUN_001a1cb8; the
-flag is set at the quest's start only for the monsters with an intro cutscene, so story cutscenes never get it). The
-bar's input calls the frame of each of its buttons, FUN_00292ea4, from one place. Block `intro_skip`
+flag is set at the quest's start only for the monsters with an intro cutscene, so the game's story cutscenes never get
+it; block `story_cutscenes` sets it for a Caravan quest's story cutscene while this option is on). The bar's input calls the frame of each of its buttons, FUN_00292ea4, from one place. Block `intro_skip`
 (`gameplay/intro_skip/intro_skip.c`, patch in `intro_skip.py`) takes that call through the Mod Settings gate: it makes
 the game's call, then, with the option on (the default), in a quest, for the Skip button with Start pressed, it makes what
 a touch of Skip makes, after the same checks (FUN_00bfd3f0 ends the camera; FUN_001a2d4c asks the cutscene's player to
 skip, which the player takes or refuses as for a touch). When it skipped it sets `death_camera_skip_state` as the death
-camera skip does, so that press does not open the menu.
+camera skip does, so that press does not open the menu. While Seamless Co-op is on, the option's row is off the page
+and its value reads on (`hidden_on` in `curated/mod_settings.json`, read by `mod_options.c`); the character's choice
+stays saved and counts again once Seamless Co-op is off.
 
 A skipped cutscene's music and sounds stop, for Start and a touch alike. While the cutscene's player skips, its frame
 (FUN_0019dfb8) calls FUN_0030cb5c, which fades out only the event streams the sound control still keeps a player record
@@ -288,9 +290,12 @@ house Felyne's menu with the game's own lists and windows (no new texture, so HD
 ## Layered Gear and the Wyporium
 
 Layered Gear (`equipment/layered/`) adds the Smithy's Layered Equipment line: the forge-style screens, the look lists of
-the game's own gear, the prices and the rule that decides which looks show. SELECT on the Armor screen opens a colour
+the game's own gear, the prices and the rule that decides which looks show. L on the Armor screen opens a colour
 window built on the item box's Armor Pigment (its palette, its colour scale and its words), free and shown on the model
-as the cursor moves. The entry's last line, Relics, opens the same Weapons and Armor screens listing the relics alone,
+as the cursor moves. SELECT searches the open list with the game's keyboard (`equipment/layered/layered_search.h`, the
+index in `search_index.py`): each word of the query is looked for, with the typos its length allows, in the row's
+name, the weapons that wear its model, its monster and its materials, all read from the game's own texts in the
+player's language; holding SELECT clears the search. The entry's last line, Relics, opens the same Weapons and Armor screens listing the relics alone,
 every one of the ranks open, for sale (`equipment/layered/relic_prices.py`, `core/game/data/curated/layered_relics.json`):
 a relic first costs exactly the normal look of its same model (every part's model within 5 % of its surface apart,
 its textures aside; the look of its name first when it is one of them; `core/game/data/generated/layered_relic_twins.json`
@@ -304,7 +309,8 @@ of its kind; a price of its own rank, curated, when they have none of its rank),
 fit it (ores for metal, bones for bone: `equipment/layered/generic.py`) and four times its tier's zenny; a look of no
 monster never asks a monster's material; a relic the hunter has had is bought already. The Rare Materials Exchange
 (`gameplay/wyporium/rare_exchange.py`) adds a line and two screens to the Wyporium. Both write texts into the game's
-archives and add code to the executable. Given Monster Hunter XX's decrypted game, a run also converts the models of XX's
+archives and add code to the executable. Every run also draws the item icon of a grey row in the Wyporium's two
+lists lighter than the game does, so a red or dark icon stays visible (`gameplay/wyporium/trade_icons.py`). Given Monster Hunter XX's decrypted game, a run also converts the models of XX's
 weapons and armor into a pack of archives (`equipment/mhgen/`), adds the Layered Gear looks that use them and adds the
 trades of the rare materials of XX's monsters that MH4U lacks to the Wyporium's list (`gameplay/wyporium/trades.py`).
 Without it the run has only MH4U's looks and the exchange. Those materials and Foreign Scrap are new items

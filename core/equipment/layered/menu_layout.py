@@ -15,7 +15,7 @@ from collections.abc import Mapping
 
 from core.game.files import game_layout
 from core.equipment.layered.looks import STATE_WEAPONS, load_curated
-from core.equipment.layered.box_row import box_row_data
+from core.equipment.layered.box_row import box_row_data, sets_data
 from core.game.files.arc import ArcEntry, parse_arc, write_arc
 from core.game.files.gui.lyt import LYT_TYPE_HASH, Layout, Pane, name_hash, parse_lyt
 from core.game.files.gui.tex import TEX_TYPE_HASH
@@ -36,6 +36,7 @@ FRAME_LAYOUT = "lyt\\common\\ui034"  # the model's panel, the key bar and the L 
 KEY_LAYOUT = "lyt\\common\\ui006"    # the game's key hints: the START key, in core_common
 MONEY_LAYOUT = "lyt\\common\\ui024"  # the money window and its second box, in core_common
 PIGMENT_LAYOUT = "lyt\\lobby\\ui415"  # the item box's Armor Pigment (and the hunter's colours), in core_title
+SETS_SCENE, SETS_MODEL_FRAME = "layered sets", "model frame"    # single_screen.json's frames of the sets' preview
 
 MAX_ROWS = 9
 ROW_BUTTONS = (6, 6, 6, 6, 6, 1, 1, 1, 1)   # the buttons each row has panes for: the armor's on the first five rows
@@ -44,7 +45,7 @@ assert len(ROW_BUTTONS) == MAX_ROWS
 NAME_ROOM = 32                       # characters of a row's name a text pane holds
 FILTER_ROOM = 16
 FILTER_VALUES = (4, 3)               # the words of the rank row (low, high, G, All) and of the game row (layered.h)
-HINT_ROOM = 44
+HINT_ROOM = 64                       # the key bar's line: a search's ("Search: <its first shown_chars>..  ...")
 COUNT_ROOM = 8                       # "999/999" and a NUL: layered_ui.counter_text
 CUE_ROOM = 14                        # characters of the cue's word: the game's "Camera" and "Show Menu"
 
@@ -56,9 +57,9 @@ RIGHT_SPRITES = {"fg_waku0": (FORGE_LAYOUT, "ui407_waku00_00"), "fg_waku1": (FOR
                  "fg_naka0": (FORGE_LAYOUT, "ui407_naka00"),
                  "fg_bar0_0": (FORGE_LAYOUT, "ui407_waku00_21"), "fg_bar0_1": (FORGE_LAYOUT, "ui407_waku00_20"),
                  "fg_bar1_0": (FORGE_LAYOUT, "ui407_waku00_21"), "fg_bar1_1": (FORGE_LAYOUT, "ui407_waku00_20")}
-# The keys on the filter rows: L and R on the rank row, X (the cell of ui006's own key, below L's) on the game row.
-KEY_SPRITES = {"fg_L": (FRAME_LAYOUT, "ui034_L"), "fg_R": (FRAME_LAYOUT, "ui034_R"),
-               "fg_X": (KEY_LAYOUT, "ui006_key10")}
+# The keys on the filter rows: R on the rank row (L opens the colour window), X (the cell of ui006's own key) on the
+# game row.
+KEY_SPRITES = {"fg_R": (FRAME_LAYOUT, "ui034_R"), "fg_X": (KEY_LAYOUT, "ui006_key10")}
 ROW_PIECES = ("ui407_list00_00", "ui407_list00_20", "ui407_list00_01")
 CURSOR_ROW = ("ui407_cursor02_00", "ui407_cursor02_02", "ui407_cursor02_01")
 CURSOR_BUTTON = ("ui407_cursor02_10", "ui407_cursor02_11")
@@ -100,7 +101,8 @@ SCALE_FRAME, SCALE, SCALE_POINT = "ui415_waku", "ui415_colorscale", "ui415_color
 TARGETS = 6                          # the whole set, then the armor row's five pieces (layered.h DYE_TARGETS)
 CHIPS = 12                           # the palette's colours (FUN_00c0e3c8)
 KEY_SHEET = (256, 256)               # cmn_win00_ID, the START key's texture: its texels as the region's fractions
-SELECT_PANES = ("fg_select_bar", "fg_select_l", "fg_select_m", "fg_select_r", "fg_m_select_key", "fg_m_select")
+COLOR_PANES = ("fg_color_bar", "fg_color_L", "fg_m_color")    # L's cue on the Armor list: the plate, the key, "Color"
+COLOR_KEY = "ui034_L"                # the game's L key (the model frame's)
 
 # The "owned only" plate over the rank row (layered_forge.c, "the owned plate"): the plate's two pieces (in the list's
 # group, under the cursor), the chosen value's box, the ZL key's three pieces, the cursor's two pieces, the word and the
@@ -114,11 +116,11 @@ OWNED_CURSOR = ("fg_r_0", "fg_r_2")                          # the row cursor's 
 def dye_pane_names() -> list[str]:
     """The colour window's panes the code moves, in the order of layered.h's DH_* indices (all in GROUP_DYE but
     SELECT's cue, in GROUP_CUE): each target's plate, icon and swatch, the title, the chips, Default's plate and word,
-    the scale's frame, scale and point, the cursor's two halves, L and R, then SELECT's cue."""
+    the scale's frame, scale and point, the cursor's two halves, L and R, then L's cue on the list."""
     names = [f"fg_dye_t{target}_{what}" for target in range(TARGETS) for what in ("ita", "ico", "sw")]
     names += ["fg_m_dye_title", *(f"fg_dye_c{chip}" for chip in range(CHIPS)), "fg_dye_def", "fg_m_dye_def"]
     names += ["fg_dye_waku", "fg_dye_scale", "fg_dye_point", "fg_dye_cur0", "fg_dye_cur1", "fg_dye_L", "fg_dye_R"]
-    return names + list(SELECT_PANES)
+    return names + list(COLOR_PANES)
 
 
 def row_pane(row: int, piece: int) -> str:
@@ -292,8 +294,8 @@ def add_forge_panes(data: bytes, sources: Mapping[str, Layout], curated: Mapping
     build.sprite(GROUP_KEYS, build.template(FRAME_LAYOUT, KEY_BAR), "fg_keybar", panes["fg_keybar"],
                  colours["key_bar"])
     keys = build.template(FRAME_LAYOUT, KEY_TEXT)
-    build.text(GROUP_KEYS, keys, "fg_m_hint", panes["fg_m_hint"], HINT_ROOM, font["hint"])
-    build.text(GROUP_KEYS, keys, "fg_m_count", panes["fg_m_count"], COUNT_ROOM, font["hint"])
+    build.text(GROUP_KEYS, keys, "fg_m_hint", panes["fg_m_hint"], HINT_ROOM, font["key_bar"])
+    build.text(GROUP_KEYS, keys, "fg_m_count", panes["fg_m_count"], COUNT_ROOM, font["key_bar"])
 
     # The cursor: the row's bar, and over the buttons (the top group) the button's bracket.
     y, height = _row_rect(screen, 0)
@@ -311,7 +313,7 @@ def add_forge_panes(data: bytes, sources: Mapping[str, Layout], curated: Mapping
     build.sprite(GROUP_CUE, build.template(FRAME_LAYOUT, KEY_BAR), CUE_PANES[0], cue[CUE_PANES[0]], colours["key_bar"])
     build.sprite(GROUP_CUE, build.template(KEY_LAYOUT, CUE_KEY), CUE_PANES[1], cue[CUE_PANES[1]])
     build.text(GROUP_CUE, keys, CUE_PANES[2], cue[CUE_PANES[2]], CUE_ROOM, font["hint"])
-    _add_select_cue(build, screen, keys)
+    _add_color_cue(build, screen, keys)
     _add_dye_window(build, screen, words, layout)
     _add_owned_plate(build, screen, words, keys)
     return layout.to_bytes()
@@ -358,33 +360,13 @@ def _add_owned_plate(build: PaneBuilder, screen: Mapping, words: Pane, keys: Pan
                colour=tuple(owned["key_word"]))
 
 
-def select_key_pieces(screen: Mapping) -> list[tuple[int, ...]]:
-    """SELECT's key, which the game has no picture of: the START key's left end, a white column of it stretched, and its
-    right end, so it has the START key's frame (the word is a text over it). Each piece's rectangle on the screen."""
-    x, y, width, height = screen["select_cue"]["fg_select"]
-    ends = screen["select_cue"]["key_ends"]
-    return [(x, y, ends, height), (x + ends, y, width - 2 * ends, height), (x + width - ends, y, ends, height)]
-
-
-def _select_key_regions(screen: Mapping, key: Pane) -> list[tuple[float, float, float, float]]:
-    """The START key's region cut as select_key_pieces: its ends, and the column inside the left one."""
-    u, v, width, height = key.region
-    ends = screen["select_cue"]["key_ends"] / KEY_SHEET[0]
-    column = 1 / KEY_SHEET[0]
-    return [(u, v, ends, height), (u + ends - column, v, column, height), (u + width - ends, v, ends, height)]
-
-
-def _add_select_cue(build: PaneBuilder, screen: Mapping, keys: Pane) -> None:
-    """SELECT's cue beside START's, on the Armor list: a plate, the key and its word "Color" (the game's ItemBox)."""
-    cue, colours, font = screen["select_cue"], screen["colours"], screen["fonts"]
-    build.sprite(GROUP_CUE, build.template(FRAME_LAYOUT, KEY_BAR), SELECT_PANES[0], cue[SELECT_PANES[0]],
+def _add_color_cue(build: PaneBuilder, screen: Mapping, keys: Pane) -> None:
+    """L's cue under START's, on the Armor list: a plate, the game's L key and the word "Color" (the game's ItemBox)."""
+    cue, colours, font = screen["color_cue"], screen["colours"], screen["fonts"]
+    build.sprite(GROUP_CUE, build.template(FRAME_LAYOUT, KEY_BAR), COLOR_PANES[0], cue[COLOR_PANES[0]],
                  colours["key_bar"])
-    key = build.template(KEY_LAYOUT, CUE_KEY)
-    for name, rect, region in zip(SELECT_PANES[1:4], select_key_pieces(screen), _select_key_regions(screen, key)):
-        build.sprite(GROUP_CUE, key, name, rect, region=region)
-    build.text(GROUP_CUE, keys, SELECT_PANES[4], cue[SELECT_PANES[4]], CUE_ROOM, cue["key_font"], align=0,
-               colour=tuple(cue["key_word"]))
-    build.text(GROUP_CUE, keys, SELECT_PANES[5], cue[SELECT_PANES[5]], CUE_ROOM, font["hint"])
+    build.sprite(GROUP_CUE, build.template(FRAME_LAYOUT, COLOR_KEY), COLOR_PANES[1], cue[COLOR_PANES[1]])
+    build.text(GROUP_CUE, keys, COLOR_PANES[2], cue[COLOR_PANES[2]], CUE_ROOM, font["hint"])
 
 
 def _add_dye_window(build: PaneBuilder, screen: Mapping, words: Pane, layout: Layout) -> None:
@@ -416,8 +398,8 @@ def _add_dye_window(build: PaneBuilder, screen: Mapping, words: Pane, layout: La
                  point_rect(screen, scale["start"]))
     for name, piece in zip(("fg_dye_cur0", "fg_dye_cur1"), CURSOR_BUTTON):
         build.sprite(GROUP_DYE, build.template(FORGE_LAYOUT, piece), name, (targets["x"], targets["y"], 16, 20))
-    for name, rect in dye["keys"].items():
-        build.sprite(GROUP_DYE, build.template(*KEY_SPRITES[name.replace("_dye", "")]), name, rect)
+    for name, rect in dye["keys"].items():          # fg_dye_L, fg_dye_R: the game's L and R keys
+        build.sprite(GROUP_DYE, build.template(FRAME_LAYOUT, f"ui034_{name[-1]}"), name, rect)
 
 
 def chip_rects(screen: Mapping) -> list[tuple[int, int, int, int]]:
@@ -567,26 +549,25 @@ def _steps(steps, where: str, most: int) -> list[int]:
 
 
 # struct fg_dye in layered.h: the group, its priority and the chips a row; the title, Default's plate and word, the
-# scale, L and R, SELECT's cue (6), START's cue on the Armor list (3); the targets, their swatch; the chips; the scale's
-# point; the cursor; the steps; the messages and the key's word colour; the hashes
-DYE_SCREEN = struct.Struct(f"<I2H{4 * 15}H7H6H6H4h{2 * HOLD_STEPS}H2H2xI{len(dye_pane_names())}I")
-assert DYE_SCREEN.size == 200 + 4 * len(dye_pane_names())
+# scale, L and R, L's cue (3), START's cue on the Armor list (3); the targets, their swatch; the chips; the scale's
+# point; the cursor; the steps; the window's key bar's message; the hashes
+DYE_SCREEN = struct.Struct(f"<I2H{4 * 12}H7H6H6H4h{2 * HOLD_STEPS}H3H{len(dye_pane_names())}I")
+assert DYE_SCREEN.size == 172 + 4 * len(dye_pane_names())
 POINT_HELD_MAX = 0x7F        # struct dye_window's u8 count of the 60ths a direction is held: twice the frames
 
 
 def dye_screen_data(screen: Mapping) -> bytes:
     """The colour window's numbers and pane hashes, as struct fg_dye in layered.h (the curated `dye` and
-    `select_cue`)."""
+    `color_cue`)."""
     from core.equipment.layered.texts import message_id   # texts.py imports this module
-    dye, cue = screen["dye"], screen["select_cue"]
+    dye, cue = screen["dye"], screen["color_cue"]
     chips, scale = dye["chips"], dye["scale"]
     start_out = any(not 0 <= value <= limit for value, limit in zip(scale["start"], scale["range"]))
     if not 1 <= chips["columns"] <= CHIPS or start_out or max(scale["range"]) > 0xFF:
         raise ValueError("forge_screen.dye: 1 to 12 chips a row, the point's range under 256 and its start in it")
     keys = [dye["keys"][name] for name in ("fg_dye_L", "fg_dye_R")]
-    rects = [dye["title"], dye["default"], dye["default_text"], scale["rect"], *keys, cue[SELECT_PANES[0]],
-             *select_key_pieces(screen), cue[SELECT_PANES[4]], cue[SELECT_PANES[5]],
-             *(cue["start"][name] for name in CUE_PANES)]
+    rects = [dye["title"], dye["default"], dye["default_text"], scale["rect"], *keys,
+             *(cue[name] for name in COLOR_PANES), *(cue["start"][name] for name in CUE_PANES)]
     targets = dye["targets"]
     return DYE_SCREEN.pack(
         name_hash(GROUP_DYE), dye["priority"], chips["columns"], *(value for rect in rects for value in rect),
@@ -594,7 +575,7 @@ def dye_screen_data(screen: Mapping) -> bytes:
         chips["x"], chips["y"], *chips["pitch"], *chips["size"],
         *scale["range"], *scale["start"], *scale["cursor"], *dye["bracket"],
         *_steps(scale["steps"], "forge_screen.dye.scale.steps", POINT_HELD_MAX),
-        message_id("dye_keys"), message_id("select_key"), _colour(cue["key_word"]),
+        message_id("dye_keys"), 0, 0,
         *(name_hash(name) for name in dye_pane_names()))
 
 
@@ -633,7 +614,30 @@ def _owned_data(screen: Mapping) -> list[int]:
             message_id("owned_only"), message_id("zl_key")]
 
 
-def forge_screen_data(curated: Mapping | None = None) -> bytes:
+def sets_camera(screen: Mapping, single_screen: bool) -> tuple[int, int, int, int]:
+    """Layered Sets' preview rectangle (the curated `forge_screen.sets`): in the frame at the top screen's left, where
+    single-screen mode's arrangement puts it in that mode."""
+    return tuple(screen["sets"]["camera_single_screen" if single_screen else "camera"])
+
+
+def sets_camera_wide(screen: Mapping, single_screen: bool) -> tuple[tuple[int, int, int, int], float] | None:
+    """In single-screen mode, the preview's rectangle in the wide frame of its frame ui034_model_waku (the curated
+    `forge_screen.sets.camera_single_screen_wide` B458) and the aspect_side_way where that frame applies
+    whole (200 (w - 1), the width of its one wide point in single_screen.json's scene "layered sets"); None in a
+    two-screen build or without a wide point."""
+    if not single_screen:
+        return None
+    from core.interface.single_screen.layout.single_screen_frames import frame_settings
+    scene = next((s for s in frame_settings().scenes if s.name == SETS_SCENE), None)
+    frame = scene.frame(SETS_MODEL_FRAME) if scene is not None else None
+    if frame is None or not frame.wide:
+        return None
+    if len(frame.wide) != 1:
+        raise ValueError(f"single_screen.json, {SETS_SCENE}, {SETS_MODEL_FRAME}: one wide point (the camera's)")
+    return tuple(screen["sets"]["camera_single_screen_wide"]), 200.0 * (frame.wide[0][0] - 1.0)
+
+
+def forge_screen_data(curated: Mapping | None = None, single_screen: bool = False) -> bytes:
     """The screens' numbers and pane hashes, as struct forge_screen in layered.h: read from the curated `forge_screen`
     only."""
     screen = forge_settings(curated)
@@ -661,7 +665,9 @@ def forge_screen_data(curated: Mapping | None = None) -> bytes:
         screen["materials"]["cut"], screen["materials"]["price_widen"], *screen["camera_full"],
         *(value for state in ("list", "camera") for name in CUE_PANES for value in screen["cue"][state][name]),
         *_hold_steps(screen), _preview_frames(screen), *_owned_data(screen))
-    from core.equipment.layered.texts import message_id   # texts.py imports this module
+    from core.equipment.layered.texts import SETS_KEYS, message_id   # texts.py imports this module
     hashes = pane_hashes()
     return (head + struct.pack(f"<{len(hashes)}I", *hashes) + dye_screen_data(screen) + box_screen_data(screen)
-            + box_row_data(message_id("entry"), message_id("remove")))
+            + box_row_data(message_id("entry"), message_id("remove"))
+            + sets_data(message_id(SETS_KEYS[0]), sets_camera(screen, single_screen),
+                        sets_camera_wide(screen, single_screen)))

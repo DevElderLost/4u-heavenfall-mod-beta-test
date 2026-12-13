@@ -1,0 +1,1 @@
+"""Expeditions posted as quests."""

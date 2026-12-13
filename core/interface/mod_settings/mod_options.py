@@ -55,7 +55,7 @@ from core.game.data.paths import CURATED_DIR
 from core.game.executable.blocks import MOD_OPTIONS_DATA_SIZE, MOD_RAW_TABLE_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, load_layout
 from core.interface.mod_settings.mod_texts import message_indices
-from core.save.files import LAUNCHER_OFF_LAYERED, LAUNCHER_OFF_QOL
+from core.save.files import LAUNCHER_OFF_LAYERED, LAUNCHER_OFF_QOL, LAUNCHER_OFF_SCENE_SKIP
 
 SETTINGS_FILE = CURATED_DIR / "mod_settings.json"
 STUB, DATA, RAW_TABLE = "mod_options_stub", "mod_options_data", "mod_raw_table"
@@ -118,6 +118,21 @@ OPTION_IDS = {
     "cheat_instant_gather": 53, "cheat_send_all_box": 54,
     # Urgent Co-op Clear, the Gameplay group's (gameplay/urgent_coop/): an urgent quest joined counts as the poster's
     "urgent_coop": 55,
+    # The Ultimate Move, the Gameplay group's (gameplay/ultimate/; the full mod's only): L + R starts the weapon's move
+    "ultimate_move": 56,
+    # Caravan in the Hall, the Gameplay group's (gameplay/caravan_hall/): L / R at the Hall's rank cards shows the
+    # Caravan's quests; Seamless Co-op's row (60) takes it off the page and counts it On
+    "caravan_quests": 57,
+    # Scene Skip, the Quality of Life group's (gameplay/scene_skip/): A held speeds an event scene, START skips it
+    "scene_skip": 58,
+    # Eat and Drink Faster, the Cheats group's (cheats/eat_fast/): potions, drinks and meat as with Speed Eating; Faster
+    # Still drinks faster again
+    "cheat_eat_fast": 59,
+    # Seamless Co-op, the Gameplay group's (gameplay/seamless_coop/): the members of a session seen in every town place
+    "seamless_coop": 60,
+    # Map Always On, the Cheats group's (cheats/map_skills/): the minimap and the touch screen's map show the whole
+    # stage as with the Map item or the Outdoorsman skill
+    "cheat_map_always_on": 61,
 }
 # The rows of a feature the installer chooses, which mean nothing without it: the row, the feature's Settings field
 # (or property)
@@ -127,7 +142,9 @@ FEATURE_ROWS = {"layered_looks": "layered_equipment",  # Layered Gear's switch (
                 # the extra aspect ratio needs the aspect ratio's hooks (Settings.aspect_on: the installer's switch)
                 "cheat_aspect_18_9": "aspect_on",
                 # Autotarget, not where Heavenfall for Android's own lock-on follows (Settings.autotarget_row)
-                "autotarget": "autotarget_row"}
+                "autotarget": "autotarget_row",
+                # Scene Skip's hooks are the installer's switch (Settings.scene_skip): a build without it has none
+                "scene_skip": "scene_skip"}
 CHEATS_ALLOWED = "cheats_allowed"   # the gate's variable (mod_options.c struct cheats_allowed)
 LAUNCHER_OPTIONS = "launcher_options"   # the launcher's options read (launcher_options.h struct launcher_options)
 MAILBOX = "mod_mailbox"   # Mod Settings in the app: the game's and the app's mailbox (mod_mailbox.h struct mod_mailbox)
@@ -135,7 +152,8 @@ HUD_VIEW = "hud_view"     # what the app shows of the top screen, for HUD Layout
 HUD_REQUEST = "hud_request"   # the app's HUD editor's requests to HUD Layout's minimap (mod_mailbox.h)
 # The rows of a feature the launcher's options can turn off in an Android build: off, the row is not on the page, as in
 # a build without the feature (mod_settings.c entry_shown): the row -> its LAUNCHER_OFF_* (save/files.py)
-LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED}
+LAUNCHER_ROWS = {"layered_looks": LAUNCHER_OFF_LAYERED,
+                 "scene_skip": LAUNCHER_OFF_SCENE_SKIP}
 # The Radial Menu's row (a screen's row of mod_settings.json, by its name): the wheel is built with the quality-of-life
 # module, so the launcher's LAUNCHER_OFF_QOL takes it off with the module's options (patch_mod_options' `module`)
 WHEEL_ROW = "radial_menu"
@@ -172,6 +190,7 @@ ZONE_SPARE_BYTE = 36
 WIDE_HALVES = (2 * ZONE_SPARE_BYTE, 2 * ZONE_SPARE_BYTE + 1)    # the wide options' second halves, in OPTION_IDS order
 MAX_WIDE_VALUES = 0xFE          # a wide option's place + 1 fits a byte
 NO_WIDE = 0xFF                  # struct wide_option's id where no option takes the half
+NO_HIDE = 0xFF                  # struct mod_options_data's hide_by: no row is hidden by an option
 WIDE_SIZE = 2 * (len(WIDE_HALVES) + len(CARD_WIDE_HALVES))  # struct wide_option: the option's number, its half
 PAYLOAD_WORDS = 2               # what a value writes or hands to a hook
 VALUE_POOL = 256                # the values of all the options together (mod_options.c MOD_POOL); the first is none
@@ -271,12 +290,16 @@ def wide_options(path: Path = SETTINGS_FILE) -> dict[str, int]:
 
 
 def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
-    """The curated options: {"key", "name", "help", "title", "values": [{"name", "setting", "payload": [u32, u32]}]},
-    and "default" for an option of the page only, in the order of the file (the title is the name, for a row without
-    one of its own). Refuses an option the code has no number for, a repeated one, a list of values that is empty or
-    longer than MAX_WIDE_VALUES, more options longer than MAX_VALUES than the zone's spare byte has halves for
+    """The curated options: {"key", "name", "help", "title", "values": [{"name", "label", "setting",
+    "payload": [u32, u32]}]},
+    and "default" for an option of the page only, "edition" for one of an edition's switch only, in the order of the
+    file (the title is the name, for a row without one of its own). Refuses an option the code has no number for, a
+    repeated one, a list of values that is empty or longer than MAX_WIDE_VALUES, more options longer than MAX_VALUES
+    than the zone's spare byte has halves for
     (WIDE_HALVES), more values in all than the pool holds, a value with more than PAYLOAD_WORDS numbers or both kinds
-    of them, a default that is not one of its values' settings, and a text that is no menu text."""
+    of them, a default that is not one of its values' settings, and a text that is no menu text. A value's `name` is its
+    identity (the key of its saved place in `released/ids.json`); its `label` (the `name` unless the file gives one) is
+    the menu text shown for it, so a value can be worded anew without renaming the place a save keeps."""
     raw = json.loads(Path(path).read_text(encoding="utf-8")).get("options")
     entries = raw.get("value") if isinstance(raw, dict) else None
     if not isinstance(entries, list):
@@ -291,14 +314,24 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
         if not isinstance(values, list) or not 1 <= len(values) <= MAX_WIDE_VALUES:
             raise ModOptionsError(f"mod_settings.json: {key} must have 1 to {MAX_WIDE_VALUES} values")
         title = entry.get("title", entry.get("name"))
-        for text in (entry.get("name"), entry.get("help"), title, *(value.get("name") for value in values)):
+        labels = (value.get("label", value.get("name")) for value in values)
+        for text in (entry.get("name"), entry.get("help"), title, *labels):
             if text not in known:
                 raise ModOptionsError(f"mod_settings.json: {key}: no menu text {text!r}")
         if is_bit_option(OPTION_IDS[key]) and len(values) != 2:
             raise ModOptionsError(f"mod_settings.json: {key} keeps one bit of the zone: it has exactly two values")
         option = {"key": key, "name": entry["name"], "help": entry["help"], "title": title,
-                  "values": [{"name": value["name"], "setting": value["setting"], "payload": _payload(key, value)}
+                  "values": [{"name": value["name"], "label": value.get("label", value["name"]),
+                              "setting": value["setting"], "payload": _payload(key, value)}
                              for value in values]}
+        if entry.get("hidden_by"):
+            if entry["hidden_by"] not in OPTION_IDS:
+                raise ModOptionsError(f"mod_settings.json: {key}: hidden_by names no option")
+            option["hidden_by"] = entry["hidden_by"]
+        if entry.get("hidden_on"):
+            if not entry.get("hidden_by") or [value["setting"] for value in values] != [False, True]:
+                raise ModOptionsError(f"mod_settings.json: {key}: hidden_on needs hidden_by and the values Off, On")
+            option["hidden_on"] = True
         if entry.get("cheat"):
             if "default" not in entry:
                 raise ModOptionsError(f"mod_settings.json: {key} is a cheat: it needs a default of its own")
@@ -309,6 +342,8 @@ def load_options(path: Path = SETTINGS_FILE) -> list[dict]:
             if is_bit_option(OPTION_IDS[key]) and not _same(values[0]["setting"], entry["default"]):
                 raise ModOptionsError(f"mod_settings.json: {key}: a bit option is Off (its first value) until chosen")
             option["default"] = entry["default"]
+        if "edition" in entry:
+            option["edition"] = entry["edition"]
         options.append(option)
     if 1 + sum(len(option["values"]) for option in options) > VALUE_POOL:
         raise ModOptionsError(f"mod_settings.json: the options have more values than the pool holds ({VALUE_POOL - 1})")
@@ -355,8 +390,12 @@ def _same(a: Any, b: Any) -> bool:
 
 def page_only_options(path: Path = SETTINGS_FILE) -> list[str]:
     """The options of the START menu's page only: a `default` of their own in the curated file, no Settings field and
-    no installer choice; every edition's mod has them, but for the cheats (`cheat_options`)."""
-    return [option["key"] for option in load_options(path) if "default" in option and not option.get("cheat")]
+    no installer choice; every edition's mod has them, but for the cheats (`cheat_options`) and those of an edition's
+    switch (`edition`: edition.json's, the Ultimate Move's ultimate_moves) in an edition without it."""
+    from core.app.edition import edition
+    current = edition()
+    return [option["key"] for option in load_options(path) if "default" in option and not option.get("cheat")
+            and ("edition" not in option or getattr(current, option["edition"]))]
 
 
 def cheat_options(path: Path = SETTINGS_FILE) -> list[str]:
@@ -453,8 +492,17 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
     zone, card, known = load_zone(path), load_card_zone(path), message_indices()
     if card["size"] != CARD_BYTES:
         raise ModOptionsError(f"mod_settings.json: card_zone holds {CARD_BYTES} bytes (mod_options.c CARD_BYTES)")
-    data = struct.pack("<I4s4H", zone["offset"], zone["magic"], zone["version"], known["aspect_row"],
-                       known["aspect_marked"], 0)
+    hiders = {OPTION_IDS[option["hidden_by"]] for option in load_options(path)
+              if option.get("hidden_by") and option["key"] in available and option["hidden_by"] in available}
+    if len(hiders) > 1:
+        raise ModOptionsError(f"mod_settings.json: the rows hidden by options name {len(hiders)} options: one only")
+    # the row that reads On while its hider is On (the START row while Seamless Co-op is On; its choice stays saved)
+    on = [OPTION_IDS[option["key"]] for option in load_options(path)
+          if option.get("hidden_on") and option["key"] in available and option["hidden_by"] in available]
+    if len(on) > 1:
+        raise ModOptionsError(f"mod_settings.json: {len(on)} rows read On while hidden: one only")
+    data = struct.pack("<I4s3H2B", zone["offset"], zone["magic"], zone["version"], known["aspect_row"],
+                       known["aspect_marked"], next(iter(hiders), NO_HIDE), next(iter(on), NO_HIDE))
     by_id = {OPTION_IDS[option["key"]]: option for option in load_options(path) if option["key"] in available}
     names, payload = [0], [0] * PAYLOAD_WORDS
     for number in range(MAX_OPTIONS):
@@ -465,7 +513,7 @@ def options_data(settings: Any, available: set[str] | frozenset[str] | list[str]
             continue
         values = option["values"]
         data += struct.pack("<4B", len(values), default_value(option, settings), len(names), half)
-        names += [known[value["name"]] for value in values]
+        names += [known[value["label"]] for value in values]
         payload += [word for value in values for word in value["payload"]]
     names += [0] * (VALUE_POOL - len(names))
     payload += [0] * (PAYLOAD_WORDS * VALUE_POOL - len(payload))
@@ -565,6 +613,18 @@ def supports_option(code: bytes, key: str) -> bool:
     if key == "urgent_coop":
         from core.gameplay.urgent_coop.urgent_coop import supports_urgent_coop
         return supports_urgent_coop(code)
+    if key == "seamless_coop":
+        from core.gameplay.seamless_coop.seamless_coop import supports_seamless_coop
+        return supports_seamless_coop(code)
+    if key == "caravan_quests":
+        from core.gameplay.caravan_hall.caravan_hall import supports_caravan_hall
+        return supports_caravan_hall(code)
+    if key == "ultimate_move":         # the full mod's only (its row's `edition`): Heavenfall Beta carries no
+        from core.gameplay.ultimate.ultimate import supports_ultimate     # gameplay/ultimate/
+        return supports_ultimate(code)
+    if key == "scene_skip":
+        from core.gameplay.scene_skip.scene_skip import supports_scene_skip
+        return supports_scene_skip(code)
     checks = {"touchless_target": supports_target_switch, "hold_a": supports_hold_a, "fast_text": supports_fast_text,
               "fast_gathering": supports_fast_gathering, "system_keyboard": supports_system_keyboard,
               "skip_death_camera": supports_death_camera_skip, "modern_camera": supports_modern_camera,
@@ -581,6 +641,7 @@ def _cheat_supports() -> dict[str, Any]:
     from core.cheats.damage_multipliers.damage_multipliers import (
         CHEATS as DAMAGE_MULTIPLIERS, supports_damage_multipliers,
     )
+    from core.cheats.eat_fast.eat_fast import CHEATS as EAT_FAST, supports_eat_fast
     from core.cheats.guard_point.guard_point import CHEATS as GUARD_POINT, supports_guard_point
     from core.cheats.instant_gather.instant_gather import CHEATS as INSTANT_GATHER, supports_instant_gather
     from core.cheats.map_skills.map_skills import CHEATS as MAP_SKILLS, supports_map_skills
@@ -596,6 +657,7 @@ def _cheat_supports() -> dict[str, Any]:
             **dict.fromkeys(QUEST_ROTATION, supports_quest_rotation),
             **dict.fromkeys(SMITHY_SKIP, supports_smithy_skip),
             **dict.fromkeys(INSTANT_GATHER, supports_instant_gather),
+            **dict.fromkeys(EAT_FAST, supports_eat_fast),
             **dict.fromkeys(SEND_ALL_BOX, lambda code: supports_send_all_box(code)),
             ASPECT_ROW: lambda code: supports_aspect_ratio(code, menu=False)}
 
@@ -649,14 +711,16 @@ def page_gates(available: Collection[str], wheel: bool = False, cheats_gate: boo
 def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: Layout | None = None,
                       aspect: bool = False, wheel: bool = False, cheats_gate: bool = False,
                       launcher: bool = False, module: Collection[str] = (),
-                      hud: Collection[str] = (), built_in: Collection[str] = ()) -> bytes:
+                      hud: Collection[str] = (), built_in: Collection[str] = (),
+                      ultimate_sounds: bool = False) -> bytes:
     """`code` (the update's executable) with the START menu's page for `available` options, each frame's read of them,
     and the hooks of those that need one. The Settings field of an option is its installed default. `built_in`
     (built_in_options): options the edition builds in with no row, whose hooks go straight to their blocks. `aspect`:
     the aspect ratio's switch is on, so its row is in the page; `wheel`: the mod has the item wheel, so its Radial Menu
     row is (interface/radial_menu/radial_menu.py patches the wheel and its screens' data); `hud`: the elements of
     HUD Layout's list (interface/hud_elements/hud_elements.py patch_hud_elements, after this one, gives them their
-    data and hooks). With the box's option a
+    data and hooks). `ultimate_sounds` (the full mod's): the run carries the Ultimate Move's two sounds into the
+    hunter's sound file (gameplay/ultimate/sounds.py), so the move plays them. With the box's option a
     run also gives every town area Change Appearance's layout (box_appearance.py: the lobby's ARC and, after the
     single-screen mode's patches, the stage lists).
     `cheats_gate` (a 3DS title): the Cheats group's rows of `available` and
@@ -722,6 +786,12 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if "urgent_coop" in available:
         from core.gameplay.urgent_coop.urgent_coop import patch_urgent_coop
         out = bytearray(patch_urgent_coop(bytes(out), layout))
+    if "seamless_coop" in available:
+        from core.gameplay.seamless_coop.seamless_coop import patch_seamless_coop
+        out = bytearray(patch_seamless_coop(bytes(out), layout, OPTION_IDS["seamless_coop"]))
+    if "ultimate_move" in available:
+        from core.gameplay.ultimate.ultimate import patch_ultimate
+        out = bytearray(patch_ultimate(bytes(out), OPTION_IDS["ultimate_move"], layout, sounds=ultimate_sounds))
     from core.gameplay.fast_gathering.fast_gathering import patch_fast_gathering
     from core.gameplay.hold_a.hold_a import patch_hold_a
     from core.interface.fast_text.fast_text import patch_fast_text
@@ -740,6 +810,9 @@ def patch_mod_options(code: bytes, settings: Any, available: list[str], layout: 
     if "trap_remove" in available or "trap_remove" in built_in:     # a cheat row, or built in with no gate
         from core.gameplay.trap_remove.trap_remove import patch_trap_remove
         out = bytearray(patch_trap_remove(bytes(out), layout, gated="trap_remove" in available))
+    if "scene_skip" in available:   # the installer's switch and a row of the page: none of its bytes without them
+        from core.gameplay.scene_skip.scene_skip import patch_scene_skip
+        out = bytearray(patch_scene_skip(bytes(out), OPTION_IDS["scene_skip"], layout, launcher=launcher))
     if "solo_hp" in available:      # a row of the page, no cheat: not behind Enable cheats or the launcher's flag
         from core.gameplay.difficulty.solo_hp import patch_solo_hp
         out = bytearray(patch_solo_hp(bytes(out), {"solo_hp": OPTION_IDS["solo_hp"]}, layout))
@@ -754,6 +827,7 @@ def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> b
     before this): its two calls are the ones Hold A's hooks take, which its stubs then call."""
     from core.cheats.action_cancel.action_cancel import FLEX_OPTION, NO_OPTION, WHETSTONE_OPTION, patch_action_cancel
     from core.cheats.damage_multipliers.damage_multipliers import patch_damage_multipliers
+    from core.cheats.eat_fast.eat_fast import patch_eat_fast
     from core.cheats.guard_point.guard_point import patch_guard_point
     from core.cheats.instant_gather.instant_gather import patch_instant_gather
     from core.cheats.map_skills.map_skills import patch_map_skills
@@ -768,6 +842,7 @@ def patch_cheats_options(code: bytes, available: list[str], layout: Layout) -> b
     out = patch_quest_rotation(patch_spirit_gauge(out, chosen, layout), chosen, layout)
     out = patch_smithy_skip(out, chosen, layout)
     out = patch_send_all_box(patch_instant_gather(out, chosen, layout), chosen, layout)
+    out = patch_eat_fast(out, chosen, layout)
     if FLEX_OPTION in chosen or WHETSTONE_OPTION in chosen:
         out = patch_action_cancel(out, layout, (chosen.get(FLEX_OPTION, NO_OPTION),
                                                 chosen.get(WHETSTONE_OPTION, NO_OPTION)))

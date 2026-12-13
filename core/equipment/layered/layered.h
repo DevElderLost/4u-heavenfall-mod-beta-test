@@ -51,10 +51,17 @@ extern u8 lobby_hunter_loader[];
 #define OBJ_PREVIEW 0xB964
 #define OBJ_FRAME 0x104E8        /* the preview's frame widget */
 #define OBJ_MENU 0x98CC          /* the facility menu to show: menu, row, bright lines */
+#define MENU_GROUPS 0x98D0       /* its three groups, bound by facility_menu_open */
 #define OBJ_SHOWN 0x9A7C         /* the menu drawn; another value redraws it */
 #define HUNTER_STATUS 0xE30      /* hunter -> its status: +0x30 kind, +0x33 player index, records below */
 #define ST_ARMOR 0x70            /* 5 armor records: body, arms, waist, legs, head */
 #define ST_WEAPON 0x1C0
+/* What the hunter was asked to put on (FUN_00b0ab90, FUN_00b0af84) and the lobby's loader has not taken yet: it moves
+   it to ST_ARMOR and ST_WEAPON next frame, or once the hunter's last load has ended (FUN_0065fca8) */
+#define ST_ASKED_ARMOR 0x118     /* the five armor records, then the talisman's, as at ST_ARMOR */
+#define ST_ASKED_BITS 0x230      /* u16: those still to be taken, a bit each */
+#define ST_ASKED_WEAPON 0x1DC
+#define ST_WEAPON_IS_ASKED 0x234 /* u16: not 0 while the weapon's is still to be taken */
 #define RECORD 0x1C
 #define WEAPON_TYPE 7            /* equipment type of the first weapon class */
 #define CLASSES 14
@@ -99,7 +106,8 @@ struct layered_state {           /* the contract with the render hook */
 enum { ENTRY, CLASSES_MENU, CATS, FORGE, RELICS, REMOVE };   /* layered_ui.level (REMOVE: the item box's Remove
                                                                 Layered Gear list, layered_selector.c) */
 enum { M_ARMOR, M_WEAPON, M_FELYNE };         /* layered_ui.mode, on FORGE */
-enum { F_LIST, F_PROMPT, F_SCENE_START, F_SCENE, F_CAMERA, F_EQUIP, F_DYE };   /* layered_ui.sub, on FORGE */
+enum { F_LIST, F_PROMPT, F_SCENE_START, F_SCENE, F_CAMERA, F_EQUIP, F_DYE, F_SEARCH };   /* layered_ui.sub, on FORGE
+                                                                                         (F_SEARCH: the keyboard) */
 enum { FOCUS_ROW, FOCUS_GAME, FOCUS_RANK, FOCUS_OWNED };   /* layered_ui.focus: the list, a filter, or the owned plate */
 enum { RANK_LOW, RANK_HIGH, RANK_G, RANK_ALL, RANK_VALUES };   /* layered_ui.rank */
 #define RANKS 3
@@ -194,6 +202,8 @@ extern struct layered_state layered_state;
 extern struct ui layered_ui;
 extern struct preview layered_preview;
 extern u32 screens_open;         /* non-zero while a forge-style screen is on: single_screen.py HELP_FLAGS */
+extern u32 sets_open;            /* non-zero while Layered Sets' or Combined Sets' list is up: single_screen.py
+                                    HELP_WHEN_FLAGS (B452) */
 
 /* ----- the looks the other players wear (layered_online.c) ------ */
 
@@ -341,8 +351,8 @@ struct fg_rect { u16 x, y, w, h; };
 #define DH_POINT 35
 #define DH_CURSOR 36             /* 2 halves */
 #define DH_KEYS 38               /* L, R */
-#define DH_SELECT 40             /* SELECT's cue: the plate, the key's left end, middle and right end, its word, "Color" */
-#define DYE_HASHES 46
+#define DH_COLOR 40              /* L's cue on the Armor list: the plate, the game's L key, "Color" */
+#define DYE_HASHES 43
 #define DYE_TARGETS 6            /* the whole set and the armor row's five pieces */
 #define DYE_CHIPS 12             /* the pigment's palette (FUN_00c0e3c8) */
 #define HOLD_STEPS 4             /* menu_layout.py HOLD_STEPS */
@@ -350,15 +360,14 @@ struct fg_dye {                  /* the colour window's numbers (menu_layout.py,
     u32 group;                   /* ui401_fg_dye's hash */
     u16 priority, columns;       /* its priority; the chips of a row */
     struct fg_rect title, deflt, deflt_text, scale, keys[2];
-    struct fg_rect cue[6];       /* SELECT's cue on the Armor list, as DH_SELECT (the key's three pieces never drawn) */
-    struct fg_rect start_cue[3]; /* START's cue on the Armor list (above SELECT's): the plate, the key, the word */
+    struct fg_rect cue[3];       /* L's cue on the Armor list, as DH_COLOR */
+    struct fg_rect start_cue[3]; /* START's cue on the Armor list (above L's): the plate, the key, the word */
     u16 target_x, target_y, target_pitch, swatch_dx, swatch_dy, swatch_w, swatch_h;
     u16 chip_x, chip_y, chip_dx, chip_dy, chip_w, chip_h;
     u16 range_x, range_y, start_x, start_y, cursor_w, cursor_h;   /* the scale's point: 0..range, where it starts */
     short bracket[4];            /* the cursor around a cell: dx, dy, dw, dh, in two halves */
     u16 steps[HOLD_STEPS][2];    /* a direction held on the scale: from [0] frames on, [1] units a step */
-    u16 msg_keys, msg_select;    /* E_makeshop: the window's key bar, the word on SELECT's key */
-    u32 key_word;                /* the colour of that word */
+    u16 msg_keys, pad[2];        /* E_makeshop: the window's key bar */
     u32 hashes[DYE_HASHES];
 };
 enum { C_MODEL, C_CHOSEN, C_FILTER, C_GREY, C_BOUGHT, C_NOT_BOUGHT, C_KEY_BAR, C_MARK, C_PLATE, C_DISABLED_PLATE,
@@ -394,6 +403,27 @@ _Static_assert(sizeof(struct fg_box_row) == 204, "box_row.py BOX_ROW");
 /* Remove Layered Gear's messages, from msg_remove (texts.py REMOVE_KEYS): the row, its help, the help of the list's
    Felynes, Weapons and Armor, the help once A took looks off, and once it found none worn. */
 enum { REMOVE_ROW, REMOVE_HELP, REMOVE_HELP_FELYNES, REMOVE_HELP_WEAPONS, REMOVE_HELP_ARMOR, REMOVE_DONE, REMOVE_NONE };
+struct fg_sets {                 /* the item box's sets (box_row.py SETS_COLUMN, sets_data; layered_sets.c) */
+    u32 column;                  /* line 5's choices (ui406_subwaku00) */
+    u32 frame[2][3];             /* its frame's two sides and middle: the game's (four rows), ours (three) */
+    u32 last_row[3];             /* its fourth row: the plate pair, the text */
+    u32 texts[3];                /* rows 0-2's texts */
+    int camera[4];               /* the preview's rectangle: left, top, right, bottom (single-screen mode's in that
+                                    mode's build) */
+    u32 pieces, titles;          /* the list's pieces panel (ui031): the group of its rows, the group of its titles */
+    u32 piece_texts[7];          /* its rows' names: weapon, head, body, arms, waist, legs, talisman */
+    u32 title;                   /* its title */
+    u32 preview_frame;           /* the preview's frame (ui034_model_waku: FUN_002727c8 shows it) */
+    u16 msg_first;               /* E_makeshop: the first of texts.py SETS_KEYS */
+    u16 pad;
+    u32 title_bar[3];            /* the pieces panel's title bar under `title` (ui031_title_shita's sprites), */
+    u32 name_tab[5];             /* the set's name tab over it (ui031_set_title's sprites) and its text: the tab */
+    u32 name_text;               /* gives way to the list's type while ours is up (the name is on the list's plate) */
+    u32 title_width;             /* `title`'s box width then (layout units: across the bar), the float's word */
+    int camera_wide[4];          /* the preview's rectangle on a picture as wide as single-screen mode's wide frames */
+    float wide_way;              /* the aspect_side_way where they apply whole (single_screen.json frames' wide_width:
+                                    200 (w - 1)); 0: the one rectangle (two screens; layered_sets.c sets_camera_now) */
+};
 struct forge_screen {
     u32 groups[6];               /* left, right, rows, keys, cursor, START's cue: the names' hashes */
     u8 priority[6], pad0[2];
@@ -420,12 +450,14 @@ struct forge_screen {
     struct fg_dye dye;
     struct fg_box box;
     struct fg_box_row box_row;
+    struct fg_sets sets;
 };
 _Static_assert(sizeof(struct fg_mode) == 16, "menu_layout.py ROWS_RECORD");
-_Static_assert(sizeof(struct fg_dye) == 200 + 4 * DYE_HASHES, "menu_layout.py DYE_SCREEN");
+_Static_assert(sizeof(struct fg_dye) == 172 + 4 * DYE_HASHES, "menu_layout.py DYE_SCREEN");
 _Static_assert(sizeof(struct fg_box) == 96, "menu_layout.py BOX_SCREEN");
+_Static_assert(sizeof(struct fg_sets) == 176, "box_row.py SETS");
 _Static_assert(sizeof(struct forge_screen) == 372 + 56 + 4 * FORGE_HASHES + sizeof(struct fg_dye) + sizeof(struct fg_box)
-               + sizeof(struct fg_box_row), "menu_layout.py FORGE_SCREEN");
+               + sizeof(struct fg_box_row) + sizeof(struct fg_sets), "menu_layout.py FORGE_SCREEN");
 
 struct data {                    /* the block layered_data (layered_equipment.py, HEADER) */
     u32 magic;
@@ -485,14 +517,40 @@ struct rules {
     u16 msg_relics, msg_help_relics;     /* E_makeshop: the entry's Relics line, its help */
     u16 msg_none[3], pad2;               /* E_makeshop: the help line of a screen refused at the item box, by mode
                                             (M_ARMOR, M_WEAPON, M_FELYNE; layered_rules.py NONE_KEYS) */
+    u32 search;                          /* the search index: struct search_index (search_index.py) */
 };
+/* The search index (search_index.py): a list per screen kind, armor, the 14 classes, the Felyne rows. */
+#define SEARCH_LISTS (2 + CLASSES)
+#define SEARCH_LIST_FELYNE (1 + CLASSES)
+#define SEARCH_ROWS 1536         /* the most rows of a list (layered_forge.c's arrays; search_index.py SEARCH_ROWS) */
+#define SEARCH_TERMS 8192        /* the most terms of the index (its answers' cache; search_index.py SEARCH_TERMS) */
+#define TERM_SHIFT 14            /* a term: its kind in the top bits, */
+#define TERM_NUMBER 0x3FFF       /* its number below */
+#define WEAPON_SHIFT 10          /* a weapon term's number: its class (STATE_WEAPONS) above, its id below */
+enum { TERM_ITEM, TERM_WEAPON, TERM_MONSTER };   /* itemName, a class' weapon names, emName */
+#define TERMS_END 0xFFFF         /* a row's terms end */
+struct search_list { u16 rows, pad; u32 row_at; };
+struct search_index {
+    u32 magic;
+    u8 typos[32 + 1];            /* the typos a word of each folded length may have (curated) */
+    u8 hold;                     /* SELECT held this long (frames at 30 a second) clears the search (curated) */
+    u16 rows, terms;             /* layered_search.h SEARCH_ROWS, SEARCH_TERMS, as the build checked the index */
+    u16 count;                   /* the index's terms */
+    u32 term_at, pool_at;        /* the terms (u16 each), the rows' lists of term indices */
+    u16 msg_line, msg_none;      /* E_makeshop: the key bar of a search (its query in the string slot), the notice of
+                                    one that found nothing */
+    u8 shown, pad[3];            /* the query's characters the key bar shows (curated) */
+    struct search_list lists[SEARCH_LISTS];
+};
+_Static_assert(sizeof(struct search_list) == 8 && sizeof(struct search_index) == 60 + 8 * SEARCH_LISTS,
+               "search_index.py HEADER, LIST");
 #define ORDER_EVERY 0x8000
 #define ORDER_RELIC 0x4000       /* a relic: on the Relics screens (layered_ui.relics) and no other */
 #define ORDER_POSITION 0x3FFF
 _Static_assert(__builtin_offsetof(struct rules, zone_at) == 332, "layered_rules.py HEADER");
 _Static_assert(__builtin_offsetof(struct rules, messages) == 372, "layered_rules.py HEADER");
 _Static_assert(__builtin_offsetof(struct rules, unlock) == 396 && __builtin_offsetof(struct rules, armor_bits) == 600
-               && sizeof(struct rules) == 624, "layered_rules.py HEADER");
+               && sizeof(struct rules) == 628, "layered_rules.py HEADER");
 _Static_assert(sizeof(struct recipe) == 16 && sizeof(struct felyne_row) == 8, "records");
 extern const u8 layered_rules[] __attribute__((aligned(4)));
 #define R ((const struct rules *)layered_rules)
@@ -508,6 +566,7 @@ extern const u8 layered_rules[] __attribute__((aligned(4)));
 #define MENU_CHOICES 0xB         /* the choices of the line opened, */
 #define MENU_FRAME 0x1D54        /* the frame object FUN_00589bf0 sets up (+0: bit HELP_SHOWN, the help line drawn), */
 #define NO_LINE 0xFF
+#define SETS_LINE 5              /* the game's Equipment Sets line (layered_sets.c) */
 #define APPEARANCE_LINE 6        /* the game's Change Appearance line and its choices: */
 #define REMOVE_CHOICE 5          /* the game's five, then ours, Remove Layered Gear (layered_box.c), */
 #define APPEARANCE_CHOICES 6     /* six in all */
@@ -515,10 +574,45 @@ extern const u8 layered_rules[] __attribute__((aligned(4)));
 /* The line of this menu, or 0: set by its opener, and still the last of its lines. */
 RESIDENT const struct fg_box_line *box_line_of(const u8 *menu);
 RESIDENT u32 layered_box_is_line(const u8 *menu, u32 line);
+/* Line 5's column (Equipment Sets) as Layered Sets and Combined Sets want it: after the game's commands of the box menu,
+   `shown` when the column was shown, `cursor` when its cursor moved (layered_sets.c) */
+void sets_column_commands(u8 *menu, u32 shown, u32 cursor);
+/* Line 5's word while it opens the type column ("Sets": its first type is the game's Equipment Sets), else 0 (the
+   game's word stays; layered_sets.c) */
+u32 sets_line_message(void);
+
+/* ----- Layered Sets and Combined Sets: layered_sets_box.c (resident) <-> layered_sets.c (town) -------------------------- */
+
+struct sets_ui {                 /* the variable layered_sets_ui */
+    u8 column, type, list, pick; /* the box's line 5 column, the type picked, whose records the list reads, a Combined
+                                    Set's register step (layered_sets.c COL_*, T_*, L_*, P_*) */
+    u8 slot, equipment;          /* the Combined Set being registered: its slot, the equipment set picked */
+    u8 second;                   /* Unregister: the slot the second question is about */
+    u8 panel;                    /* a Combined list's top-left panels (layered_sets.c PANEL_*) */
+    u8 preview;                  /* the preview: layered_sets.c PV_* bits */
+    u8 notice;                   /* a word for the list's next help line: layered_sets.c SM_* + 1, 0 none */
+    u8 naming;                   /* a Combined Set just registered: its name's keyboard (layered_sets.c NAMING_*) */
+    u8 rows_hidden;              /* the pieces panel's rows a Layered list hid (a bit per row), shown again after it */
+    u32 menu;                    /* the box menu of the list up */
+    u32 cleared[2];              /* equipment sets the game cleared while no sets were at hand (a bit per set) */
+    u16 count_text[3];           /* the second question's count (40 at most), the string slot's text (it keeps the
+                                    address) */
+    u8 cursor_was, pad;          /* a Combined list's set at the cursor at the last draw (0xFF: none yet) */
+    u32 title_was;               /* the pieces panel title's box width before ours, the float's word, 0 none
+                                    (layered_sets.c title_set) */
+};
+_Static_assert(sizeof(struct sets_ui) == 36, "layered_sets_ui size (game/executable/blocks.py)");
+extern struct sets_ui layered_sets_ui;
 
 /* ----- layered_selector.c <-> layered_forge.c (the town block) ------------------------------------------------------ */
 
-/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), so the getters run with the looks of now. */
+/* The weapon of a lobby hunter's status: the one it was just asked to put on, else the one it wears. */
+static inline const u8 *weapon_on(const u8 *status)
+{
+    return status + (*(const u16 *)(status + ST_WEAPON_IS_ASKED) ? ST_ASKED_WEAPON : ST_WEAPON);
+}
+/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), the ones the game has just asked it to put on
+   included, so the getters run with the looks of now. `weapon`: this one instead of its own, or 0. */
 RESIDENT void hunter_reload(u32 hunter, const u8 *weapon);
 /* a / b for the small numbers here: the ARM11 has no divide instruction and no library is linked. */
 RESIDENT u32 small_divide(u32 a, u32 b);
@@ -531,6 +625,9 @@ void forge_update(u32 obj);
 /* The level to go back to has just been shown again (layered_selector.c): the screen is closed. */
 void forge_back_to_menu(u32 obj);
 void forge_shut(u32 obj);
+void forge_preview_on(u32 obj, const int *rectangle);
+void forge_preview_off(u32 obj);
+void forge_preview_controls(u32 obj, u32 touch);   /* touch: the board's touch buttons count too */
 u32 help_message(void);
 
 static inline void play(u32 sound)

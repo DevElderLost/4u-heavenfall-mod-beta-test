@@ -1,13 +1,13 @@
 {
   "description": "Which product this checkout builds (core/app/edition.py): Heavenfall Beta, the single-screen module of Heavenfall. Its names in the program and the Windows build, its pages and platforms, whether MH XX is optional, the id reserved for an application of its own on MH4G (mh4g_own_title; the game plays on MH4U's and MH4G's own saves), the developer tools' language, the preferences folder, the mod folder's marker, the GitHub repository its releases are published in, the name of its updater, and the names it used before (none).",
   "name": "Heavenfall Beta",
-  "window_title": "Heavenfall Beta: Monster Hunter 4 Ultimate on one screen",
+  "window_title": "Heavenfall Beta Installer: Monster Hunter 4 Ultimate on one screen",
   "app_name": "HeavenfallBeta",
   "cli_name": "heavenfall-beta-cli",
-  "zip_name": "HeavenfallBeta-windows.zip",
+  "zip_name": "HeavenfallBeta-Installer-windows.zip",
   "app_user_model_id": "HeavenfallBeta.MH4U.GUI",
   "pages": ["install", "options"],
-  "platforms": ["emulator"],
+  "platforms": ["emulator", "pc_port"],
   "tools_language": "en",
   "user_folder": ".heavenfall_beta",
   "marker": "heavenfall_beta_mod.json",
@@ -33,12 +33,16 @@
     "patch_usa_xx": "HeavenfallBeta-3ds-USA-XX.hfpatch"
   },
   "android_release": {
+    "patch_eur": "HeavenfallBeta-android-EUR.hfpatch",
     "patch_usa": "HeavenfallBeta-android-USA.hfpatch",
+    "patch_eur_xx": "HeavenfallBeta-android-EUR-XX.hfpatch",
     "patch_usa_xx": "HeavenfallBeta-android-USA-XX.hfpatch",
     "release_file": "HeavenfallBeta-android-release.json",
     "game_title": "0004000000126300",
     "update_title": "0004000E00126300",
+    "eur_game_title": "0004000000126100",
+    "eur_update_title": "0004000E00126100",
     "public": true,
-    "variants": ["HUD90", "HUD80", "HUD70", "HUD60", "TwoScreens"]
+    "variants": ["HUD90", "HUD80", "HUD70", "HUD60", "HUD50", "TwoScreens"]
   }
 }

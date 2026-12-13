@@ -27,16 +27,23 @@ from __future__ import annotations
 
 import dataclasses
 import struct
-from typing import Iterable
+from typing import Callable, Iterable
 
 from core.game.files.motion_list import ENTRY, HEADER, MAGIC, VERSION, MotionListError
 
 EVENTS_MH4U = "mh4u"        # MH4U's plain event table: (0, frames) in each group
 EVENTS_KEEP = "keep"        # the source's table, its offsets rebased
+EventTable = Callable[[int, int, int], bytes]   # (slot, frames, the table's file offset) -> a motion's own table
 
 # ---- the entry (0x40 bytes; 16 words) ----
 ENTRY_TRACKS, ENTRY_COUNT, ENTRY_FRAMES, ENTRY_LOOP, ENTRY_EVENTS = 0, 1, 2, 3, 13     # word indexes
+ENTRY_FLAGS = 12            # word index: the motion's flags
 ENTRY_WORDS = 16
+# MH4U's loader (the update's 0x23E5E0 and 0x23E6AC) relocates an entry's track table, then its tracks' buffers and
+# extremes unless the flags hold SHARED_TRACKS, and its event table's offsets unless they hold SHARED_EVENTS: a motion
+# that uses another's tracks or events (MH XX's 131 uses 130's) has them relocated once, by the other. A carried motion
+# always gets its own copies, so it never keeps these bits (B396)
+SHARED_TRACKS, SHARED_EVENTS = 0x01000000, 0x02000000
 # ---- a track header (0x24 bytes; 9 words) ----
 TRACK = 0x24
 TRACK_WORDS = 9
@@ -75,6 +82,11 @@ def _slot_offsets(data: bytes) -> tuple[int, ...]:
     if version != VERSION:
         raise MotionListError(f"motion list version {version}, this knows {VERSION}")
     return struct.unpack_from(f"<{slots}I", data, HEADER)
+
+
+def slot_offsets(data: bytes) -> tuple[int, ...]:
+    """The offset of each slot's entry in motion list `data` (0: an empty slot)."""
+    return _slot_offsets(data)
 
 
 def _entry(data: bytes, at: int) -> list[int]:
@@ -120,6 +132,12 @@ def read_motion(data: bytes, slot: int) -> MotionData:
     loop = struct.unpack_from("<i", data, offsets[slot] + 4 * ENTRY_LOOP)[0]
     entry[ENTRY_TRACKS] = entry[ENTRY_EVENTS] = 0
     return MotionData(entry[ENTRY_FRAMES], loop, tuple(entry), tuple(tracks), table)
+
+
+def own_flags(flags: int) -> int:
+    """An entry's `flags` for a motion that holds its own tracks and event table: without SHARED_TRACKS and
+    SHARED_EVENTS, which would keep MH4U's loader from relocating them (B396)."""
+    return flags & ~(SHARED_TRACKS | SHARED_EVENTS)
 
 
 def mh4u_events(frames: int, at: int = 0) -> bytes:
@@ -178,7 +196,7 @@ def _still_root(block: bytearray, count: int, base: int) -> None:
     raise MotionListError("a motion with no root-translation track cannot have a still root")
 
 
-def _append_motion(out: bytearray, data: bytes, offsets: tuple[int, ...], slot: int, events: str,
+def _append_motion(out: bytearray, data: bytes, offsets: tuple[int, ...], slot: int, events: str | EventTable,
                    still_root: bool = False) -> int:
     """Append the motion of `slot` of `data` (entry, then block) to `out`; the offset of its new entry. `still_root`:
     its root-translation track static (_still_root)."""
@@ -206,18 +224,22 @@ def _append_motion(out: bytearray, data: bytes, offsets: tuple[int, ...], slot: 
     elif events == EVENTS_KEEP:
         end = _events_end(data, old_events, end)
         out.extend(_rebased(data[old_events:end], old_events, end, new_events - old_events))
+    elif callable(events):
+        out.extend(events(slot, entry[ENTRY_FRAMES], new_events))
     else:
         raise ValueError(f"events {events!r}: {EVENTS_MH4U!r} or {EVENTS_KEEP!r}")
     entry[ENTRY_TRACKS], entry[ENTRY_EVENTS] = new_start, new_events
+    entry[ENTRY_FLAGS] = own_flags(entry[ENTRY_FLAGS])
     struct.pack_into(f"<{ENTRY_WORDS}I", out, entry_at, *entry)
     return entry_at
 
 
-def merge_motions(target: bytes, source: bytes, slots: Iterable[int], *, events: str = EVENTS_MH4U,
+def merge_motions(target: bytes, source: bytes, slots: Iterable[int], *, events: str | EventTable = EVENTS_MH4U,
                   still_root: Iterable[int] = ()) -> bytes:
     """`target` with the motions of `source`'s `slots` in the same slots of `target`, which must be empty. The new
     motions are appended after the target's last byte (entry, then block) and the header's offsets of the slots
-    point at them; every other byte stays. `events`: EVENTS_MH4U (default) or EVENTS_KEEP, see the module.
+    point at them; every other byte stays. `events`: EVENTS_MH4U (default) or EVENTS_KEEP, see the module, or a
+    function (slot, frames, the table's file offset) -> the motion's event table, which goes where the others do.
     `still_root`: slots (among `slots`) whose root-translation track is made static, so the motion plays in place."""
     wanted = sorted(set(slots))
     still = set(still_root)

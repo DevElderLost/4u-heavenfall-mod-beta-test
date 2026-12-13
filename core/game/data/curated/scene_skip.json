@@ -1,0 +1,14 @@
+{
+  "hold_factor": {
+    "value": 4,
+    "description": "How many times faster an event scene plays while A is held (core/gameplay/scene_skip/): the scene's own speed times this, back to its own on release."
+  },
+  "skip_factor": {
+    "value": 30,
+    "description": "How many times faster an event scene plays once START skips it (the scene's own speed times this, until the scene ends): everything the scene does on its way and at its end still happens, in order."
+  },
+  "hold_ticks": {
+    "value": 12,
+    "description": "How long A must have been held (alone or with other buttons held the whole time) before the scene speeds up, in sixtieths of a second (the game's own hold counter of the buttons, pad + 0x360, which counts 60ths and stays between 20 and 24 once it passes 24): a tap that only advances a text does not speed the scene. At most 20."
+  }
+}

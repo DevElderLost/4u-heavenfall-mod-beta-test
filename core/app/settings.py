@@ -182,6 +182,16 @@ class LagiacrusMode(str, Enum):
     EXTENDED = "extended"        # his quests, randomized as any quest, and he joins the randomized monsters
 
 
+class ThunderlordMode(str, Enum):
+    """Where Thunderlord Zinogre (MH XX's Deviant of Zinogre, a standalone port) is met: his one quest is a record of
+    curated/misty_peaks_quests.json (`built_with`, map 29), so every mode that builds him has it; the modes differ in
+    the randomizer."""
+    OFF = "off"
+    QUESTS = "quests"            # his Misty Peaks quest (G★3)
+    RANDOMIZED = "randomized"    # his quest, and tier 6 among the randomized monsters (Zinogre's maps)
+    EXTENDED = "extended"        # as `randomized`, but without randomized monsters it stays `quests` (a built game)
+
+
 @dataclass(frozen=True)
 class PortedOption:
     """The option of one ported monster: an entry of PORTED_OPTIONS, the one place that names the
@@ -322,6 +332,16 @@ PORTED_OPTIONS: tuple[PortedOption, ...] = (
                  "randomized monsters, or `extended`: his quests, randomized like any quest, and among the "
                  "randomized monsters (needs --rom and --xx-rom, MH XX's decrypted .3ds)",
         game="xx"),
+    # Thunderlord Zinogre: a standalone Deviant. His one quest is a record of the
+    # Misty Peaks' file (no quests table: `quests` is None, his save bit is the record's `late` one), and he joins the
+    # randomizer's monsters on Zinogre's maps (`pool` / `extended`: his `_monster.RECORD`)
+    PortedOption(
+        "thunderlord", "Thunderlord Zinogre", ThunderlordMode, ThunderlordMode.OFF, pool=ThunderlordMode.RANDOMIZED,
+        extended=ThunderlordMode.EXTENDED,
+        cli_help="add Thunderlord Zinogre from MH XX (switches the additional monsters on): a quest of his own on "
+                 "Misty Peaks (G rank 3 stars), only among the randomized monsters on Zinogre's maps, or "
+                 "`extended` (needs --rom and --xx-rom, MH XX's decrypted .3ds)",
+        game="xx"),
 )
 
 
@@ -419,7 +439,7 @@ CameraDistance = Enum("CameraDistance", {f"P{distance}": distance for distance i
 CAMERA_DISTANCE_GAME = next(iter(CameraDistance))
 
 PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autotarget_row", "single_screen",
-                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a",
+                   "starting_kit", "skip_intro", "skip_caravan_tutorial", "fast_text", "hold_a", "scene_skip",
                    "camera_speed",
                    "camera_distance", "box_equipment", "system_keyboard", "damage_numbers",
                    "layered_equipment", "layered_by_rank", "rare_exchange", "smithy_view", "quality_of_life",
@@ -429,7 +449,7 @@ PERSONAL_FIELDS = ("hud_scale", "new_monster_icons", "touchless_target", "autota
                    "cheat_fov", "cheat_net_fix", "cheat_insta_kill", "cheat_raw_unbloat",
                    "cheat_aspect_allowed", "cheat_aspect_ratio", "cheats_enabled", "hd_pack",
                    "debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log",
-                   "debug_rocket_loop")
+                   "debug_rocket_loop", "debug_ultimate_unlock", "debug_mod_menu")
 
 # Settings.mh4g_language's values: Klark231's English translation, or the game's own Japanese
 MH4G_LANGUAGES = ("eng", "jpn")
@@ -437,7 +457,7 @@ MH4G_LANGUAGES = ("eng", "jpn")
 # The debug options that place executable bytes (core/app/debug_options.py holds their patches; the Debug tab, main
 # edition only). A run with none of them on carries none of their bytes.
 DEBUG_PATCH_FIELDS = ("debug_sync_log", "debug_trio_diag", "debug_sound_latch", "debug_fog_control", "debug_ram_log",
-                      "debug_rocket_loop")
+                      "debug_rocket_loop", "debug_ultimate_unlock", "debug_mod_menu")
 
 # Options a real 3DS does not get: the GUI hides them on the 3DS platform
 # (gui/options.py, Option.emulator_only), a 3DS run takes their defaults (Settings.for_console) and the START menu's
@@ -596,6 +616,11 @@ class Settings:
     # quest rewards and the Wyporium's claim items panel, where A takes an item and the cursor goes on to the next
     # (core/gameplay/hold_a/hold_a.py)
     hold_a: bool = False
+    # Scene Skip: while one of the game's event scenes plays (story, town and Hall scenes, arrivals), holding A plays it
+    # faster and START skips it, never in a multiplayer room; its row in the START menu's Mod Settings page is the
+    # character's choice. Off, none of its bytes are in the build (core/gameplay/scene_skip/).
+    # The GUI starts with it on (curated/gui_defaults.json)
+    scene_skip: bool = False
     # The camera's top turning speed with the buttons: the cap of how long a turn has been held, 10 the game's own
     # (core/interface/mod_settings/mod_options.py CAMERA_CAP; its values in curated/mod_settings.json)
     camera_speed: int = 10
@@ -696,6 +721,9 @@ class Settings:
     # Lagiacrus, from the player's MH XX ROM: three quests of his own on the Primal Forest, one per rank (no option in
     # the GUI: fixed on once he is built)
     lagiacrus: LagiacrusMode = LagiacrusMode.OFF
+    # Thunderlord Zinogre: his quest on Misty Peaks at night, and the randomizer's pool (no option in the GUI: fixed on
+    # once he is built)
+    thunderlord: ThunderlordMode = ThunderlordMode.OFF
 
     # Debug (the main installer's Debug tab, core/app/debug_options.py: off by default, in no preset). Insta kill is
     # `cheat_insta_kill` above. A patch's bytes are placed only when its field is on (DEBUG_PATCH_FIELDS)
@@ -706,6 +734,8 @@ class Settings:
     debug_sound_latch: bool = False      # the Felynes' rocket sound latch (diagnostics/sound_latch.py)
     debug_fog_control: bool = False      # Misty Peaks' debug fog control row in Mod Settings (maps/misty_peaks)
     debug_ram_log: bool = False          # the RAM manager's log, a Debug tab option (diagnostics/memory_diag.py)
+    debug_ultimate_unlock: bool = False  # the Ultimate Move without quest 10709 cleared (gameplay/ultimate/)
+    debug_mod_menu: bool = False         # Mod Settings' Debug row (gameplay/ultimate/debug_menu.py)
 
     # Fixes of a game in progress (core/app/fix.py): quests drawn again with another sub-seed; equipment and the
     # quests not rerolled stay the same

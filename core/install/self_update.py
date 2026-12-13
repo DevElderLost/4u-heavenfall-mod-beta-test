@@ -403,7 +403,7 @@ def download(asset: Asset, product: Edition, destination: Path, progress: Callab
             time.sleep(RETRY_WAIT)
 
 
-def _parts(name: str) -> tuple[str, ...]:
+def zip_parts(name: str) -> tuple[str, ...]:
     """A zip member's path as parts, ValueError when it can leave the folder it is extracted into."""
     text = name.replace("\\", "/")
     parts = tuple(part for part in text.split("/") if part)
@@ -423,7 +423,7 @@ def inspect_zip(archive: zipfile.ZipFile, product: Edition) -> dict[str, zipfile
     tops, folded = set(), set()
     for info in archive.infolist():
         try:
-            parts = _parts(info.filename)
+            parts = zip_parts(info.filename)
         except ValueError:
             raise UpdateError("unsafe_zip", path=info.filename[:120]) from None
         if (info.external_attr >> 16) & 0o170000 == 0o120000:       # a symbolic link

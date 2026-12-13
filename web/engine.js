@@ -4,7 +4,9 @@
 export const GAME_FOLDER = "/game";
 export const XX_FOLDER = "/xx";      // MH XX's file, optional
 export const KEYS_FOLDER = "/keys";  // the key files (aes_keys.txt or 3dskeys.txt, seeddb.bin), optional
+export const LETTERS_FOLDER = "/letters";      // an HD pack's picture of the update's letters, optional
 const ZIP_PATH = "/tmp/mod.zip";
+const LETTERS_PATH = "/tmp/letters.png";
 
 export class Engine {
   constructor(py, web) {
@@ -95,6 +97,18 @@ export class Engine {
     }
     const bytes = this.py.FS.readFile(ZIP_PATH);
     this.py.FS.unlink(ZIP_PATH);
+    return { result, bytes };
+  }
+
+  // The mod's letters for an HD pack made on the update: `result` (core/app/web.py, letters) and `bytes`, the picture
+  // (null when it was refused). `game` and `picture`: the game's and the pack's picture's paths.
+  letters(game, picture) {
+    const result = this.plain(this.web.letters(game, picture, LETTERS_PATH));
+    if (!result.ok) {
+      return { result, bytes: null };
+    }
+    const bytes = this.py.FS.readFile(LETTERS_PATH);
+    this.py.FS.unlink(LETTERS_PATH);
     return { result, bytes };
   }
 

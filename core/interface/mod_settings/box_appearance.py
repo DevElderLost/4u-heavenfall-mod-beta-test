@@ -59,21 +59,22 @@ class BoxAppearanceError(ValueError):
 
 # ---- the RomFS: ui415 in the lobby's ARC
 
-def _layout_entry(arc, lang: str) -> ArcEntry | None:
-    name = game_layout.entry(lang, LAYOUT_PATH)
+def _layout_entry(arc, lang: str, layout_path: str = LAYOUT_PATH) -> ArcEntry | None:
+    name = game_layout.entry(lang, layout_path)
     return next((e for e in arc.entries if e.type_hash == LYT_TYPE_HASH and e.name == name), None)
 
 
-def add_appearance_layout(target_raw: bytes, room_raw: bytes, lang: str) -> bytes:
+def add_appearance_layout(target_raw: bytes, room_raw: bytes, lang: str, layout_path: str = LAYOUT_PATH) -> bytes:
     """The ARC `target_raw` with the room's ui415 (`room_raw`, the same language's room ARC) at its end, and before it
     every texture that layout names which the room's ARC holds and the target lacks, in the room's order. An ARC that
-    already holds ui415 is returned as it is."""
+    already holds ui415 is returned as it is. `layout_path` names another layout the same way (the Quest Board's
+    ui413, gameplay/caravan_hall/layout.py)."""
     target, room = parse_arc(target_raw), parse_arc(room_raw)
-    if _layout_entry(target, lang) is not None:
+    if _layout_entry(target, lang, layout_path) is not None:
         return target_raw
-    layout = _layout_entry(room, lang)
+    layout = _layout_entry(room, lang, layout_path)
     if layout is None:
-        raise BoxAppearanceError(f"{lang}'s {ROOM_ARC} has no {LAYOUT_PATH}")
+        raise BoxAppearanceError(f"{lang}'s room ARC has no {layout_path}")
     named = set(LytLayout(layout.data).textures)
     held = {e.name for e in target.entries if e.type_hash == TEX_TYPE_HASH}
     copied = [e for e in room.entries if e.type_hash == TEX_TYPE_HASH and e.name in named and e.name not in held]

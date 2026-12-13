@@ -3,8 +3,8 @@ elements, and A on one opens an editor where the D-pad moves it, L and R change 
 what it had and its installed size and place (hud_editor.c). Every frame the element is drawn at the choice, so a
 change shows at once. The choices are the hunter's, kept in the card file's tail after the jukebox's block.
 
-Elements: the minimap (on an emulator only, since it needs every map layout in the mod) and the Hunting Horn's songs
-(interface/horn_songs/, wherever the songs are).
+Elements: the minimap (on an emulator only, since it needs every map layout in the mod), the Hunting Horn's songs
+(interface/horn_songs/, wherever the songs are) and the full mod's Ultimate Move ring (gameplay/ultimate/ring.py).
 
 * The minimap: the map layouts (every `MAP_ARC`, each language) and the map's icons (ui250 of core_quest.arc) get a
   null around each root group's children (wrapper_name; wrap_minimap_files: after the HUD size scaled them, so a choice
@@ -47,7 +47,7 @@ TUNING_FILE = CURATED_DIR / "hud_elements.json"
 CODE, DATA = "mod_settings_code", "hud_elements_data"
 STATE = "hud_elements_state"
 ELEMENTS = 8                    # hud_elements.h HUD_ELEMENTS
-ELEMENT_IDS = {"minimap": 0, "horn": 1}         # hud_elements.h HUD_MINIMAP, HUD_HORN; never move a number
+ELEMENT_IDS = {"minimap": 0, "horn": 1, "ultimate": 2}     # hud_elements.h HUD_*; never move or reuse a number
 MAX_SIZES = 16                  # hud_elements.h HUD_SIZES
 CHOICE = 6                      # struct hud_choice
 MAP_WRAPPERS = 8                # hud_elements.h HUD_MAP_WRAPPERS: a map layout's root groups wrapped, at most (up to 7)
@@ -122,10 +122,10 @@ def wrapper_hashes() -> list[int]:
     return [name_hash(wrapper_name(place)) for place in range(MAX_WRAPPERS)]
 
 
-def available_elements(minimap: bool, horn: bool) -> tuple[str, ...]:
+def available_elements(minimap: bool, horn: bool, ultimate: bool = False) -> tuple[str, ...]:
     """The elements a mod's HUD Layout list has, in ELEMENT_IDS' order: the minimap with its files (`minimap`: an
-    emulator's mod made from the game's files), the songs with the songs (`horn`)."""
-    return tuple(key for key, on in (("minimap", minimap), ("horn", horn)) if on)
+    emulator's mod made from the game's files), the songs with the songs (`horn`), the ring with it (`ultimate`)."""
+    return tuple(key for key, on in (("minimap", minimap), ("horn", horn), ("ultimate", ultimate)) if on)
 
 
 def _read(code: bytes, address: int, size: int) -> bytes:
@@ -169,22 +169,22 @@ def element_data(key: str, factor: float, edge: tuple[float, float]) -> bytes:
 
 
 def data_block(elements: Collection[str], factor: float = 1.0, edge: tuple[float, float] = (1.0, 1.0),
-               code: bytes | None = None, tuning: dict | None = None) -> bytes:
+               code: bytes | None = None, tuning: dict | None = None, records: Mapping | None = None) -> bytes:
     """The block hud_elements_data (struct hud_data): the wrappers' hashes, the top screen's visible pixels at the
     installed ratio, the sizes, the sample note set (from `code`), the quest's mode, the moves, the description's
-    message, then each element's data (zero for one the mod does not have)."""
+    message, then each element's data (`records`' for one whose feature makes it; zero for one the mod lacks)."""
     from core.interface.mod_settings.mod_texts import message_index
     tuning = tuning or load_tuning()
-    unknown = set(elements) - set(ELEMENT_IDS)
+    unknown = set(elements) - (set(ELEMENT_IDS) & {"minimap", "horn", *(records or {})})
     if unknown:
-        raise HudElementsError(f"no HUD element {sorted(unknown)}: the elements are {list(ELEMENT_IDS)}")
+        raise HudElementsError(f"no HUD element or record {sorted(unknown)}: the elements are {list(ELEMENT_IDS)}")
     width, height = edge
     sizes, move = tuning["sizes"], tuning["move"]
     data = HEADER.pack(*wrapper_hashes(), HALF_WIDTH - HALF_WIDTH * width, HALF_WIDTH + HALF_WIDTH * width,
                        HALF_HEIGHT - HALF_HEIGHT * height, HALF_HEIGHT + HALF_HEIGHT * height)
     data += TAIL.pack(*sizes, *[0] * (MAX_SIZES - len(sizes)), len(sizes), sample_note_set(code), QUEST_MODE,
                       move["hold_frames"], move["ramp_frames"], move["max_speed"], message_index("hud_edit_help"))
-    by_id = {ELEMENT_IDS[key]: element_data(key, factor, edge) for key in elements}
+    by_id = {ELEMENT_IDS[key]: (records or {}).get(key) or element_data(key, factor, edge) for key in elements}
     data += b"".join(by_id.get(i, bytes(ELEMENT_DATA.size)) for i in range(ELEMENTS))
     if len(data) != HUD_ELEMENTS_DATA_SIZE:
         raise HudElementsError(f"hud_elements_data is {HUD_ELEMENTS_DATA_SIZE} bytes, the block makes {len(data)}")
@@ -202,11 +202,12 @@ def supports_hud_elements(code: bytes) -> bool:
 
 
 def patch_hud_elements(code: bytes, elements: Collection[str], factor: float = 1.0,
-                       edge: tuple[float, float] = (1.0, 1.0), layout: Layout | None = None) -> bytes:
+                       edge: tuple[float, float] = (1.0, 1.0), layout: Layout | None = None,
+                       records: Mapping | None = None) -> bytes:
     """`code`, which patch_mod_options has given the page (its block holds the C), with HUD Layout's data for
-    `elements` at the HUD size `factor` and `edge`, the card file's two hooks, and with the minimap the frame-only
-    entry of the quest's shared hooks. Refuses an executable without the page's block or whose card sites are not the
-    game's instructions."""
+    `elements` at the HUD size `factor` and `edge` (`records`: data_block's), the card file's two hooks, and with the
+    minimap the frame-only entry of the quest's shared hooks. Refuses an executable without the page's block or whose
+    card sites are not the game's instructions."""
     from core.interface.quest_layouts.quest_layouts import add_quest_layout, frame_only
     if not elements:
         return code
@@ -218,7 +219,7 @@ def patch_hud_elements(code: bytes, elements: Collection[str], factor: float = 1
     if bytes(code[block.address - BASE_ADDRESS:block.end - BASE_ADDRESS]) != block.data:
         raise CodeSpaceError("Mod Settings' block is not in the executable: patch_mod_options comes first")
     out = bytearray(code)
-    layout.place(out, DATA, data_block(elements, factor, edge, code))
+    layout.place(out, DATA, data_block(elements, factor, edge, code, records=records))
     layout.reserve(out, STATE)
     menu_sites = tuple((site, GAME_SYMBOLS[callee], function) for hide, variants in
                        ((MENU_HIDE_AT, MENU_VARIANTS_AT), (HUD_HIDE_AT, HUD_VARIANTS_AT))

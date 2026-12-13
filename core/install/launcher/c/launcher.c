@@ -1088,6 +1088,11 @@ static const char *const TEXT[HT_COUNT][2] = {
                            "overwrites the other's item sets, equipment sets and Guild Card book.",
                            "(!) Cazadores distintos en una ranura: los dos juegos comparten su archivo de tarjeta y "
                            "cada uno sobrescribe los sets de objetos y equipo y el libro de Tarjetas del otro."},
+    [HT_HOME_ONLINE_HINT] = {"Online play needs the online patch, which is missing: press Online patch, then restart "
+                             "the console.",
+                             "Para jugar en línea falta el parche en línea: pulsa Parche en línea y reinicia la "
+                             "consola."},
+    [HT_BTN_ONLINE_PATCH] = {"Online patch", "Parche en línea"},
 };
 
 const char *hf_text(HfLang lang, HfText id) {

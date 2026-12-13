@@ -1,0 +1,44 @@
+{
+  "description": "Expeditions posted as quests (gameplay/expedition_post/layout.py builds the panes, expedition_post.py packs the texts and numbers for expedition_post.c). The button on the map's expedition window (ui430), the cursor that moves between Depart and it, the numbers its touch and the post use, and the question asked before the post. Which quests are expeditions (45000 + rank) is a format constant of the code.",
+  "button": {
+    "value": {
+      "stretch": 0.88,
+      "depart_shift": 48.0,
+      "post_shift": -78.0,
+      "text_margin": 8.0,
+      "boundary_pad": 2.0,
+      "text_room": 0.92
+    },
+    "description": "The two buttons side by side at the foot of the expedition window, each a copy of the game's own button (g_botan_5) with its frame `stretch` times as wide (130 -> 114 units) about its middle: Depart moved `depart_shift` layout units to the screen's left (x grows left; the game's panes are squeezed at run time, only while a post is possible: row On and a room up), the new one `post_shift` (to the right), the text box of the new one `text_margin` units inside its frame, a label longer than `text_room` of that box (measured with the language's own font) narrowed to fit it. The game's touch region (its one boundary pane, b_botan_5) is squeezed over Depart's frame alone (plus `boundary_pad` at each end) while a post is possible; the new button's region is the same shifted by the difference of the two shifts, which the code tests itself. Otherwise Depart is the game's own."
+  },
+  "hubs": {
+    "value": [
+      2,
+      3,
+      3
+    ],
+    "description": "The hub (the Quest Board's rank class: 2 the Hall's Low Rank counter, 3 its High Rank) an expedition's post is made for, by the expedition's rank (Low, High, G). It decides which rank's list the sheet shows in."
+  },
+  "labels": {
+    "value": {
+      "eng": "Post as Quest",
+      "fre": "Publier comme quête",
+      "ger": "Als Quest ausschreiben",
+      "ita": "Pubblica come missione",
+      "spa": "Publicar como misión",
+      "jpn": "クエストとして募集"
+    },
+    "description": "The new button's text, in each language of the game's files (MH4G: its own, chosen language). The Japanese text is a proposal in MH4G's vocabulary (クエスト the quest, 募集 the call for hunters of a posted quest) for its translator's check. Up to 24 characters."
+  },
+  "asks": {
+    "value": {
+      "eng": "Post this expedition as a Quest?",
+      "fre": "Publier cette expédition comme quête ?",
+      "ger": "Diese Expedition als Quest ausschreiben?",
+      "ita": "Pubblicare questa spedizione come missione?",
+      "spa": "¿Publicar esta expedición como misión?",
+      "jpn": "この探索をクエストとして募集しますか？"
+    },
+    "description": "The question of the Yes / No window the new button opens, in each language of the game's files (MH4G: its own, chosen language); no text of the game asks it (the Lobby's \"Depart on the Expedition?\" and the Quest Board's \"Join this Quest?\" are the nearest). Yes posts, No goes back to the window with the cursor on the new button. The Japanese text is a proposal in MH4G's vocabulary (探索 the expedition) for its translator's check. Up to 48 characters."
+  }
+}

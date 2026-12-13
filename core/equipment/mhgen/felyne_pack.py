@@ -20,12 +20,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.game.files.arc import Arc, ArcEntry, parse_arc, write_arc
-from core.game.executable import session
+from core.game.executable import session, version_hooks
 from core.game.executable.canonical import TRAP
-from core.game.executable.code_space import CodeSpaceError, Layout, branch_word, load_layout
-from core.equipment.mhgen import convert, equipment_pack as pack, felyne_body, sound
-from core.equipment.mhgen.felyne_face import (base_face_samples, draw_in_group_zero, dress_bare_skin, fit_head,
-                                               hide_additive, hide_second_form, hide_sheathed_form)
+from core.game.executable.code_space import CodeSpaceError, Layout, bl_target, branch_word, load_layout
+from core.equipment.mhgen import convert, equipment_pack as pack, felyne_body, felyne_hang, looks, sound
+from core.equipment.mhgen.felyne_face import (base_face_samples, carry_coats, draw_in_group_zero, dress_bare_skin,
+                                               fit_head, hide_additive, hide_second_form)
 from core.equipment.mhgen.gear_data import FELYNE_WEAPON_SIZE, XX_FORMAT, GenGame, japanese_texts
 from core.equipment.mhgen.felyne_skin import reweight_cloth
 from core.equipment.mhgen.tables import CODE_BASE, hair_flags, repoint
@@ -49,11 +49,12 @@ FELYNE_IDS = FIRST_LOOK + LAST_SOURCE + 1 + SPARE_MODELS      # entries of the m
 # (FIRST_LOOK + folder): the files are the same, so a run with both writes them once (`merged`); no spare is used.
 # So do Nargacuga's X set (folder 18, 136) and Silverwind's two G sets (folder 147, 265).
 # Lagiacrus's three sets and spears (folder 73, 191) too.
+# Thunderlord Zinogre's two sets and spears (folder 148) too.
 # 215 (XX's Nyakka collaboration set, a look since its names are ours) would be 333, Astalos' number: it takes the
 # next spare, 334; 335 and 336 are the spares left.
 MODEL_SLOTS = {124: 114, 119: 115, 121: 116, 191: 117, 122: 333, 184: FIRST_LOOK + 184, 151: FIRST_LOOK + 151,
                185: FIRST_LOOK + 185, 18: FIRST_LOOK + 18, 147: FIRST_LOOK + 147,
-               73: FIRST_LOOK + 73, 215: 334}
+               73: FIRST_LOOK + 73, 148: FIRST_LOOK + 148, 215: 334}
 PARTS = {"helm": "h", "body": "b", "we": "w"}   # MH4U's archive prefix `o_<part>` -> MHGen's file
 
 # The update's tables (VA; file offset + CODE_BASE) and the literal words their readers load them from. All
@@ -74,7 +75,24 @@ JOINT_WORDS = {LOBBY_JOINTS: 0xE52D4004, QUEST_JOINTS: 0xE92D43F0, SCENE_JOINTS:
 # A version whose FUN_001a0ab8 keeps the body elsewhere: the site
 # is the trap word of a hole in the canonical image, and the patch notes the version's own word: {version key: (its
 # address, its word, the stub there)}. MH4G: `ldr r1, [sp, #4]`.
+# FUN_00696120, a cat's weapon on its back: `ldr r1, =positions` once the record is picked (felyne_hang.c); MH4G's own
+# place: curated/version_hooks.json
+HANG_SITE = 0x696368
+HANG_WORD = 0xE59F1058
+# FUN_0097a938, a quest cat's frame: `ldr r0, [r5, #0xe28]` before its write of the weapon's drawn byte (felyne_hang.c)
+QUEST_SITE = 0x97ACF8
+QUEST_WORD = 0xE5950E28
 VERSION_JOINTS = {SCENE_JOINTS: {"jpn_base": (0x19A894, 0xE59D1004, "felyne_scene_joints_stub_sp4")}}
+# A cat's coat on an MH XX piece's skin patch (felyne_coat.c): the
+# calls of FUN_006973d0 (a lobby cat's colouring, every frame; one a tail call, `b`) and of FUN_00972e78 (a quest cat's,
+# at its setup and every frame), and FUN_001a0ab8's `mov r3, r5` before its helm's and its body's FUN_006997c4 (a
+# cutscene cat; MH4G's own places: curated/version_hooks.json).
+LOBBY_COLOUR, QUEST_COLOUR = 0x6973D0, 0x972E78
+COAT_LOBBY_CALLS = (0xB7A3FC, 0xC3A25C, 0xC3A278, 0xC432B4, 0xC432D0, 0xC43500, 0xC4351C, 0xC4354C)
+COAT_LOBBY_JUMP = 0xB7A418
+COAT_QUEST_CALLS = (0x991754, 0x9A78F0)
+COAT_SCENE_HELM, COAT_SCENE_BODY = 0x1A113C, 0x1A15E8
+MOV_R3_R5 = 0xE1A03005
 
 # The masks' bits: set shows the base model's part (FUN_001a0ab8; a clear bit hides it). The base's other head
 # groups are bits 0, 4, 5, 8, the body's 1, 2, 3, 6, 7, 9, 10: a converted piece hides them all.
@@ -88,9 +106,15 @@ TAIL_OBJECTS = range(2, 7)
 
 MHGEN_SOUNDS = "arc/otomo/wp_se/{:03d}.arc"
 SKIN_ARC = "arc/otomo/mod/skin/000.arc"   # the first coat: its texture is the one the pieces name as their skin
+COAT_ARC = "arc/otomo/mod/skin/{:03d}.arc"   # MH XX's skin n: MH4U's coat byte n
+COATS = 6                                    # MH4U's coat bytes 0-5 (data/otomo001-006)
 ARMOR_MODEL, ARMOR_FORMS = 6, 0x1D         # an `otArmorData` record of MH XX: its model, and non-zero for two forms
 ARMOR_HEAD = 0x0C                          # its byte that is 0 when the record has no head piece (a whole suit's)
 ARMOR_PRICE = 8                            # its u32 price (gear_data.parse_felyne_armor)
+ARMOR_DYES = {"head": 0x1F, "body": 0x20}  # its default colour of each part: an entry of XX's palette
+# The mesh group of a Felyne piece's plain glow, which MH XX draws only while the cat is in a status (its weapon update
+# 0xA2F69C): hidden; every other glow shows.
+STATUS_GLOW = 21
 WEAPON_MODEL, WEAPON_PRICE = 4, 25         # an `otWeaponData` record: u16 model, u32 price (parse_felyne_weapon)
 ARMOR_RARITY, WEAPON_RARITY = 7, 22         # each record's rarity - 1
 ARMOR_STRINGS, WEAPON_STRINGS = 4, 2        # their texts per record: head and body name first / the weapon's name first
@@ -116,6 +140,8 @@ class FelyneNeeds:
     body_masks: dict[int, int]       # model -> mask (BODY_TAIL or 0, and the base body groups it shows)
     head_cloth: frozenset[int]       # helm models whose archive has cloth (bit 0 of HEAD_CLOTH)
     weapons: frozenset[int]          # weapon models whose archive has sounds (their path slot)
+    weapon_hangs: dict[int, felyne_hang.Hang] = field(default_factory=dict)   # MH XX weapon model -> place on the back
+    weapon_forms: dict[int, felyne_hang.Form] = field(default_factory=dict)   # one of them -> its two forms' groups
 
 
 @dataclass(frozen=True)
@@ -226,6 +252,23 @@ def form_models(rom) -> frozenset[int]:
     return frozenset(r[ARMOR_MODEL] for r in game.records("otArmorData", game.fmt.felyne_armor_size) if r[ARMOR_FORMS])
 
 
+def xx_felyne_dyes(rom) -> dict[tuple[str, int], int]:
+    """(part "head" or "body", model folder) -> MH XX's default colour (0xRRGGBB) of that Felyne piece, which MH XX
+    puts on its materials of mesh group 3 (FUN_0026045c): the
+    entry of XX's palette (looks.PALETTE_TABLE) that `otArmorData` names, +0x1F for the head, +0x20 for the body. Every
+    record of a model names the same. A game without the tables (not XX) has none."""
+    game = GenGame(rom, names={})
+    if game.fmt is not XX_FORMAT:
+        return {}
+    palette = looks.palette(rom)
+    dyes: dict[tuple[str, int], int] = {}
+    for record in game.records("otArmorData", game.fmt.felyne_armor_size):
+        for part, at in ARMOR_DYES.items():
+            if record[at] < len(palette):
+                dyes.setdefault((part, record[ARMOR_MODEL]), palette[record[at]])
+    return dyes
+
+
 def xx_felyne_prices(rom) -> dict[tuple[str, int], int]:
     """(part, model folder) -> what forging a Felyne piece of that model costs in MH XX (`rom` its RomFS):
     `otArmorData`'s price (one record serves the head and the body, each forged at it) and `otWeaponData`'s; the
@@ -283,12 +326,32 @@ def skin_texture(rom) -> ArcEntry | None:
                                                convert.MH4U_FLAGS.get(entry.type_hash, convert.MH4U_DEFAULT_FLAGS))
 
 
+def coat_textures(rom) -> list[ArcEntry]:
+    """MH XX's skin textures of MH4U's coats 0 to COATS - 1 (`rom`'s RomFS: COAT_ARC), as MH4U reads them, in order;
+    none for a game that lacks one."""
+    if not all(rom.exists(COAT_ARC.format(n)) for n in range(COATS)):
+        return []
+    out = []
+    for n in range(COATS):
+        entry = next((e for e in parse_arc(rom.read(COAT_ARC.format(n))).entries if e.type_hash == convert.TEX), None)
+        if entry is None:
+            return []
+        out.append(ArcEntry(entry.name, entry.type_hash, convert.convert_tex(entry.data),
+                            convert.MH4U_FLAGS.get(entry.type_hash, convert.MH4U_DEFAULT_FLAGS)))
+    return out
+
+
 def _armor_arc(source: bytes, source_shaders, target_shaders, model: FelyneModel, cloth: bool,
-               skin: ArcEntry | None = None, forms: bool = False) -> Arc:
+               skin: ArcEntry | None = None, forms: bool = False, dye: int | None = None) -> Arc:
     """MHGen armor archive `source` converted. `skin`: the texture a material with none gets (dress_bare_skin);
     `forms`: the model's armor has two forms, of which it keeps the game's at rest (hide_second_form). `cloth`: it
-    keeps its CTC."""
+    keeps its CTC. `dye`: MH XX's default colour of the piece (0xRRGGBB, xx_felyne_dyes) on its dyed materials
+    (convert.dye_materials)."""
     arc = _converted(source, source_shaders, target_shaders, model)
+    if dye is not None:
+        for entry in arc.entries:
+            if entry.type_hash == convert.MRL:
+                entry.data = convert.dye_materials(entry.data, target_shaders[1], dye)
     if skin is not None:
         dress_bare_skin(arc, target_shaders[1], skin)
     if forms:
@@ -302,31 +365,34 @@ def _armor_arc(source: bytes, source_shaders, target_shaders, model: FelyneModel
 
 
 def head_arc(source: bytes, source_shaders, target_shaders, model: FelyneModel,
-             faces: Mapping[str, Sequence] | None = None, skin: ArcEntry | None = None, forms: bool = False) -> Arc:
+             faces: Mapping[str, Sequence] | None = None, skin: ArcEntry | None = None, forms: bool = False,
+             dye: int | None = None) -> Arc:
     """MHGen helm archive `source` as MH4U's `o_helm<N>`, keeping its cloth (CTC): the game loads it for the
     helms whose bit of HEAD_CLOTH is set. A helm that shows the base's eyes or ears (head_mask) gets every surface
     that lies on them sunk behind them (felyne_face.fit_head; `faces`: face_samples of the base Felyne): the two
     would share their depth and win some pixels in each frame. Without `faces` only the skin patch of a helm that
-    shows the eyes is hidden. `skin`, `forms`: as _armor_arc; a helm's bare copy of the head is such a patch. Last,
-    every mesh it draws goes to group 0, the one the game draws on a helm (felyne_face.draw_in_group_zero)."""
-    arc = _armor_arc(source, source_shaders, target_shaders, model, True, skin, forms)
+    shows the eyes is hidden. `skin`, `forms`, `dye`: as _armor_arc; a helm's bare copy of the head is such a patch.
+    Its glows show but the status glow (STATUS_GLOW). Last, every mesh it draws goes to group 0, the one the game draws
+    on a helm (felyne_face.draw_in_group_zero)."""
+    arc = _armor_arc(source, source_shaders, target_shaders, model, True, skin, forms, dye)
     mask = game_head_mask(parse_arc(source))
     samples = [p for bit, kind in ((HEAD_EYES, "eyes"), (HEAD_EARS, "ears")) if mask & bit and faces
                for p in faces[kind]]
     head = faces["head"] if mask & HEAD_FACE and faces and "head" in faces else ()
     fit_head(arc, target_shaders[1], samples, bool(mask & HEAD_EYES), head)
-    hide_additive(arc, target_shaders[1])
+    hide_additive(arc, target_shaders[1], groups={STATUS_GLOW})
     draw_in_group_zero(arc)
     return arc
 
 
 def body_arc(source: bytes, source_shaders, target_shaders, model: FelyneModel, skin: ArcEntry | None = None,
-             forms: bool = False) -> Arc:
+             forms: bool = False, dye: int | None = None) -> Arc:
     """MHGen body archive `source` as MH4U's `o_body<N>`, without its cloth: the game's Felyne body path
     (FUN_001a0ab8) attaches no chain, and no MH4U body archive has a CTC or weights a cloth joint, so the weight of
-    those joints goes to their parent (reweight_cloth). `skin`, `forms`: as _armor_arc."""
-    arc = _armor_arc(source, source_shaders, target_shaders, model, False, skin, forms)
-    hide_additive(arc, target_shaders[1])
+    those joints goes to their parent (reweight_cloth). `skin`, `forms`, `dye`: as _armor_arc. Its glows show but the
+    status glow (STATUS_GLOW)."""
+    arc = _armor_arc(source, source_shaders, target_shaders, model, False, skin, forms, dye)
+    hide_additive(arc, target_shaders[1], groups={STATUS_GLOW})
     return arc
 
 
@@ -416,11 +482,11 @@ def weapon_arc(source: bytes, source_shaders, target_shaders, model: FelyneModel
                own_sounds: Arc | None = None, donor_used: list | None = None) -> Arc:
     """MHGen weapon archive `source` as MH4U's `o_we<N>`, with MHGen's own sounds (`own_sounds`, wp_se/<N>.arc;
     weapon_sounds) or, without them or when they do not convert, those of MH4U Felyne weapon archive `donor`
-    renamed (`donor_used`, when given, then gets a True appended). A weapon with neither has no sound. Its additive
-    shells are hidden (felyne_face.hide_additive), then the sheathed form of one with two (hide_sheathed_form)."""
+    renamed (`donor_used`, when given, then gets a True appended). A weapon with neither has no sound. Its glows show
+    but the status glow (STATUS_GLOW, felyne_face.hide_additive); a weapon of two forms keeps both, which the game
+    switches (felyne_hang.c)."""
     arc = _converted(source, source_shaders, target_shaders, model)
-    hide_additive(arc, target_shaders[1])
-    hide_sheathed_form(arc, target_shaders[1])
+    hide_additive(arc, target_shaders[1], groups={STATUS_GLOW})
     if own_sounds is not None:
         try:
             arc.entries += weapon_sounds(own_sounds, model)
@@ -443,7 +509,7 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
     holds the same files; `gen` may then be None. `parts`: only these parts of a model (PARTS' keys), default all."""
     models = plan_models(sources, mh4u_models(m4))
     m4_shaders = convert.shader_records(m4.read(pack.SHADER_PACKAGE))
-    shaders_of, looks_of = {}, {}
+    shaders_of, looks_of, types_of, dyes_of = {}, {}, {}, {}
 
     def source_of(model: int):
         """(RomFS, shader records) the Felyne model `model` is read from."""
@@ -452,7 +518,9 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
             raise ValueError(f"Felyne model {model} needs {'MH XX' if model in xx_sources else 'MH Generations'}")
         if id(rom) not in shaders_of:
             shaders_of[id(rom)] = (convert.shader_records(rom.read(pack.SHADER_PACKAGE)), m4_shaders)
-            looks_of[id(rom)] = (skin_texture(rom), form_models(rom))
+            looks_of[id(rom)] = (skin_texture(rom), form_models(rom), coat_textures(rom))
+            dyes_of[id(rom)] = xx_felyne_dyes(rom)
+            types_of[id(rom)] = (felyne_hang.hang_types(rom), felyne_hang.weapon_forms(rom))
         return rom, shaders_of[id(rom)]
 
     donor = parse_arc(m4.read(DONOR_WEAPON)) if m4.exists(DONOR_WEAPON) else None
@@ -470,10 +538,10 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
         return felyne_body.show_base(arc, m4_shaders[1], bases or (), groups, keep)
     files: dict[str, bytes] = {}
     xx_read: dict[str, tuple[str, ...]] = {}   # the archives made from `xx` -> the files read
-    head_masks, body_masks, cloth, weapons = {}, {}, set(), set()
+    head_masks, body_masks, cloth, weapons, hangs, weapon_forms = {}, {}, set(), set(), {}, {}
     for model in models:
         rom, shaders = source_of(model.source)      # the game this model is read from
-        skin, marked = looks_of[id(rom)]
+        skin, marked, coats = looks_of[id(rom)]
         forms = model.source in marked
         found = [part for part in PARTS if rom.exists(mhgen_file(model.source, part))
                  and (parts is None or part in parts[model.source])]
@@ -484,7 +552,8 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
             source = rom.read(read[0])
             if part == "helm":
                 faces = faces or base_face_samples(m4)
-                arc = head_arc(source, *shaders, model, faces, skin, forms)
+                dye = dyes_of[id(rom)].get(("head", model.source))
+                arc = head_arc(source, *shaders, model, faces, skin, forms, dye)
                 mask = game_head_mask(parse_arc(source))
                 if not mask & HEAD_EYES:
                     mask |= sum(1 << g for g in shown(arc, part, faces["ears"] if mask & HEAD_EARS else ()))
@@ -492,7 +561,7 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
                 if convert.CTC in {e.type_hash for e in arc.entries}:
                     cloth.add(model.model)
             elif part == "body":
-                arc = body_arc(source, *shaders, model, skin, forms)
+                arc = body_arc(source, *shaders, model, skin, forms, dyes_of[id(rom)].get(("body", model.source)))
                 body_masks[model.model] = body_mask(parse_arc(source), shown(arc, part))
             else:
                 own = MHGEN_SOUNDS.format(model.source)
@@ -504,13 +573,20 @@ def convert_models(gen, m4, sources: Sequence[int], xx=None, xx_sources: Collect
                     read.append("mh4u:" + DONOR_WEAPON)
                 if any(e.type_hash in sound.SOUND_TYPES for e in arc.entries):
                     weapons.add(model.model)
-            if skin is not None and any(e.data is skin.data for e in arc.entries):
+                types, forms_of = types_of[id(rom)]
+                if types:
+                    hangs[model.model] = felyne_hang.weapon_hang(model.source, types)
+                    if model.source in forms_of:
+                        weapon_forms[model.model] = forms_of[model.source]
+            if part != "we" and carry_coats(arc, m4_shaders[1], coats):
+                read += [COAT_ARC.format(n) for n in range(COATS)]   # the coats' textures, for the skin patch
+            elif skin is not None and any(e.data is skin.data for e in arc.entries):
                 read.append(SKIN_ARC)      # dress_bare_skin added the skin texture, bytes of the coat's archive
             files[mh4u_file(model.model, part)] = write_arc(arc)
             if rom is xx:
                 xx_read[mh4u_file(model.model, part)] = tuple(read)
-    return FelynePack(tuple(models), files, FelyneNeeds(head_masks, body_masks, frozenset(cloth), frozenset(weapons)),
-                      xx_read)
+    return FelynePack(tuple(models), files, FelyneNeeds(head_masks, body_masks, frozenset(cloth), frozenset(weapons),
+                                                        hangs, weapon_forms), xx_read)
 
 
 def merged(first: FelynePack | None, second: FelynePack | None) -> FelynePack | None:
@@ -519,7 +595,9 @@ def merged(first: FelynePack | None, second: FelynePack | None) -> FelynePack | 
         return first or second
     needs = FelyneNeeds({**first.needs.head_masks, **second.needs.head_masks},
                         {**first.needs.body_masks, **second.needs.body_masks},
-                        first.needs.head_cloth | second.needs.head_cloth, first.needs.weapons | second.needs.weapons)
+                        first.needs.head_cloth | second.needs.head_cloth, first.needs.weapons | second.needs.weapons,
+                        {**first.needs.weapon_hangs, **second.needs.weapon_hangs},
+                        {**first.needs.weapon_forms, **second.needs.weapon_forms})
     models = tuple(dict.fromkeys(first.models + second.models))
     return FelynePack(models, {**first.files, **second.files}, needs, {**first.sources, **second.sources})
 
@@ -612,9 +690,11 @@ def moved_sound_table(code: bytes, weapons: Collection[int], paths: int) -> byte
 def patch_executable(code: bytes, needs: FelyneNeeds, layout: Layout | None = None) -> bytes:
     """`code` (the update's executable) with the per-model tables of `needs` (a Felyne model past 113): the head
     and body masks, the helm cloth bits and the weapons' sound paths moved to the extension with their readers
-    repointed; with a body, the Felyne takes the body's skeleton (patch_joints). A second call adds its models to the
-    tables the first moved (ported sets, then Layered Gear). Nothing to patch leaves `code` alone; refuses another."""
-    if not (needs.head_masks or needs.body_masks or needs.head_cloth or needs.weapons):
+    repointed; with a body, the Felyne takes the body's skeleton (patch_joints); with a helm or a body, a piece's skin
+    patch shows the cat's coat and colour (patch_coats); MH XX's weapons hang, scale and switch forms as there
+    (patch_weapon_hang). A second call adds its models to the tables the first moved (ported sets, then
+    Layered Gear). Nothing to patch leaves `code` alone; refuses another."""
+    if not (needs.head_masks or needs.body_masks or needs.head_cloth or needs.weapons or needs.weapon_hangs):
         return code
     layout = layout or load_layout()
     out = bytearray(code)
@@ -655,7 +735,73 @@ def patch_executable(code: bytes, needs: FelyneNeeds, layout: Layout | None = No
             out = bytearray(repoint(bytes(out), SOUND_PATH_LITERALS, SOUND_PATHS, table))
     if needs.body_masks:
         patch_joints(out, layout)
+    if needs.head_masks or needs.body_masks:
+        patch_coats(out, layout)
+    if needs.weapon_hangs:
+        patch_weapon_hang(out, needs.weapon_hangs, layout, needs.weapon_forms)
     return bytes(out)
+
+
+def patch_weapon_hang(code: bytearray, hangs: Mapping[int, felyne_hang.Hang], layout: Layout,
+                      forms: Mapping[int, felyne_hang.Form] | None = None) -> None:
+    """MH XX's weapons `hangs` (model number -> its place on the back; `forms`: those of two forms -> their groups) are
+    carried as MH XX carries them (felyne_hang.c):
+    FUN_00696120's load of its positions' table and the quest cat's write of its weapon's drawn byte branch to the
+    stubs, which read the block. A second call adds its places and forms to the block; another executable is
+    refused."""
+    forms = forms or {}
+    _check_models(hangs, "a weapon place")
+    start = layout.address("felyne_weapon_hangs") - CODE_BASE
+    if len(code) >= start + felyne_hang.HEADER.size and felyne_hang.HEADER.unpack_from(code, start)[0] == FELYNE_IDS:
+        end = start + felyne_hang.BLOCK_SIZE
+        code[start:end] = felyne_hang.merged_data(bytes(code[start:end]), hangs, forms)
+        return
+    word = struct.unpack_from("<I", code, HANG_SITE - CODE_BASE)[0]
+    if word != HANG_WORD and not version_hooks.in_hole(code, HANG_SITE):
+        raise CodeSpaceError("unexpected code where a Felyne's weapon takes its place: not the update's executable")
+    if struct.unpack_from("<I", code, QUEST_SITE - CODE_BASE)[0] != QUEST_WORD:
+        raise CodeSpaceError("unexpected code where a quest Felyne draws its weapon: not the update's executable")
+    layout.place(code, "felyne_hang")
+    layout.place(code, "felyne_hang_stub")
+    layout.place(code, "felyne_weapon_hangs", felyne_hang.block_data(hangs, forms, FELYNE_IDS))
+    stub = layout.symbol("felyne_hang_stub", "felyne_hang_stub")
+    if word != HANG_WORD:
+        version_hooks.hook(code, HANG_SITE, stub, link=False)
+    else:
+        layout.hook(code, HANG_SITE, stub, original=struct.pack("<I", HANG_WORD), link=False)
+    layout.hook(code, QUEST_SITE, layout.symbol("felyne_hang_stub", "felyne_quest_stub"),
+                original=struct.pack("<I", QUEST_WORD), link=False)
+
+
+def patch_coats(code: bytearray, layout: Layout) -> None:
+    """A cat shows its own coat and fur colour on an MH XX piece's skin patch (felyne_coat.c; docs/equipment/
+    mhgen_equipment.md, "Skin textures"): the lobby's and the quest's calls of the cats' colouring go to the block's
+    functions, which make them, and FUN_001a0ab8's moves before its helm's and body's effects through the block's
+    stubs. A second call finds it done; another executable is refused."""
+    lobby = layout.symbol("felyne_coat", "felyne_coat_lobby")
+    if bl_target(code, COAT_LOBBY_CALLS[0]) == lobby:
+        return
+    scenes = {COAT_SCENE_HELM: "felyne_coat_scene_helm", COAT_SCENE_BODY: "felyne_coat_scene_body"}
+    if (any(bl_target(code, at) != LOBBY_COLOUR for at in COAT_LOBBY_CALLS)
+            or code[COAT_LOBBY_JUMP - CODE_BASE:COAT_LOBBY_JUMP - CODE_BASE + 4] != branch_word(COAT_LOBBY_JUMP,
+                                                                                               LOBBY_COLOUR)
+            or any(bl_target(code, at) != QUEST_COLOUR for at in COAT_QUEST_CALLS)
+            or any(struct.unpack_from("<I", code, at - CODE_BASE)[0] != MOV_R3_R5
+                   and not version_hooks.in_hole(code, at) for at in scenes)):
+        raise CodeSpaceError("unexpected code where a Felyne is coloured: not the update's executable")
+    layout.place(code, "felyne_coat")
+    layout.place(code, "felyne_coat_stubs")
+    for at in COAT_LOBBY_CALLS:
+        layout.hook(code, at, lobby, calls=LOBBY_COLOUR)
+    layout.hook(code, COAT_LOBBY_JUMP, lobby, link=False, original=branch_word(COAT_LOBBY_JUMP, LOBBY_COLOUR))
+    for at in COAT_QUEST_CALLS:
+        layout.hook(code, at, layout.symbol("felyne_coat", "felyne_coat_quest"), calls=QUEST_COLOUR)
+    for at, stub in scenes.items():
+        target = layout.symbol("felyne_coat_stubs", stub)
+        if struct.unpack_from("<I", code, at - CODE_BASE)[0] == MOV_R3_R5:
+            layout.hook(code, at, target, original=struct.pack("<I", MOV_R3_R5))
+        else:
+            version_hooks.hook(code, at, target)
 
 
 def patch_joints(code: bytearray, layout: Layout) -> None:

@@ -5,7 +5,9 @@ and its state; the game files' side (the panes, the words) is tree_layout.py.
 The patch, on the update's executable (the version maps carry it to the base games):
 
 * word 7 of the Smithy's state jump table (FUN_009ad59c, 0x9AD668), which the game never sets and points at the switch's
-  end, runs weapon_tree_smithy_update: weapon_tree_update every frame of state 7;
+  end, runs weapon_tree_smithy_update: weapon_tree_update every frame of state 7. The word names the update's resident
+  stub (a declared entry: blocks.ENTRY_STUBS), never the town's pack: a recompiler that does not read the mod's
+  manifest takes the table whole when it builds;
 * the `b 0x9ADC1C` of state 2's A on a weapon class (0x9ADCCC, after the class is stored) goes to weapon_tree_entry,
   which builds the tree and sets state 7 when it has a row; the forge's own entry runs on in every case;
 * FUN_009bb1ac's first call (0x9BB1B4, the Smithy's end, also when it is closed by force) goes through
@@ -34,7 +36,7 @@ from collections.abc import Mapping
 
 from core.game.data.paths import CURATED_DIR
 from core.game.executable import save_base
-from core.game.executable.blocks import WEAPON_TREE_DATA_SIZE, WEAPON_TREE_STATE_SIZE
+from core.game.executable.blocks import ENTRY_STUBS, WEAPON_TREE_DATA_SIZE, WEAPON_TREE_STATE_SIZE
 from core.game.executable.code_space import BASE_ADDRESS, CodeSpaceError, Layout, bl_target, branch_word, load_layout
 from core.game.files.gui.lyt import name_hash
 from core.interface.weapon_tree import node_marks, panes
@@ -212,8 +214,9 @@ def patch_weapon_tree(code: bytes, layout: Layout | None = None, message_base: i
     layout.reserve(out, STATE)
     layout.reserve(out, PRELOAD)
     layout.reserve(out, OPTIONS_STATE)      # Skip Forging Scene's value (weapon_tree.c scene_start)
+    # through the update's resident stub: no word of the game's jump table names a pack (B398)
     struct.pack_into("<I", out, SMITHY_STATES + 4 * TREE_STATE - BASE_ADDRESS,
-                     layout.symbol(CODE, "weapon_tree_smithy_update"))
+                     layout.symbol(ENTRY_STUBS, "weapon_tree_smithy_update"))
     entry, upgrade = ((layout.symbol("mod_options_stub", gate) for gate in ("gate_smithy_view", "gate_smithy_upgrade"))
                       if gated else (layout.symbol(CODE, own) for own in ("weapon_tree_entry", "weapon_tree_upgrade")))
     # the code is the town's pack, in for as long as the Smithy can be open: the hooks' stubs read no pack (B229)

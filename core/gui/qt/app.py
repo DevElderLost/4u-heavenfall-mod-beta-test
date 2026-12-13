@@ -34,6 +34,8 @@ PAGE_SAVES = T("Partidas", "Saves")
 PAGE_DEBUG = T("Debug", "Debug")      # the main edition's page of developer options (debug_page.py)
 PLATFORM_EMULATOR = T("Emulador", "Emulator")
 PLATFORM_3DS = T("3DS", "3DS")
+PLATFORM_PC = T("Port de PC", "PC port")
+PLATFORMS = {"emulator": PLATFORM_EMULATOR, "console": PLATFORM_3DS, "pc_port": PLATFORM_PC}
 
 APP_USER_MODEL_ID = edition().app_user_model_id   # Windows groups the taskbar button by it, with our icon
 
@@ -126,8 +128,9 @@ class MainWindow(QMainWindow):
         pages = pages or default_pages(self.state)
         translator.language = self.preferences.language if self.preferences.language in LANGUAGE_NAMES \
             else system_language()
-        if self.state.console and "console" not in edition().platforms:
-            self.state.console = False      # a saved choice this edition has no form for: its jobs read the state
+        if self.state.platform not in edition().platforms:
+            self.state.platform = "emulator"    # a saved choice this edition has no form for: its jobs read the state
+        self.platform = self.state.platform
         self.console = self.state.console
         self._factories = {key: factory for key, _, factory in pages}
         self.page_keys = [key for key, _, _ in pages]
@@ -188,8 +191,7 @@ class MainWindow(QMainWindow):
         if len(edition().platforms) > 1:    # an emulator-only edition shows no switch
             layout.addSpacing(8)
             self.platform_buttons = self._segmented(
-                layout, {"emulator": PLATFORM_EMULATOR, "console": PLATFORM_3DS},
-                "console" if self.console else "emulator", lambda key: self.set_platform(key == "console"))
+                layout, {key: PLATFORMS[key] for key in edition().platforms}, self.platform, self.set_target)
         return side
 
     @staticmethod
@@ -224,6 +226,7 @@ class MainWindow(QMainWindow):
         if key not in self._pages:
             page = self._factories[key]()
             page.set_platform(self.console)
+            page.set_target(self.platform)
             self._pages[key] = page
             self.stack.addWidget(page)
         return self._pages[key]
@@ -270,12 +273,18 @@ class MainWindow(QMainWindow):
         self.preferences.save()
 
     def set_platform(self, console: bool) -> None:
-        self.console = console
+        self.set_target("console" if console else "emulator")
+
+    def set_target(self, platform: str) -> None:
+        """Select a platform of the edition: the emulator, a real 3DS or the PC port."""
+        self.platform = platform
+        self.console = platform == "console"
+        self.state.platform = platform          # first: the pages read it when they change
         for key, button in self.platform_buttons.items():
-            button.setChecked((key == "console") == console)
+            button.setChecked(key == platform)
         for page in self._pages.values():
-            page.set_platform(console)
-        self.state.console = console
+            page.set_platform(self.console)
+            page.set_target(platform)
 
 
 def main(argv: list[str] | None = None) -> int:

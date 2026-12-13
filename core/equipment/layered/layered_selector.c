@@ -709,13 +709,16 @@ ARM void layered_save_store(u32 save, u8 *buffer, u32 size)
     layered_debug.saves++;
 }
 
-/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), so the getters run with the looks of now. */
+/* A lobby hunter puts its pieces on again (as FUN_0065e31c does), so the getters run with the looks of now: each piece
+   it was asked to put on and the loader has not taken yet, else the one it wears. The game's equip (the box's, a set's)
+   only asks: the pieces worn put on again right after it would take its place, and the hunter keep the old gear. */
 void hunter_reload(u32 hunter, const u8 *weapon)
 {
     const u8 *st = *(const u8 **)(hunter + HUNTER_STATUS);
+    u32 asked = *(const u16 *)(st + ST_ASKED_BITS);
     for (u32 i = 0; i < 5; i++)
-        hunter_equip(hunter, st + ST_ARMOR + i * RECORD);
-    hunter_weapon(hunter, weapon ? weapon : st + ST_WEAPON, 1);
+        hunter_equip(hunter, st + (asked >> i & 1 ? ST_ASKED_ARMOR : ST_ARMOR) + i * RECORD);
+    hunter_weapon(hunter, weapon ? weapon : weapon_on(st), 1);
     hunter_load(LOADER, hunter);
 }
 

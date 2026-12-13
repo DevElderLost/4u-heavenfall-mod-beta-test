@@ -9,6 +9,9 @@ feature, its frame function, the index of its group in the GUI
  *     slot).
  * An entry with no frame function is empty: the features a mod does not carry leave theirs so. An entry with no path is
  * a frame only (the World-style sharpness gauge, which changes the game's own panes): nothing is loaded or freed for it.
+ * An entry with a map loads its layout only in a quest on that map (the quest manager's map byte, which the loader reads
+ * to pick the stage map and sGameControl +0xC8C takes later): a quest on another map loads none of it and creates none
+ * of its groups, so its panes take nothing of the GUI's pools.
  *
  * MH4G 1.2 (Rev 1) has no file loader or handle in its quest loader:
  * quest_layouts_g.c includes this file with DIRECT_LOAD, which gives each function a _g name (a block of its own: it
@@ -25,30 +28,33 @@ feature, its frame function, the index of its group in the GUI
 
 typedef unsigned int u32;
 
-#define ENTRIES 6               /* quest_layouts.py ENTRIES */
+#define ENTRIES 12              /* quest_layouts.py ENTRIES */
 #define PATH 24                 /* quest_layouts.py PATH: the path, NUL ended */
 #define GUI_LAYOUTS 0x100       /* the GUI object -> its layout manager */
 #define TOP_SCREEN 0
 #define RESOURCE_GET 0x38       /* sResource's vtable: the load of a resource by its type and name */
 #define HANDLE_NAME 8           /* a file handle: its name */
 #define LOAD_SYNC 1             /* sResource's load mode that reads before it returns (2: queued; B127) */
+#define QUEST_MAP 0xAD1A        /* the quest manager: the quest's map (a byte) */
 
 struct quest_layout {
     u32 frame;                  /* void (*)(void), 0: an empty entry */
-    u32 index;                  /* its group's slot in the GUI manager (low half); the high half, its frame's pack's
-                                 * slot + 1 (0: resident): the entry is skipped while that pack is out (its state byte,
-                                 * game/executable/pack_table.h) */
+    u32 index;                  /* bits 0-15, its group's slot in the GUI manager; bits 16-23, its frame's pack's slot
+                                 * + 1 (0: resident): the entry is skipped while that pack is out (its state byte,
+                                 * game/executable/pack_table.h); bits 24-31, a map + 1 (0: every map): its layout is
+                                 * loaded only in a quest on that map */
     char path[PATH];            /* its layout in core_quest.arc, without the language */
 };
 
 #define INDEX(entry) ((entry)->index & 0xFFFF)
+#define MAP(entry) ((entry)->index >> 24)
 
 extern unsigned char pack_state[];  /* the packs' state bytes (blocks.py VARIABLES): bit 0 set while in */
 
 /* the entry's frame can run: resident, or its pack is in */
 static int present(const struct quest_layout *entry)
 {
-    u32 pack = entry->index >> 16;
+    u32 pack = entry->index >> 16 & 0xFF;
 
     return entry->frame != 0 && (pack == 0 || pack_state[pack - 1] & 1);
 }
@@ -57,7 +63,7 @@ struct quest_layouts {          /* the block quest_layouts_data (quest_layouts.p
     struct quest_layout entry[ENTRIES];
 };
 
-_Static_assert(sizeof(struct quest_layouts) == 192, "blocks.py QUEST_LAYOUTS_DATA_SIZE");
+_Static_assert(sizeof(struct quest_layouts) == 384, "blocks.py QUEST_LAYOUTS_DATA_SIZE");
 
 extern const struct quest_layouts quest_layouts_data;
 extern u32 resource_manager;    /* the variable holding sResource */
@@ -73,6 +79,25 @@ typedef void (*frame_function)(void);
 typedef u32 (*resource_get)(u32 manager, const u32 *type, const char *name, u32 flags);
 
 #define W(p, off) (*(volatile u32 *)((p) + (off)))
+#define B(p, off) (*(volatile unsigned char *)((p) + (off)))
+
+#ifdef DIRECT_LOAD
+/* MH4G's quest manager is not read: an entry with a map loads nothing there */
+static int on_its_map(const struct quest_layout *entry)
+{
+    return MAP(entry) == 0;
+}
+#else
+extern u32 quest_manager_4u;    /* the variable holding the quest manager */
+
+/* the entry's layout belongs in this quest: it has no map, or the quest is on its map */
+static int on_its_map(const struct quest_layout *entry)
+{
+    u32 quest = quest_manager_4u;
+
+    return MAP(entry) == 0 || (quest != 0 && B(quest, QUEST_MAP) + 1u == MAP(entry));
+}
+#endif
 
 void quest_frame(void)
 {
@@ -110,7 +135,7 @@ void quest_load(u32 gui, u32 loader, u32 *handle, u32 language)
         u32 manager, layout;
         const char *name;
 
-        if (!present(entry) || entry->path[0] == 0)
+        if (!present(entry) || entry->path[0] == 0 || !on_its_map(entry))
             continue;
 #ifdef DIRECT_LOAD
         manager = resource_manager;

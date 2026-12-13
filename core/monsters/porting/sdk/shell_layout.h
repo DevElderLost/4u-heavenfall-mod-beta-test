@@ -26,6 +26,8 @@
 #define SHELL_BASE14_SIZE  0x1220                    /* uShellEmBase14, on base 00: its 0x60 bytes (XX DTI 0xD79F10) */
 #define SHELL_BASE15_SIZE  0x12B8                    /* uShellEmBase15, on base 03: its 0x60 bytes (XX DTI 0xD79F30) */
 #define SHELL_BASE50_SIZE  0x1210                    /* uShellEmBase50, on base 00: its 0x50 bytes (XX DTI 0xD7A740) */
+#define SHELL_BASE18_SIZE  0x11E0                    /* uShellEmBase18, on base 00: its 0x20 bytes (XX 0x12F8, DTI
+                                                        0xD79F90); taken from MH XX */
 #define SHELL_BASE25_SIZE  0x1168                    /* uShellEmBase25, on uShellEnemy: XX's 0x30 bytes of its own
                                                         (XX 0x1278, DTI 0xD7A110); MH XX's only */
 #define SHELL_BASE26_SIZE  0x11C0                   /* uShellEmBase26, on uShellEnemy: XX's 0x88 bytes of its own
@@ -177,6 +179,18 @@
 #define B50_ORIGIN         (SHELL_BASE00_SIZE + 0x40)   /* vec4: where it started */
 #define B50P_30            0x30      /* its setup parameter (0x38 bytes): f32 -1, which base 50 does not read */
 #define SETUP50_SIZE       0x38
+
+/* ---- base 18 (uShellEmBase18, on base 00; MH XX's vtable 0xCCA4AC): a shell that weaves from side to side as it
+ * flies: for B18_PERIOD frames its side offset is B18_WIDTH times the sine of half a turn over the period, its course
+ * turned by B18_ANGLES; then it flies straight. Its 0x20 bytes start where base 00's end, the same distances in MH XX
+ * ---- */
+#define B18_WIDTH          (SHELL_BASE00_SIZE + 0x00)   /* f32: how far to the side it weaves (its class's file) */
+#define B18_PERIOD         (SHELL_BASE00_SIZE + 0x04)   /* f32: frames of the weave; from then on it flies straight */
+#define B18_ANGLES         (SHELL_BASE00_SIZE + 0x08)   /* u32[3]: the course the weave is turned by: x its pitch at
+                                                           the setup, y its yaw there plus base 00's yaw, z 0 */
+#define B18_SIDE           (SHELL_BASE00_SIZE + 0x14)   /* f32: its side offset the frame before */
+#define B18_AGE            (SHELL_BASE00_SIZE + 0x18)   /* f32: frames since the setup */
+#define B18_KIND_NO        0x12                         /* SHELL_KIND_NO: 18 */
 
 /* ---- base 56 (uShellEmBase56, on uShellEnemy; MH XX's only: vtable 0xCCD690), base 00 trimmed: its first nine
  * fields are base 00's. MH Generations has no such class, so its fields are placed back from its size, the same

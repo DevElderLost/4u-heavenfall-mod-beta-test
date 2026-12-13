@@ -44,6 +44,7 @@
 
 /* ---- uCoord (the same offsets in both games; its mPos is proof_api.h's COORD_POS) ---- */
 #define COORD_QUAT         0x50                      /* vec4: the rotation */
+#define COORD_LOCAL_MATRIX 0x70                      /* the local matrix, 16 floats */
 #define COORD_MATRIX       0xB0                      /* the world matrix, 16 floats (base 00 reads its owner's) */
 
 /* ---- the uModel part, MH Generations' layout (read only by uFestaChar's slots below that nothing calls) ---- */

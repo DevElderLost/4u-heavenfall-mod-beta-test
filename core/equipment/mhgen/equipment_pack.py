@@ -46,6 +46,12 @@ CLASS_FOLDERS = {"great_sword": "w00", "sword_and_shield": "w01", "hammer": "w02
 SOUND_PATH = re.compile(rb"sound\\se\\pl\\wp\\[ -~]+?(?=\x00)")
 
 # Per-model cloth flags, one byte per model id and gender (VA in the update; same in the base game).
+# The parts MH XX never moves (its gimmick kinds without a motion list: the bow's quiver, the Gunlance's shield, the
+# Long Sword's sheath), by class and the name their model files start with: XX draws them at rest, where MH4U's lists
+# write their root joint's translation; such a model is rooted at the origin (convert.rooted_at_origin).
+UNMOVED_PARTS = {"bow": ("ya",), "gun": ("sld",), "swo": ("saya",)}
+MODEL_PART = re.compile(r"([a-z_]+)\d+$")       # a weapon model file's part: "ya" of ...\bow125\ya125
+
 CLOTH_TABLES = {"m": 0xFB8458, "f": 0xFB86EE}
 CLOTH_TABLE_SIZE = 662
 # The literal words its three readers load the tables from (FUN_00af7724, FUN_00af76bc, FUN_00af7a88).
@@ -161,7 +167,8 @@ def weapon_arc(source: bytes, source_shaders, target_shaders, folder: str, model
     (`donor_used`, when given, then gets a True appended), named by the sound number of `new_model` (sound_number).
     Its additive meshes are hidden (felyne_face.hide_additive:
     the white glow over the weapon), but the painted
-    glow of a curated model (glow_kept.json; "Painted glows kept")."""
+    glow of a curated model (glow_kept.json; "Painted glows kept"). A part MH XX never moves (UNMOVED_PARTS) is
+    rooted at the origin."""
     cls = WEAPON_FOLDERS[folder]
     new_model = model if new_model is None else new_model
     old_folder, new_folder = f"weapon\\{folder}\\{cls}{model:03d}\\", f"weapon\\{cls}\\{cls}{new_model:03d}\\"
@@ -173,6 +180,10 @@ def weapon_arc(source: bytes, source_shaders, target_shaders, folder: str, model
         return new_folder + number.sub(f"{new_model:03d}", path[len(old_folder):])
 
     arc = _renamed(convert.convert_arc(parse_arc(source), source_shaders, target_shaders), rename)
+    for entry in arc.entries:
+        part = MODEL_PART.search(entry.name)
+        if entry.type_hash == convert.MOD and part and part[1] in UNMOVED_PARTS.get(cls, ()):
+            entry.data = convert.rooted_at_origin(entry.data)
     keep = (convert.PAINTED_MATERIAL,) if model in _glow_kept().get(cls, ()) else ()
     hide_additive(arc, target_shaders[1], keep)
     number = sound_number(new_model)

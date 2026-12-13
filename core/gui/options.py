@@ -624,8 +624,12 @@ INTERFACE_SECTIONS: tuple[Section, ...] = (
     Section(T("HUD", "HUD"), (
         Group(T("Tamaño del HUD", "HUD size"), (
             Option("hud_scale", T("Tamaño", "HUD size"),
-                   T("Tamaño de lo que se dibuja sobre el juego en la pantalla superior.",
-                     "How big the HUD is drawn over the game on the top screen."),
+                   T("Tamaño de lo que se dibuja sobre el juego en la pantalla superior. Cada elemento se encoge "
+                     "hacia su esquina: reloj, vida, aguante, filo y medidores del arma, lista del grupo, selector de "
+                     "objetos, minimapa, medidor de montar y avisos sobre los personajes.",
+                     "How big the HUD is drawn over the game on the top screen. Each element shrinks towards its "
+                     "corner: clock, health, stamina, sharpness and weapon gauges, party list, item selector, "
+                     "minimap, mount gauge and the prompts over the characters."),
                    choices=(
                        Choice(HudScale.FULL, T("100 % (original)", "100% (original)")),
                        Choice(HudScale.P90, T("90 %", "90%")),
@@ -636,12 +640,10 @@ INTERFACE_SECTIONS: tuple[Section, ...] = (
                        Choice(HudScale.P50, T("50 %", "50%"),
                               T("Difícil de leer en la pantalla de una 3DS.", "Hard to read on a 3DS screen.")),
                    ), compact=True, emulator_only=True),
-        ), T("Pensado para jugar en un monitor. Cada elemento se encoge hacia su esquina: reloj, vida, aguante, "
-             "filo y medidores del arma, lista del grupo, selector de objetos, minimapa, medidor de montar y "
-             "avisos sobre los personajes. Solo funciona en el emulador.",
-             "Meant for playing on a monitor. Each element shrinks towards its corner: clock, health, stamina, "
-             "sharpness and weapon gauges, party list, item selector, minimap, mount gauge and the prompts over "
-             "the characters. It only works in the emulator.")),
+        ), T("Pensado para jugar en un monitor: cada elemento se encoge hacia su esquina. Solo funciona en el "
+             "emulador.",
+             "Meant for playing on a monitor: each element shrinks towards its corner. It only works in the "
+             "emulator.")),
         Group(T("Pantalla única", "Single screen"), (
             Option("single_screen", T("Modo pantalla única",
                                       "Single Screen mode: touch screen menus on the top screen"),
@@ -654,10 +656,8 @@ INTERFACE_SECTIONS: tuple[Section, ...] = (
                      "chosen quest, with its page counter), the Canteen's ingredients (beside their effects), yes "
                      "/ no questions (such as the Smithy's after forging) and the title menu with your saved "
                      "games. The touch screen still works as before."), emulator_only=True),
-        ), T("Para jugar viendo solo la pantalla superior del emulador (por ejemplo, en un monitor): los menús de "
-             "la pantalla táctil que hacen falta pasan a la pantalla superior: la lista de misiones, los "
-             "ingredientes de la Cantina, las preguntas de sí / no y el menú del título. La pantalla táctil sigue "
-             "funcionando igual. Solo funciona en el emulador; desactivado, el juego no se toca.",
+        ), T("Para jugar viendo solo la pantalla superior del emulador (por ejemplo, en un monitor). Solo funciona "
+             "en el emulador; desactivado, el juego no se toca.",
              "For playing with only the emulator's top screen visible (e.g. on a monitor). It only works in the "
              "emulator; when off, the game is left untouched.")),
         Group(T("Iconos", "Icons"), (
@@ -680,6 +680,15 @@ INTERFACE_SECTIONS: tuple[Section, ...] = (
                      "muestra sus opciones.",
                      "The controls, fast text, item boxes and cheats of this tab. Off, the game stays as the original "
                      "in all of them and the START menu's Mod Settings page does not show their options.")),
+            Option("scene_skip", T("Saltar escenas", "Scene skip"),
+                   T("Mientras suena una escena del juego (la historia, los pueblos, la sala de reunión, las llegadas "
+                     "a un sitio nuevo), mantener A la reproduce al cuádruple de velocidad y START la salta: va "
+                     "treinta veces más rápido hasta que acaba, así que todo lo que hace la escena ocurre igual. "
+                     "Nunca actúa en una sala multijugador. La página «Ajustes del mod» del menú START tiene su fila.",
+                     "While one of the game's scenes plays (the story, the towns, the Gathering Hall, arrivals "
+                     "somewhere new), holding A plays it at four times its speed and START skips it: it runs thirty "
+                     "times faster until it ends, so everything the scene does still happens. It never acts in a "
+                     "multiplayer room. The START menu's Mod Settings page has its row.")),
         )),
         Group(T("Wyporio", "Wyporium"), (
             Option("rare_exchange", T("Canjear raros", "Rare Materials Exchange"),

@@ -1,11 +1,11 @@
 """Remove Heavenfall for now (Heavenfall Beta's program).
 
 Heavenfall Beta's game plays on MH4U's own save and keeps what only it has in the sidecar files beside it, in MH4U's
-extdata (core/save/beta_sidecar.py). Before the mod is taken away, `keep` copies those sidecars of the mod's emulator
-and region into a kept set (a backup set of its own folder, `default_root`). At the next install, `put_back` writes
-back the sidecars the extdata has lost meanwhile (plain MH4U never writes them; its "delete all" deletes the whole
-extdata), a slot as a whole and never over a file on disk: a sidecar there is at least as new as the copy (B47, B73).
-The set then becomes a pinned set of the program's backups."""
+extdata (core/save/beta_sidecar.py), and its Layered Sets in their files there too (files.set_names). Before the mod is
+taken away, `keep` copies those files of the mod's emulator and region into a kept set (a backup set of its own folder,
+`default_root`). At the next install, `put_back` writes back the files the extdata has lost meanwhile (plain MH4U never
+writes them; its "delete all" deletes the whole extdata), a slot as a whole and never over a file on disk: a file there
+is at least as new as the copy (B47, B73). The set then becomes a pinned set of the program's backups."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def default_root() -> Path:
 
 
 def slot_of(name: str) -> int:
-    """The slot (1-3) of a sidecar's name."""
+    """The slot (1-3) of a sidecar's (or a Layered Sets file's) name."""
     return int(name[-2]) if name[-1] in "ab" else int(name[-1])
 
 
@@ -46,12 +46,13 @@ def kept_set(store, root: Path | None = None) -> BackupSet | None:
 
 
 def keep(store, root: Path | None = None) -> BackupSet | None:
-    """Copy the sidecars of `store` (MH4U's extdata of its region) into a new kept set; the earlier kept sets of the
-    same console folder and region are removed once it is whole. None, and nothing changed, when the extdata holds no
-    sidecar (no hunter was ever saved by Heavenfall Beta there). Raises NoSaveFolder without a console folder."""
+    """Copy the sidecars and the Layered Sets files of `store` (MH4U's extdata of its region) into a new kept set; the
+    earlier kept sets of the same console folder and region are removed once it is whole. None, and nothing changed,
+    when the extdata holds none (no hunter was ever saved by Heavenfall Beta there). Raises NoSaveFolder without a
+    console folder."""
     store.require()
-    present = [(files.MH4U_EXTDATA, name, store.path(files.MH4U_EXTDATA, name)) for name in files.sidecar_names()
-               if store.exists(files.MH4U_EXTDATA, name)]
+    present = [(files.MH4U_EXTDATA, name, store.path(files.MH4U_EXTDATA, name))
+               for name in files.sidecar_names() + files.set_names() if store.exists(files.MH4U_EXTDATA, name)]
     if not present:
         return None
     kept = BackupStore(root or default_root())

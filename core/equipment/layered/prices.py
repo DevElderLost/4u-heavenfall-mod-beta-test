@@ -9,8 +9,10 @@ many units) and the cases a rule cannot decide are curated (curated/layered_pric
   Zinogre drops. It costs **1 unit of that monster's hardest material** at the look's rank: an item of the monster's
   own drop lists at the rank that few monsters drop (the item's families, the monster's own included, are at most
   `max_families`, and no gathering spot gives it) that belongs to the rank (its home rank is the first rank whose lists
-  of the monster hold it) with the lowest best chance in the monster's lists at that rank (ties: the rarest item, then
-  the lowest id). When that chance is above the curated `rare_percent`, or the monster has no item of that home rank,
+  of the monster hold it) with the lowest best chance at that rank (ties: the rarest item, then the lowest id). An
+  item's chance is its best in any large monster's lists at the rank, not only this one's: an item one monster drops
+  rarely and another above the curated `rare_percent` is common there (the Rare Materials Exchange's rule). When that
+  chance is above `rare_percent`, or the monster has no item of that home rank,
   the lowest chance among all its usable items that drop at the rank, wherever their home is. A variant may ask what
   its base drops too, when it drops it itself.
 * A look of MH XX of a monster MH4U has costs 1 unit of the same material, at the look's rank or else the next ranks'
@@ -19,6 +21,9 @@ many units) and the cases a rule cannot decide are curated (curated/layered_pric
 * Any other look, and a monster's look that has no usable material at that rank, costs the first materials of its
   normal recipe, each capped at a few units.
 * A Felyne model costs the first materials of the recipe of its piece of lowest rarity.
+* Last, no look asks one unit of a common item, nor only one material when it is common (`floored`): such an item asks
+  the curated `common_units`, and a lone common material gets a second one; a ticket, coin or event item may stay at
+  one unit.
 
 Which monster a look belongs to: first the family with the most units of exclusive materials (items only that family
 drops) in the recipes of the look's pieces of its rank, when they make at least `min_share` of the recipes' units (a
@@ -315,24 +320,33 @@ def pick_materials(found: Mapping, home: Mapping, rank: int, rules: dict, rarity
 
 
 def _homes(families: Families, monster: int, found: Mapping) -> tuple[dict, dict]:
-    """({item: its home rank}, {item: its best chance in the monster's lists at that rank}) of `found`'s items."""
+    """({item: its home rank}, {item: its best chance at that rank, in the monster's lists or any other large
+    monster's}) of `found`'s items."""
     home = {item: home_rank(families, monster, item) for item in found}
     lists = families.own.get(monster, {})
-    return home, {item: lists[at - 1][item] for item, at in home.items() if at is not None}
+    return home, {item: max(lists[at - 1][item], families.best_chance(item, at) or 0) for item, at in home.items()
+                  if at is not None}
+
+
+def asked_at(families: Families, monster: int, rank: int, max_families: int) -> dict[int, int]:
+    """The items a look of `monster` at `rank` (1-3) may ask (`Families.usable_at`) -> their best chance there in any
+    large monster's lists: an item another monster drops more often is that common."""
+    return {item: max(percent, families.best_chance(item, rank) or 0)
+            for item, percent in families.usable_at(monster, rank, max_families).items()}
 
 
 def monster_materials(families: Families, monster: int, rank: int, rules: dict) -> list[list[int]] | None:
     """[[item, units]] a look of `monster` at `rank` (1-3) asks (`pick_materials` over the items it may ask there,
-    `Families.usable_at`); None when it has none."""
-    found = families.usable_at(monster, rank, rules["max_families"])
+    `asked_at`); None when it has none."""
+    found = asked_at(families, monster, rank, rules["max_families"])
     home, home_chance = _homes(families, monster, found)
     return pick_materials(found, home, rank, rules, families.rarity, home_chance)
 
 
 def hardest_material(families: Families, monster: int, rank: int, rules: dict) -> int | None:
-    """The material a look of `monster` at `rank` (1-3) asks (`pick_material` over the monster's own lists at the rank,
-    the items it may ask: `Families.usable_at`); None when it has none."""
-    found = families.usable_at(monster, rank, rules["max_families"])
+    """The material a look of `monster` at `rank` (1-3) asks (`pick_material` over the items it may ask there,
+    `asked_at`); None when it has none."""
+    found = asked_at(families, monster, rank, rules["max_families"])
     home, home_chance = _homes(families, monster, found)
     return pick_material(found, home, rank, rules["rare_percent"], families.rarity, home_chance)
 
@@ -467,20 +481,10 @@ def ranked_up(materials: Sequence[Sequence], rank: int, families: Families, rule
         return []
 
     def kind_of(item: int) -> str | None:
-        if item in up.items:
-            return up.items[item]
-        if generic is not None and item in generic.item_kind:
-            return generic.item_kind[item]
-        if families.droppers.get(item):
-            return None
-        return up.categories.get(up.category.get(item, ""))
+        return _kind_of(item, families, up, generic)
 
     def rank_of(item: int) -> int:
-        found = families.first_rank(item)
-        if found is not None:
-            return found
-        rarity = families.rarity.get(item, 0)
-        return next((at for bound, at in up.rarity_ranks if rarity <= bound), 3)
+        return item_rank(item, families, up)
 
     def of_rank(kind: str, avoid: Iterable) -> int | None:
         if generic is not None and kind in generic.kinds:
@@ -510,19 +514,108 @@ def ranked_up(materials: Sequence[Sequence], rank: int, families: Families, rule
         else:
             out.append([item, units])
     if len(out) == 1 and rank >= 2:
-        first = kind_of(out[0][0]) if isinstance(out[0][0], int) else None
-        if generic is not None and (first or look_kind) in generic.partner:
-            partner = generic.partner[first or look_kind]
-            lone = generic.pick(partner, rank, key, [out[0][0]] if isinstance(out[0][0], int) else [])
-            units = next((units for kind, units in up.lone if kind == partner), generic.units[1])
-            if lone is not None:
-                out.append([lone, units])
-        else:
-            found = next(((up.kinds[kind][rank - 1], units) for kind, units in up.lone
-                          if up.kinds[kind][rank - 1] not in (None, out[0][0])), None)
-            if found is not None:
-                out.append(list(found))
+        partner = lone_partner(out[0][0], rank, key, families, up, generic, look_kind)
+        if partner is not None:
+            out.append(partner)
     return out
+
+
+def _kind_of(item: int, families: Families, up: RankUp, generic: Generic | None) -> str | None:
+    """A generic item's kind (`up.items`, `generic`'s kinds, else `up.categories` of an item no large monster drops);
+    None: no generic item."""
+    if item in up.items:
+        return up.items[item]
+    if generic is not None and item in generic.item_kind:
+        return generic.item_kind[item]
+    if families.droppers.get(item):
+        return None
+    return up.categories.get(up.category.get(item, ""))
+
+
+def item_rank(item: int, families: Families, up: RankUp) -> int:
+    """The rank (1-3) an item belongs to: `Families.first_rank`, else its rarity by `up.rarity_ranks`."""
+    found = families.first_rank(item)
+    if found is not None:
+        return found
+    rarity = families.rarity.get(item, 0)
+    return next((at for bound, at in up.rarity_ranks if rarity <= bound), 3)
+
+
+def lone_partner(item, rank: int, key: str, families: Families, up: RankUp, generic: Generic | None = None,
+                 look_kind: str | None = None) -> list | None:
+    """[item, units], the second material of a look at `rank` left with only `item`: its kind's `generic` partner (else
+    the look's kind's, `look_kind`) picked by the look's `key`, at `up.lone`'s units of that kind (else `generic`'s);
+    without `generic`, the first `up.lone` kind's item of the rank that is not `item`. None: none."""
+    first = _kind_of(item, families, up, generic) if isinstance(item, int) else None
+    if generic is not None and (first or look_kind) in generic.partner:
+        partner = generic.partner[first or look_kind]
+        found = generic.pick(partner, rank, key, [item] if isinstance(item, int) else [])
+        units = next((units for kind, units in up.lone if kind == partner), generic.units[1])
+        return None if found is None else [found, units]
+    return next(([up.kinds[kind][rank - 1], units] for kind, units in up.lone
+                 if up.kinds[kind][rank - 1] not in (None, item)), None)
+
+
+def is_common(item, units: int, rank: int, families: Families, rules: dict, up: RankUp,
+              by_chance: bool = False) -> bool | None:
+    """Whether a look's material at `rank` (1-3) is common: None for an item of the curated `exempt_categories` (a
+    ticket, a coin, an event's item: one unit of it is fine). A new item named by English name, or any item of a list
+    priced by its chance (`by_chance`: a monster's look, its units by `units_for`), is common when asked at more than
+    one unit. Else (a recipe's MH4U item) it is rare when its best chance at `rank` in any large monster's lists, or
+    that of the item its Wyporium trade takes, is within `rare_percent`; an item no large monster drops (a small
+    monster's, a scrap) or that a map gives too (Monster Bone S, from bone piles) is common."""
+    if isinstance(item, int) and up.category.get(item) in rules["exempt_categories"]:
+        return None
+    if not isinstance(item, int) or by_chance:
+        return units > 1
+    source = families.traded[item][0] if item in families.traded and not families.droppers.get(item) else item
+    chance = families.best_chance(source, rank)
+    return source in families.gathered or chance is None or chance > rules["rare_percent"]
+
+
+def floored(materials: Sequence[Sequence], rank: int, families: Families, rules: dict, up: RankUp,
+            by_chance: bool = False, generic: Generic | None = None, key: str = "",
+            names: Iterable[str] = ()) -> list[list]:
+    """`materials` ([[item, units]] of a look at `rank`) by the rule that a look never asks one unit of a common item
+    (`is_common`) nor only one material when it is common: such an item asks at least the curated `common_units`, and
+    a lone common material gets a second one (`lone_partner`, the look's kind by its recipe and its pieces' English
+    `names`). A truly rare item alone at one unit, and a ticket, coin or event item, stay as they are."""
+    common = [is_common(item, units, rank, families, rules, up, by_chance) for item, units in materials]
+    out = [[item, max(units, rules["common_units"]) if found else units]
+           for (item, units), found in zip(materials, common)]
+    if len(out) == 1 and common[0]:
+        partner = lone_partner(out[0][0], rank, key, families, up, generic,
+                               generic.look_kind(materials, names) if generic is not None else None)
+        if partner is not None:
+            out.append(partner)
+    return out
+
+
+def floored_table(out: dict, ranks: Mapping[str, int], families: Families, rules: dict, up: RankUp,
+                  generic: Generic, names: Mapping[str, Sequence[str]]) -> None:
+    """`floored` over every list of the price table `out` (MH4U's armor, weapons and Felynes, MH XX's): a record's
+    materials, its relic cost ("generic") and its ported monster's ("ported"), at the rank it is listed under (`ranks`:
+    MH4U's look key -> its rank; a Felyne model's the highest its items belong to, `item_rank`). A monster's look
+    (MH4U's "monster" rule, an XX record of no "recipe" rule) is priced by chance. `names`: look key -> its pieces'
+    English names."""
+    def floor(record: dict, rank: int, key: str, by_chance: bool) -> None:
+        def one(materials: Sequence[Sequence], chance: bool) -> list[list]:
+            return floored(materials, rank, families, rules, up, chance, generic, key, names.get(key, ()))
+        record["materials"] = one(record["materials"], by_chance)
+        if record.get("generic"):
+            record["generic"] = one(record["generic"], False)
+        if "ported" in record:
+            record["ported"]["materials"] = one(record["ported"]["materials"], by_chance)
+
+    for kind in ("armor", "weapons"):
+        for key, record in out[kind].items():
+            floor(record, record.get("shown_rank", ranks[key]), key, record["rule"] == "monster")
+    for model, record in out["felyne"].items():
+        floor(record, max((item_rank(item, families, up) for item, _ in record["materials"] if isinstance(item, int)),
+                          default=1), f"felyne-{model}", False)
+    for kind in ("armor", "weapons"):
+        for key, record in out.get("xx", {}).get(kind, {}).items():
+            floor(record, max(record["rank"], record.get("shown_rank", 0)), key, record.get("rule") != "recipe")
 
 
 def generic_record(record: dict, rank: int, key: str, families: Families, rules: dict, up: RankUp, generic: Generic,
@@ -744,6 +837,9 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
                              families.best_chance)
     recipes = {kind: {key: look for key, look in looks.items() if key not in of_xx[kind]}
                for kind, looks in xx_monsters.get("recipes", {}).items()}
+    # a ported deviant of an MH4U monster -> that monster: what his looks cost in a run without him (XX has no rare
+    # material of his)
+    ported_base = curated["xx"].get("ported_base", {})
     known = [*families.names.values(), *by_name]
     owned = recipe_owners(recipes, items, recipe["names"], families, curated["xx"], known, curated.get("monster"))
     of_monsters = {kind: {**xx_monsters.get(kind, {}), **owned[kind]} for kind in owned}
@@ -752,6 +848,9 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
         materials of the rank, or those of the deviant whose set it is."""
         found = materials.materials(materials.of_set(group) or name, rank, rules, trade_of, families.best_chance) \
             if name in materials.monsters else None
+        if found is None and name in ported_base:      # a deviant of an MH4U monster: his base's material
+            base = xx_materials_at(families, monsters[ported_base[name].lower()], rank, rules)
+            return None if base is None else ([list(row) for row in base[0]], base[1])
         return None if found is None else (
             [[item.mh4u if item.mh4u is not None else item.name, units] for item, units in found[0]], found[1])
 
@@ -785,7 +884,10 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
 
     def absent_material(name: str, rank: int) -> tuple[int | str, int, int] | None:
         """`monster_material` of a run without the ported monsters: theirs are their XX materials."""
-        return xx_material(name, rank) if name in by_name else monster_material(name, rank)
+        if name not in by_name:
+            return monster_material(name, rank)
+        found = xx_material(name, rank)
+        return monster_material(ported_base[name], rank) if found is None and name in ported_base else found
 
     for kind, records in recipe_records(rest, items, rules, recipe["names"], recipe.get("replace"),
                                         monster_material, families.first_rank,
@@ -801,6 +903,9 @@ def generated_prices(tables, data, drops: dict, item_monsters: dict | None, item
         out["xx"][kind].update(records)
     for kind, records in of_xx.items():
         out["xx"][kind].update(records)
+    xx_names = {key: [look.get("name", "")] for kind in ("armor", "weapons")
+                for key, look in {**xx_monsters.get(kind, {}), **xx_monsters.get("recipes", {}).get(kind, {})}.items()}
+    floored_table(out, ranks, families, rules, up, generic, {**xx_names, **names})
     from core.equipment.layered.relic_prices import RELICS_PATH, load_same_models, load_twins   # they read this table
     relic_curated = json.loads(RELICS_PATH.read_text(encoding="utf-8"))
     counterparts, twins, same_models = relic_curated["counterparts"], load_twins(), load_same_models()

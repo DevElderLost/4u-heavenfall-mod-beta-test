@@ -1349,12 +1349,20 @@ static inline u8 *proof_port_dtp(void *o)
     return port ? (u8 *)port->thresholds : 0;
 }
 /* MH Generations' +0xA03A for him, the switch of the engine breath's angry part (0x8E4360): uEnemy's constructor
- * sets it to 1 (0x8F2540), some species' inits clear it (Alatreon's), roEm082 never writes it */
+ * sets it to 1 (0x8F2540), some species' inits clear it (Alatreon's), roEm082 never writes it. PROOF_BREATH_BELOW_G:
+ * his init clears it at G rank only (Thunderlord's slot 115), so it is on below G rank (spec.angry_breath_by_rank) */
+#define PROOF_BREATH_BELOW_G 2
+s32 quest_rank_4u(void *manager);                    /* MH4U 0x69AE70: the quest's monster AI byte (5 and 6: G) */
+extern void *quest_manager_4u;                       /* the variable holding the quest manager */
 static inline u32 proof_port_angry_breath(void *o)
 {
     const struct proof_port *port = proof_port_of(o);
 
-    return port ? port->angry_breath : 0;
+    if (!port)
+        return 0;
+    if (port->angry_breath == PROOF_BREATH_BELOW_G)
+        return quest_rank_4u(quest_manager_4u) < 5;
+    return port->angry_breath;
 }
 static inline u32 proof_port_breaks(void *o)
 {

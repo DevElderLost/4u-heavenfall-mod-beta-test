@@ -118,6 +118,9 @@ class Materials:
     # XX item id -> {"names", "descriptions", rarity, sell, buy, carry, shape, colour} of each defined item
     # (xx_item_records.json); empty where an item's record is read from XX's game instead
     records: Mapping[int, Mapping] = field(default_factory=dict)
+    # items of other features defined with these, at a slot of this block (the full mod's Dalamadur Heart:
+    # gameplay/ultimate/heart.with_heart); never traded or asked
+    extras: tuple[ForeignScrap, ...] = ()
 
     def id(self, item: XxMaterial) -> int:
         return item.mh4u if item.mh4u is not None else self.first_id + item.slot

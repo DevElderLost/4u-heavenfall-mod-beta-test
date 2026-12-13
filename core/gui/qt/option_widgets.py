@@ -159,6 +159,9 @@ class _EnumControl(QWidget):
             if self._long:
                 layout.setDirection(QHBoxLayout.Direction.TopToBottom)
                 layout.setSpacing(4)
+            else:       # side by side, or a column when the card is narrower than they are (B513)
+                from core.gui.qt.widgets import ButtonRow
+                row = ButtonRow(spacing=0, column_spacing=4, even=True)
             for choice in self.choices:
                 button = QPushButton()
                 button.setCheckable(True)
@@ -169,7 +172,11 @@ class _EnumControl(QWidget):
                 button.clicked.connect(lambda _=False, c=choice: self._pick(c.value))
                 self.group.addButton(button)
                 self.buttons.append(button)
-                layout.addWidget(button)
+                if self._long:
+                    layout.addWidget(button)
+            if not self._long:
+                row.set_buttons(self.buttons)
+                layout.addWidget(row, 1)
             layout.addStretch(1)
             self.sync()
 
@@ -250,6 +257,7 @@ class SettingsForm(QWidget):
         self.sections = sections
         self.master = master
         self.console = False
+        self.only: frozenset[str] | None = None    # the PC port's target: only these fields are shown
         self.refresh_log: list[str] = []   # fields whose enabled state was re-evaluated (a test hook)
         self.rows: dict[str, _Row] = {}
         defaults = defaults or {}
@@ -470,7 +478,7 @@ class SettingsForm(QWidget):
         if option.range_to:
             self.rows[option.range_to] = row
         box.setEnabled(self._enabled(option))
-        _set_shown(box, not (self.console and field in self._console_hidden))
+        _set_shown(box, not self._hides(field))
         return row
 
     def _spin(self, option: Option, field: str) -> QSpinBox:
@@ -573,12 +581,32 @@ class SettingsForm(QWidget):
         self.console = console
         for field, row in self.rows.items():
             if field == row.option.field:
-                _set_shown(row.container, not (console and field in self._console_hidden))
+                _set_shown(row.container, not self._hides(field))
         for card, options in self._groups:
             self._apply_group_visibility(card, options)
+        self._apply_tab_visibility()
+
+    def show_only(self, fields) -> None:
+        """The PC port's target: only `fields` are shown (the options the port has), the cards and tabs that hold none
+        are hidden; None shows every field again."""
+        self.only = None if fields is None else frozenset(fields)
+        self.set_platform(self.console)
+
+    def _hides(self, field: str) -> bool:
+        return (self.console and field in self._console_hidden) or (self.only is not None and field not in self.only)
+
+    def _apply_tab_visibility(self) -> None:
+        """A tab whose options are all hidden is not offered; the one shown is a visible one."""
+        if self.tabs is None:
+            return
+        for index, section in enumerate(self.sections):
+            fields = [o.field for g in section.groups for o in g.options]
+            self.tabs.setTabVisible(index, not (fields and all(self._hides(f) for f in fields)))
+        if not self.tabs.isTabVisible(self.tabs.currentIndex()):
+            self.tabs.setCurrentIndex(next((i for i in range(self.tabs.count()) if self.tabs.isTabVisible(i)), 0))
 
     def _apply_group_visibility(self, card: QWidget, options: list[Option]) -> None:
-        _set_shown(card, not (self.console and all(o.field in self._console_hidden for o in options)))
+        _set_shown(card, not all(self._hides(o.field) for o in options))
 
 
 def _set_shown(widget: QWidget, shown: bool) -> None:

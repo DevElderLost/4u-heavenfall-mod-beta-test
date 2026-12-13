@@ -113,7 +113,7 @@
   },
   "body_max_holes": {
    "value": 0.15,
-   "description": "Felyne bodies and helms that hide the eyes: a piece hides its skin patch only if the base groups it shows leave at most this share of the patch's pixels uncovered (the worst coat): more would show holes, so the piece keeps its patch. Measured: 2.6 % to 8.1 % for every body the base covers (slivers along the limbs' edges, XX's limbs a little thicker), 54 % and more for the 11 it does not (bracers or sleeves over bare forearms, suits with thin limbs)."
+   "description": "Felyne bodies and helms that hide the eyes: a piece hides its skin patch only if the base groups it shows leave at most this share of the patch's pixels uncovered (the worst coat; a pixel that shows nothing or the piece's own geometry behind the patch is uncovered): more would show holes, so the piece keeps its patch. Measured: 2.6 % to 8.1 % for every body the base covers (slivers along the limbs' edges, XX's limbs a little thicker), 54 % and more for the 11 it does not (bracers or sleeves over bare forearms, suits with thin limbs)."
   }
  },
  "cheats": {

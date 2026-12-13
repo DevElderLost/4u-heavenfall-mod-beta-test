@@ -28,6 +28,7 @@ class AppState(QObject):
         super().__init__()
         self.preferences = preferences if preferences is not None else Preferences.load()
         self._busy = False
+        self._pc_port_save = False
 
     # -- the game files (Install page)
     @property
@@ -146,7 +147,85 @@ class AppState(QObject):
 
     @console.setter
     def console(self, value: bool) -> None:
-        self._set("platform", "console" if value else "emulator", key="console")
+        self.platform = "console" if value else "emulator"
+
+    @property
+    def platform(self) -> str:
+        """"emulator", "console" or "pc_port" (the window's selector; `Edition.platforms` says which an edition has)."""
+        return self.preferences.platform
+
+    @platform.setter
+    def platform(self, value: str) -> None:
+        self._set("platform", value, key="console")     # (the key the pages already listen to)
+
+    @property
+    def pc_port(self) -> bool:
+        return self.preferences.platform == "pc_port"
+
+    # -- the PC port target (Install page; core/install/pc_port.py)
+    @property
+    def pc_port_folder(self) -> str:
+        return self.preferences.pc_port_folder
+
+    @pc_port_folder.setter
+    def pc_port_folder(self, value: str) -> None:
+        self._set("pc_port_folder", value, key="pc_port")
+
+    @property
+    def pc_port_game(self) -> str:
+        return self.preferences.pc_port_game
+
+    @pc_port_game.setter
+    def pc_port_game(self, value: str) -> None:
+        self._set("pc_port_game", value, key="pc_port")
+
+    @property
+    def pc_port_update(self) -> str:
+        return self.preferences.pc_port_update
+
+    @pc_port_update.setter
+    def pc_port_update(self, value: str) -> None:
+        self._set("pc_port_update", value, key="pc_port")
+
+    @property
+    def pc_port_region(self) -> str:
+        """The region of the game the player chose in the list of the PC port ("eur" or "usa"); "" while they have
+        not chosen (the page then follows the save played last)."""
+        return self.preferences.pc_port_region
+
+    @pc_port_region.setter
+    def pc_port_region(self, value: str) -> None:
+        self._set("pc_port_region", value, key="pc_port")
+
+    @property
+    def pc_port_hd(self) -> bool:
+        return self.preferences.pc_port_hd
+
+    @pc_port_hd.setter
+    def pc_port_hd(self, value: bool) -> None:
+        self._set("pc_port_hd", bool(value), key="pc_port")
+
+    @property
+    def pc_port_files(self) -> str:
+        """How the game and the update go into the port: "link" (hard links where the disk allows) or "copy"
+        (install/pc_port.py LINK, COPY)."""
+        return self.preferences.pc_port_files
+
+    @pc_port_files.setter
+    def pc_port_files(self, value: str) -> None:
+        self._set("pc_port_files", value, key="pc_port")
+
+    @property
+    def pc_port_save(self) -> bool:
+        """Copy my save into the port: off each time the window opens (kept in memory only, never in the preferences: a
+        later Update to change an option must not put the emulator's save over the port's progress)."""
+        return self._pc_port_save
+
+    @pc_port_save.setter
+    def pc_port_save(self, value: bool) -> None:
+        if self._pc_port_save != bool(value):
+            self._pc_port_save = bool(value)
+            self.changed.emit("pc_port")
 
     # -- one task at a time (build, install, randomize, fix): pages disable their run buttons while busy
     @property

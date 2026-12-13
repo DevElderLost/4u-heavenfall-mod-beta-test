@@ -86,6 +86,9 @@ EXEMPT: tuple[Exempt, ...] = (
            "look like a branch or a game address"),
     Exempt("mod_settings_data", "Mod Settings' lists of ten rows: ui020's pane name hashes, random words that now and "
            "then look like a branch or a game address", *MOD_SETTINGS_PANE_HASHES),
+    Exempt("rare_exchange_data", "the Rare Materials Exchange's rows and pools: u16 item ids, message ids, ranks, "
+           "counts and offsets from its own start (no address), pairs of u16 item ids that now and then look like a "
+           "branch or a game address (304 and 187 read as FUN_00bb0130)"),
     Exempt("weapon_tree_data", "the weapon tree's screen: pixels, colours (RGBA words), message ids and ui401's pane "
            "name hashes (no address), random words that now and then look like a branch or a game address"),
     Exempt("xx_gimmick_table", "XX's gimmick motions: byte and u16 model and rule rows, frames, slot bits, offsets "
